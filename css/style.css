@@ -88,3 +88,7 @@ table.results tr.best td { background: #eaf4ef; }
   .stage { height: 75vh; }
   .panel { border-left: 0; }
 }
+.seg { display: flex; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { flex: 1; border: 0; border-radius: 0; padding: 4px 2px; font-size: 12px; background: #fff; color: var(--muted); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent); color: #fff; }

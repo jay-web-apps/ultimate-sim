@@ -13,6 +13,7 @@ let sim = null;
 let playing = false;
 let heat = null;
 let frameNo = 0;
+let dirty = true; // something changed that needs a redraw
 
 // ---- controls -> config ---------------------------------------------------
 const fmt = {
@@ -42,7 +43,24 @@ function syncStanceSliders() {
   }
 }
 
+// Presets jump several sliders at once; the sliders still move freely between.
+const PRESETS = {
+  c: { avg: { cSpeed: 15, cAccel: 7, cCut: 6.5 }, fast: { cSpeed: 18, cAccel: 8.5, cCut: 8 }, vfast: { cSpeed: 20.5, cAccel: 10, cCut: 9.5 } },
+  d: { avg: { dSpeed: 15, dAccel: 7, dCut: 6.5 }, fast: { dSpeed: 18, dAccel: 8.5, dCut: 8 }, vfast: { dSpeed: 20.5, dAccel: 10, dCut: 9.5 } },
+  t: { avg: { tSkill: 0.8, tRelease: 0.3 }, good: { tSkill: 1, tRelease: 0.2 }, elite: { tSkill: 1.25, tRelease: 0.15 } },
+};
+
+function showPresets() {
+  for (const seg of document.querySelectorAll('.seg')) {
+    for (const b of seg.children) {
+      const vals = PRESETS[seg.dataset.who][b.dataset.preset];
+      b.classList.toggle('on', Object.entries(vals).every(([id, v]) => Math.abs(num(id) - v) < 1e-6));
+    }
+  }
+}
+
 function showOutputs() {
+  showPresets();
   for (const [id, f] of Object.entries(fmt)) {
     const out = $(`${id}Out`);
     if (out) out.textContent = f(num(id));
@@ -79,6 +97,7 @@ function restart() {
   sim.recordPlans = true;
   sim.replan(); // show the cutter's options before the first step
   heat = null;
+  dirty = true;
   $('seedLabel').textContent = `rep #${seed}`;
   $('banner').style.display = 'none';
 }
@@ -120,6 +139,7 @@ const OUTCOME = {
   stall: 'Stalled out',
 };
 
+let lastHud = '';
 function hud() {
   const stall = Math.min(10, Math.floor(sim.t));
   const b = sim.phase === 'cut' ? sim.lastBest : sim.pending;
@@ -135,14 +155,17 @@ function hud() {
     const d = sim.discNow();
     html += `<br>Disc height ${d.z.toFixed(1)} m${sim.throwInfo.roll ? ` · curved ${sim.throwInfo.roll > 0 ? 'right' : 'left'}` : ''}`;
   }
-  $('hud').innerHTML = html;
+  if (html !== lastHud) $('hud').innerHTML = lastHud = html;
   const o = sim.outcome;
   if (o) {
     const sub = o.thrown
       ? `${o.depth === 'under' ? 'Under' : 'Deep'} throw at stall ${Math.floor(o.tThrow)} · thrower's read ${pct(o.pEst)}${o.type === 'complete' ? ` · +${Math.round(o.gain / YD)} yd` : ''}${o.turn > 90 ? ' · after a set-up move' : ''}`
       : 'No throw was on';
-    $('banner').innerHTML = `${OUTCOME[o.type] || o.type}<small>${sub}</small>`;
-    $('banner').style.display = 'block';
+    const bh = `${OUTCOME[o.type] || o.type}<small>${sub}</small>`;
+    if ($('banner').innerHTML !== bh || $('banner').style.display !== 'block') {
+      $('banner').innerHTML = bh;
+      $('banner').style.display = 'block';
+    }
   }
 }
 
@@ -150,30 +173,40 @@ function hud() {
 let last = performance.now();
 let acc = 0;
 let doneAt = 0;
+let lastW = 0;
+let lastH = 0;
 function frame(now) {
   const real = Math.min(0.1, (now - last) / 1000);
   last = now;
+  let stepped = false;
   if (playing && !sim.outcome) {
     acc += real * num('speed');
-    while (acc >= sim.cfg.dt && !sim.outcome) {
+    // At most 4 steps a frame, so a slow frame can't snowball into a freeze.
+    for (let n = 0; n < 4 && acc >= sim.cfg.dt && !sim.outcome; n++) {
       sim.step();
       acc -= sim.cfg.dt;
+      stepped = true;
     }
+    if (acc > sim.cfg.dt) acc = sim.cfg.dt;
     if (sim.outcome) doneAt = now;
   }
   if (playing && sim.outcome && $('auto').checked && now - doneAt > 1800) {
     seed++;
     restart();
   }
-  frameNo++;
-  if ($('showHeat').checked && sim.phase === 'cut' && (frameNo % 4 === 0 || !heat)) heat = computeHeat();
-  renderer.draw(sim, {
-    heat: $('showHeat').checked && sim.phase === 'cut',
-    plan: $('showPlan').checked,
-    trails: $('showTrails').checked,
-    stance: $('showStance').checked,
-  }, heat);
-  hud();
+  // Nothing moving and nothing changed: skip the map, the drawing and the HUD.
+  const c = $('field');
+  const resized = c.clientWidth !== lastW || c.clientHeight !== lastH;
+  if (stepped || dirty || resized) {
+    lastW = c.clientWidth;
+    lastH = c.clientHeight;
+    frameNo++;
+    const showHeat = $('showHeat').checked && sim.phase === 'cut';
+    if (showHeat && (frameNo % 4 === 0 || !heat || dirty)) heat = computeHeat();
+    dirty = false;
+    renderer.draw(sim, { heat: showHeat, plan: $('showPlan').checked, trails: $('showTrails').checked, stance: $('showStance').checked }, heat);
+    hud();
+  }
   schedule();
 }
 
@@ -245,12 +278,34 @@ function renderResults(results, keys, cfg) {
 }
 
 // ---- wire up --------------------------------------------------------------
+// Labels update at once. The restart re-runs the cutter's planner (and, after a
+// wind change, rebuilds throw tables), so it waits until the control settles
+// instead of running on every slider tick or while a dropdown is closing.
+let restartTimer = 0;
+function restartSoon(ms) {
+  clearTimeout(restartTimer);
+  restartTimer = setTimeout(restart, ms);
+}
+const SHOW = ['showHeat', 'showPlan', 'showTrails', 'showStance'];
 for (const el of document.querySelectorAll('.panel input, .panel select')) {
-  if (['trials', 'showHeat', 'showPlan', 'showTrails', 'showStance'].includes(el.id)) continue;
+  if (el.id === 'trials') continue;
+  if (SHOW.includes(el.id)) {
+    el.addEventListener('input', () => (dirty = true));
+    continue;
+  }
   el.addEventListener('input', () => {
     if (el.id === 'defense') syncStanceSliders();
     showOutputs();
-    restart();
+    restartSoon(el.type === 'range' ? 140 : 30);
+  });
+}
+for (const seg of document.querySelectorAll('.seg')) {
+  seg.addEventListener('click', (e) => {
+    const vals = PRESETS[seg.dataset.who]?.[e.target.dataset.preset];
+    if (!vals) return;
+    for (const [id, v] of Object.entries(vals)) $(id).value = v;
+    showOutputs();
+    restartSoon(30);
   });
 }
 $('play').onclick = () => {
@@ -260,6 +315,7 @@ $('play').onclick = () => {
 $('step').onclick = () => {
   setPlaying(false);
   sim.step();
+  dirty = true;
 };
 $('reset').onclick = () => restart();
 $('next').onclick = () => {

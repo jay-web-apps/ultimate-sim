@@ -123,7 +123,7 @@ export function sampleAt(samples, t) {
 export function buildThrowTable({ maxD = 70, zLo = 0.4, zHi = 2.2, windY = 0 } = {}) {
   const sims = [];
   const byD = Array.from({ length: maxD + 1 }, () => []);
-  const dt = 0.01;
+  const dt = 0.02;
   for (let v = 6; v <= 30; v++) {
     for (let el = -6; el <= 26; el += 2) {
       for (const aoa of [-6, -3, 0, 3, 6, 10]) {
@@ -167,6 +167,8 @@ export function buildThrowTable({ maxD = 70, zLo = 0.4, zHi = 2.2, windY = 0 } =
       }
     }
   }
+  const PICK_N = 401; // arrival times 0..8 s
+  const pickMemo = [];
   const tMin = byD.map((l) => (l.length ? Math.min(...l.map((e) => e.t)) : NaN));
   const tMax = byD.map((l) => (l.length ? Math.max(...l.map((e) => e.t)) : NaN));
   return {
@@ -185,22 +187,30 @@ export function buildThrowTable({ maxD = 70, zLo = 0.4, zHi = 2.2, windY = 0 } =
         .slice(0, k)
         .map((x) => x.e);
     },
-    // Best release to reach distance d at catch height, arriving about Tdes after release.
+    // Best release to reach distance d at catch height, arriving about Tdes
+    // after release. Called millions of times by the cutter's planner, so the
+    // answer is memoised per (distance, arrival time to the nearest 0.02 s).
     pick(d, Tdes) {
       const di = Math.max(2, Math.min(maxD, Math.round(d)));
       const list = byD[di];
-      let best = null;
-      let bc = Infinity;
-      for (const e of list) {
-        const early = Math.max(0, Tdes - e.t);
-        const late = Math.max(0, e.t - Tdes);
-        const c = 3 * early + late + 0.25 * Math.abs(e.z - 1.3);
-        if (c < bc) {
-          bc = c;
-          best = e;
+      if (!list.length) return null;
+      const ti = Math.min(PICK_N - 1, Math.max(0, Math.round(Tdes * 50)));
+      const memo = (pickMemo[di] ??= new Int16Array(PICK_N).fill(-1));
+      let bi = memo[ti];
+      if (bi < 0) {
+        const Tq = ti / 50;
+        let bc = Infinity;
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i];
+          const c = 3 * Math.max(0, Tq - e.t) + Math.max(0, e.t - Tq) + 0.25 * Math.abs(e.z - 1.3);
+          if (c < bc) {
+            bc = c;
+            bi = i;
+          }
         }
+        memo[ti] = bi;
       }
-      return best;
+      return list[bi];
     },
     at(sim, dd) {
       const di = Math.max(1, Math.min(maxD, Math.round(dd)));

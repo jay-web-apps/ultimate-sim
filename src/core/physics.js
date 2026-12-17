@@ -63,6 +63,7 @@ export function avoidObstacles(p, obstacles, ax, ay) {
   for (const o of obstacles) {
     const dx = p.x - o.x;
     const dy = p.y - o.y;
+    if (dx > 1.8 || dx < -1.8 || dy > 1.8 || dy < -1.8) continue; // cheap reject
     const d = Math.hypot(dx, dy);
     if (d > 1.8 || d < 1e-6) continue;
     const approach = -(p.vx * dx + p.vy * dy) / d;
@@ -90,6 +91,7 @@ export function avoidSidelines(p, ax, ay) {
 function collideStatic(p, ox, oy, rr) {
   const dx = p.x - ox;
   const dy = p.y - oy;
+  if (dx >= rr || dx <= -rr || dy >= rr || dy <= -rr) return; // cheap reject
   const d = Math.hypot(dx, dy);
   if (d >= rr || d < 1e-6) return;
   const nx = dx / d;
