@@ -181,22 +181,20 @@ function frame(now) {
       hud();
     }
   }
-  schedule();
 }
 
-// requestAnimationFrame stops in hidden tabs; a timer keeps the HUD current.
-let pending = false;
-function schedule() {
-  if (pending) return;
-  pending = true;
-  const go = () => {
-    if (!pending) return;
-    pending = false;
-    frame(performance.now());
-  };
-  requestAnimationFrame(go);
-  setTimeout(go, 50);
+// One requestAnimationFrame chain drives drawing. requestAnimationFrame stops
+// in hidden tabs, so a slow timer steps in only when no frame has run lately.
+let lastFrame = 0;
+function loop(now) {
+  lastFrame = now;
+  frame(now);
+  requestAnimationFrame(loop);
 }
+setInterval(() => {
+  const now = performance.now();
+  if (now - lastFrame > 250) frame(now);
+}, 125);
 
 // ---- batch ----------------------------------------------------------------
 let worker = null;
@@ -304,7 +302,7 @@ $('runBatch').onclick = runBatch;
 syncStanceSliders();
 showOutputs();
 restart();
-schedule();
+requestAnimationFrame(loop);
 
 // ---- version check --------------------------------------------------------
 // GitHub Pages lets browsers keep each file for 10 minutes, so a visit soon
