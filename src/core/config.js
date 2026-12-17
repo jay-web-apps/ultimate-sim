@@ -1,0 +1,91 @@
+// Units: metres, seconds, radians internally. The UI shows yards and mph.
+export const YD = 0.9144;
+export const MPH = 0.44704;
+export const FIELD = { width: 40 * YD, length: 110 * YD, endzone: 20 * YD };
+
+// Defender stances. `under` = distance toward the thrower (negative = deep side),
+// `open` = distance toward the open (force) side. These are the ONLY things a
+// defensive strategy sets: the stance it tries to hold relative to the cutter.
+export const DEFENSE_PRESETS = {
+  denyUnder: { label: 'Deny under', under: 1.5 * YD, open: 1.0 * YD },
+  denyDeep: { label: 'Deny deep', under: -3.0 * YD, open: 0.5 * YD },
+  denyBoth: { label: 'Deny both (level)', under: 0, open: 1.5 * YD },
+};
+
+export function defaultAttrs(role) {
+  const base = {
+    vmax: 8.0, // top speed, m/s
+    aAcc: 8.5, // acceleration from standstill, m/s^2 (tapers toward top speed)
+    aBrake: 8.0, // deceleration, m/s^2
+    aGrip: 8.0, // total grip budget (turning + braking), m/s^2
+    reach: 1.0, // horizontal reach, m
+    reachZ: 2.5, // highest catch/block point, m
+  };
+  if (role === 'cutter') return { ...base, reaction: 0.12, catch: 0.98 };
+  return {
+    ...base,
+    reaction: 0.25, // perception lag on the cutter's movement, s
+    anticipation: 0.3, // 0..1, how much the defender extrapolates the cutter
+    trackGain: 2.5, // how hard the defender corrects toward its stance spot
+    throwReaction: 0.3, // delay before reacting to a released disc, s
+    block: 0.85, // chance to get the D when in position
+  };
+}
+
+export function defaultConfig() {
+  return {
+    seed: 1,
+    dt: 0.05,
+    openSide: 1, // +1 = open side is to the right when facing downfield
+    stallMax: 10,
+    stack: { count: 5, firstDepth: 8 * YD, spacing: 3 * YD },
+    cutterStart: { depth: 23 * YD, lateral: 0 },
+    thrower: {
+      releaseDelay: 0.2, // decision -> release
+      skill: 1.0,
+      sigmaBase: 0.15, // aim error (m, per axis) = base + perM * distance
+      sigmaPerM: 0.025,
+      maxRange: 60 * YD,
+      margin: 0.02, // how much better than holding a throw must be, early in the stall
+      pMin: 0.6, // minimum completion estimate early in the stall
+      // Self-assessment: how the thrower judges their own accuracy. 1 = accurate;
+      // skill > 1 = thinks they're more accurate than they are; wind/rain < 1 =
+      // underrates how much the conditions hurt them.
+      belief: { skill: 1, wind: 1, rain: 1 },
+    },
+    // What a possession is worth: chance it ends in a goal from `g` metres out.
+    value: { atGoal: 0.92, perM: 0.0068 },
+    cutter: defaultAttrs('cutter'),
+    defender: defaultAttrs('defender'),
+    defense: { preset: 'denyBoth', under: 0, open: 1.5 * YD },
+    cutterReadsDefender: true,
+    weather: { windSpeed: 0, windDir: 0, rain: 0, gust: 0.2 }, // windDir: deg, 0 = blowing downfield; gust = gust sd / wind speed
+    planner: { horizon: 2.4, replanEvery: 0.2, evalEvery: 0.2 },
+  };
+}
+
+export function resolveDefense(def) {
+  const p = DEFENSE_PRESETS[def.preset];
+  return p ? { under: p.under, open: p.open } : { under: def.under, open: def.open };
+}
+
+// Probability a possession at field position y (offense attacking +y) scores.
+export function possessionValue(cfg, y) {
+  const goal = FIELD.length - FIELD.endzone;
+  const g = goal - y;
+  if (g <= 0) return 1;
+  return Math.max(0.3, Math.min(0.97, cfg.value.atGoal - cfg.value.perM * g));
+}
+
+// Value to the OTHER team if they pick the disc up at y (they attack -y).
+// A disc that dies in our attacking end zone comes out to their goal line.
+export function opponentValue(cfg, y) {
+  const yy = Math.min(Math.max(y, FIELD.endzone), FIELD.length - FIELD.endzone);
+  const g = yy - FIELD.endzone;
+  return Math.max(0.3, Math.min(0.97, cfg.value.atGoal - cfg.value.perM * g));
+}
+
+export function windVector(w) {
+  const a = (w.windDir * Math.PI) / 180;
+  return { x: Math.sin(a) * w.windSpeed, y: Math.cos(a) * w.windSpeed };
+}

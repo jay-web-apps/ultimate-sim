@@ -1,0 +1,274 @@
+import { defaultConfig, DEFENSE_PRESETS, YD, MPH } from '../core/config.js';
+import { tableFor } from '../core/flight.js';
+import { Sim } from '../core/sim.js';
+import { evalCatchPoint, holdValue, throwerAccepts } from '../core/evaluate.js';
+import { timeToReach } from '../core/physics.js';
+import { Renderer } from './render.js';
+
+const $ = (id) => document.getElementById(id);
+const renderer = new Renderer($('field'));
+
+let seed = 1;
+let sim = null;
+let playing = false;
+let heat = null;
+let frameNo = 0;
+
+// ---- controls -> config ---------------------------------------------------
+const fmt = {
+  defUnder: (v) => (v === 0 ? 'level' : v > 0 ? `${v} yd under` : `${-v} yd deep`),
+  defOpen: (v) => (v === 0 ? 'head-up' : v > 0 ? `${v} yd` : `${-v} yd to break side`),
+  cSpeed: (v) => `${v} mph`, dSpeed: (v) => `${v} mph`,
+  cAccel: (v) => `${v} m/s²`, dAccel: (v) => `${v} m/s²`,
+  cCut: (v) => `${v} m/s²`, dCut: (v) => `${v} m/s²`,
+  cCatch: (v) => `${Math.round(v * 100)}%`,
+  dReact: (v) => `${v.toFixed(2)} s`, dAnt: (v) => `${Math.round(v * 100)}%`,
+  tSkill: (v) => `${v.toFixed(2)}×`, tRelease: (v) => `${v.toFixed(2)} s`,
+  bSkill: (v) => (Math.abs(v - 1) < 0.01 ? 'accurately' : v > 1 ? `${v.toFixed(2)}× (overrates)` : `${v.toFixed(2)}× (underrates)`),
+  bWind: (v) => (Math.abs(v - 1) < 0.01 ? 'accurately' : v < 1 ? `${Math.round(v * 100)}% (too little)` : `${Math.round(v * 100)}% (too much)`),
+  bRain: (v) => (Math.abs(v - 1) < 0.01 ? 'accurately' : v < 1 ? `${Math.round(v * 100)}% (too little)` : `${Math.round(v * 100)}% (too much)`),
+  wind: (v) => `${v} mph`, gust: (v) => `±${Math.round(v * 100)}%`, rain: (v) => (v === 0 ? 'dry' : `${Math.round(v * 100)}%`),
+};
+const num = (id) => Number($(id).value);
+
+function syncStanceSliders() {
+  const p = DEFENSE_PRESETS[$('defense').value];
+  const custom = !p;
+  $('defUnder').disabled = !custom;
+  $('defOpen').disabled = !custom;
+  if (p) {
+    $('defUnder').value = (p.under / YD).toFixed(1);
+    $('defOpen').value = (p.open / YD).toFixed(1);
+  }
+}
+
+function showOutputs() {
+  for (const [id, f] of Object.entries(fmt)) {
+    const out = $(`${id}Out`);
+    if (out) out.textContent = f(num(id));
+  }
+}
+
+function readConfig() {
+  const cfg = defaultConfig();
+  cfg.seed = seed;
+  cfg.openSide = num('openSide');
+  cfg.defense = { preset: $('defense').value, under: num('defUnder') * YD, open: num('defOpen') * YD };
+  cfg.cutterReadsDefender = $('reads').checked;
+  const c = cfg.cutter;
+  c.vmax = num('cSpeed') * MPH;
+  c.aAcc = num('cAccel');
+  c.aBrake = c.aGrip = num('cCut');
+  c.catch = num('cCatch');
+  const d = cfg.defender;
+  d.vmax = num('dSpeed') * MPH;
+  d.aAcc = num('dAccel');
+  d.aBrake = d.aGrip = num('dCut');
+  d.reaction = num('dReact');
+  d.anticipation = num('dAnt');
+  cfg.thrower.skill = num('tSkill');
+  cfg.thrower.releaseDelay = num('tRelease');
+  cfg.thrower.belief = { skill: num('bSkill'), wind: num('bWind'), rain: num('bRain') };
+  cfg.weather = { windSpeed: num('wind') * MPH, windDir: num('windDir'), rain: num('rain'), gust: num('gust') };
+  return cfg;
+}
+
+function restart() {
+  const cfg = readConfig();
+  sim = new Sim(cfg, tableFor(cfg.weather, cfg.openSide));
+  sim.recordPlans = true;
+  sim.replan(); // show the cutter's options before the first step
+  heat = null;
+  $('seedLabel').textContent = `rep #${seed}`;
+  $('banner').style.display = 'none';
+}
+
+function setPlaying(p) {
+  playing = p;
+  $('play').textContent = p ? 'Pause' : 'Play';
+}
+
+// ---- open-space map -------------------------------------------------------
+// For every spot on the open side: if the cutter ran there right now and the
+// thrower threw it, would it be completed?
+function computeHeat() {
+  const env = sim.env;
+  const cell = 1.6;
+  const cells = [];
+  const hv = holdValue(env, sim.t);
+  for (let y = sim.T.y + 2; y < 100.5; y += cell) {
+    for (let x = cell / 2; x < 36.6; x += cell) {
+      if ((x - sim.T.x) * sim.cfg.openSide < 1.5) continue;
+      const Lc = timeToReach(sim.cut, sim.cutA, x, y, 0, 0);
+      if (Lc > 3.6) continue;
+      const r = evalCatchPoint(env, x, y, Lc, sim.def);
+      if (!r) continue;
+      cells.push({ x, y, p: r.p, accept: r.ev >= hv && throwerAccepts(env, r, sim.t) });
+    }
+  }
+  return { cell, cells };
+}
+
+// ---- HUD ------------------------------------------------------------------
+const pct = (x) => `${Math.round(x * 100)}%`;
+const OUTCOME = {
+  complete: 'Completed',
+  block: 'Defender gets the D',
+  drop: 'Dropped',
+  incomplete: 'Incomplete',
+  out: 'Caught out of bounds',
+  stall: 'Stalled out',
+};
+
+function hud() {
+  const stall = Math.min(10, Math.floor(sim.t));
+  const b = sim.phase === 'cut' ? sim.lastBest : sim.pending;
+  let html = `<b>Stall ${stall}</b> · ${sim.phase === 'cut' ? 'cutting' : sim.phase === 'windup' ? 'throwing…' : sim.phase === 'flight' ? 'disc in the air' : 'play over'}`;
+  if (b) {
+    html += `<br>Best pass on now: <b>${pct(b.p)}</b> to complete, ${Math.round(b.gain / YD)} yd`;
+    html += `<div class="bar"><i style="width:${Math.round(b.p * 100)}%"></i></div>`;
+    html += `Throw value ${(b.ev * 100).toFixed(0)} vs hold ${(holdValue(sim.env, sim.t) * 100).toFixed(0)} <span style="color:#66706b">(chance to score)</span>`;
+  } else if (sim.phase === 'cut') {
+    html += '<br>No pass on to the open side yet';
+  }
+  if (sim.throwInfo && sim.disc) {
+    const d = sim.discNow();
+    html += `<br>Disc height ${d.z.toFixed(1)} m${sim.throwInfo.roll ? ` · curved ${sim.throwInfo.roll > 0 ? 'right' : 'left'}` : ''}`;
+  }
+  $('hud').innerHTML = html;
+  const o = sim.outcome;
+  if (o) {
+    const sub = o.thrown
+      ? `${o.depth === 'under' ? 'Under' : 'Deep'} throw at stall ${Math.floor(o.tThrow)} · thrower's read ${pct(o.pEst)}${o.type === 'complete' ? ` · +${Math.round(o.gain / YD)} yd` : ''}${o.turn > 90 ? ' · after a set-up move' : ''}`
+      : 'No throw was on';
+    $('banner').innerHTML = `${OUTCOME[o.type] || o.type}<small>${sub}</small>`;
+    $('banner').style.display = 'block';
+  }
+}
+
+// ---- loop -----------------------------------------------------------------
+let last = performance.now();
+let acc = 0;
+let doneAt = 0;
+function frame(now) {
+  const real = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (playing && !sim.outcome) {
+    acc += real * num('speed');
+    while (acc >= sim.cfg.dt && !sim.outcome) {
+      sim.step();
+      acc -= sim.cfg.dt;
+    }
+    if (sim.outcome) doneAt = now;
+  }
+  if (playing && sim.outcome && $('auto').checked && now - doneAt > 1800) {
+    seed++;
+    restart();
+  }
+  frameNo++;
+  if ($('showHeat').checked && sim.phase === 'cut' && (frameNo % 4 === 0 || !heat)) heat = computeHeat();
+  renderer.draw(sim, {
+    heat: $('showHeat').checked && sim.phase === 'cut',
+    plan: $('showPlan').checked,
+    trails: $('showTrails').checked,
+    stance: $('showStance').checked,
+  }, heat);
+  hud();
+  schedule();
+}
+
+// requestAnimationFrame stops in hidden tabs; a timer keeps the sim going.
+let pending = false;
+function schedule() {
+  if (pending) return;
+  pending = true;
+  const go = () => {
+    if (!pending) return;
+    pending = false;
+    frame(performance.now());
+  };
+  requestAnimationFrame(go);
+  setTimeout(go, 50);
+}
+
+// ---- batch ----------------------------------------------------------------
+let worker = null;
+function runBatch() {
+  if (worker) worker.terminate();
+  worker = new Worker(new URL('./batch-worker.js', import.meta.url), { type: 'module' });
+  const cfg = readConfig();
+  const N = Math.max(5, Math.min(500, num('trials')));
+  const keys = [...Object.keys(DEFENSE_PRESETS)];
+  if ($('defense').value === 'custom') keys.push('custom');
+  const results = {};
+  $('runBatch').disabled = true;
+  $('batchProg').hidden = false;
+  $('batchProg').value = 0;
+  $('batchOut').innerHTML = '<p class="note">Running…</p>';
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === 'progress') $('batchProg').value = m.done / m.total;
+    if (m.type === 'result') {
+      results[m.key] = m.stats;
+      renderResults(results, keys, cfg);
+    }
+    if (m.type === 'done') {
+      $('runBatch').disabled = false;
+      $('batchProg').hidden = true;
+    }
+  };
+  worker.postMessage({ cfg, keys, N });
+}
+
+function renderResults(results, keys, cfg) {
+  const p = (x) => (Number.isNaN(x) ? '–' : `${Math.round(x * 100)}%`);
+  const done = keys.filter((k) => results[k]);
+  const bestKey = done.length === keys.length ? done.reduce((a, k) => (results[k].value < results[a].value ? k : a), done[0]) : null;
+  let h = '<table class="results"><thead><tr><th>Defense</th><th>Comp.</th><th>Thrown under</th><th>Under comp.</th><th>Deep comp.</th><th>Avg gain</th><th>Poss. value</th><th>Throw at</th><th>After set-up</th><th>Thrower&rsquo;s read → actual</th></tr></thead><tbody>';
+  for (const k of done) {
+    const s = results[k];
+    const name = DEFENSE_PRESETS[k]?.label || 'Custom';
+    h += `<tr class="${k === bestKey ? 'best' : ''}"><td>${name}</td><td>${p(s.completion)}</td><td>${p(s.underShare)}</td><td>${p(s.underComp)}</td><td>${p(s.deepComp)}</td><td>${s.avgGainYd.toFixed(1)} yd</td><td>${(s.value * 100).toFixed(1)}</td><td>${s.tThrow.toFixed(1)} s</td><td>${p(s.setup)}</td><td>${p(s.estComp)} → ${p(s.actComp)}</td></tr>`;
+  }
+  h += '</tbody></table>';
+  if (bestKey) {
+    const s = results[bestKey];
+    h += `<ul class="insights"><li><b>${DEFENSE_PRESETS[bestKey]?.label || 'Custom'}</b> held the offense to the lowest possession value (${(s.value * 100).toFixed(1)}).</li>`;
+    for (const k of done) {
+      const r = results[k];
+      const nm = DEFENSE_PRESETS[k]?.label || 'Custom';
+      if (r.setup > 0.4) h += `<li>Against <b>${nm}</b>, ${p(r.setup)} of throws came after the cutter changed direction by more than 90° first.</li>`;
+    }
+    h += `<li>Blocks / misses / stalls: ${done.map((k) => `${DEFENSE_PRESETS[k]?.label || 'Custom'} ${p(results[k].blocks)}/${p(results[k].misses)}/${p(results[k].stalls)}`).join(' · ')}</li></ul>`;
+  }
+  $('batchOut').innerHTML = h;
+}
+
+// ---- wire up --------------------------------------------------------------
+for (const el of document.querySelectorAll('.panel input, .panel select')) {
+  if (['trials', 'showHeat', 'showPlan', 'showTrails', 'showStance'].includes(el.id)) continue;
+  el.addEventListener('input', () => {
+    if (el.id === 'defense') syncStanceSliders();
+    showOutputs();
+    restart();
+  });
+}
+$('play').onclick = () => {
+  if (sim.outcome) restart();
+  setPlaying(!playing);
+};
+$('step').onclick = () => {
+  setPlaying(false);
+  sim.step();
+};
+$('reset').onclick = () => restart();
+$('next').onclick = () => {
+  seed++;
+  restart();
+};
+$('runBatch').onclick = runBatch;
+
+syncStanceSliders();
+showOutputs();
+restart();
+schedule();
