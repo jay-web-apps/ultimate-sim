@@ -1,19 +1,32 @@
 import { defaultConfig, DEFENSE_PRESETS, YD, MPH } from '../core/config.js';
-import { tableFor } from '../core/flight.js';
-import { Sim } from '../core/sim.js';
-import { evalCatchPoint, holdValue, throwerAccepts } from '../core/evaluate.js';
-import { timeToReach } from '../core/physics.js';
 import { Renderer } from './render.js';
+import { VERSION } from '../version.js';
 
 const $ = (id) => document.getElementById(id);
 const renderer = new Renderer($('field'));
 
 let seed = 1;
-let sim = null;
+let sim = null; // latest snapshot from the sim worker, shaped like a Sim for the renderer
+let gen = 0; // which restart a snapshot belongs to
+let cfgNow = null;
 let playing = false;
 let heat = null;
-let frameNo = 0;
 let dirty = true; // something changed that needs a redraw
+let doneAt = 0;
+
+// The simulation runs in a worker; this thread only draws.
+const simWorker = new Worker(new URL('./sim-worker.js', import.meta.url), { type: 'module' });
+simWorker.onmessage = (e) => {
+  const m = e.data;
+  if (m.type !== 'snap' || m.gen !== gen) return;
+  if (m.heat) heat = m.heat;
+  m.planPaths ??= sim && sim.gen === m.gen ? sim.planPaths : [];
+  if (m.outcome && !(sim && sim.outcome)) doneAt = performance.now();
+  m.cfg = cfgNow;
+  m.discNow = () => (m.disc ? m.disc.now : null);
+  sim = m;
+  dirty = true;
+};
 
 // ---- controls -> config ---------------------------------------------------
 const fmt = {
@@ -92,40 +105,18 @@ function readConfig() {
 }
 
 function restart() {
-  const cfg = readConfig();
-  sim = new Sim(cfg, tableFor(cfg.weather, cfg.openSide));
-  sim.recordPlans = true;
-  sim.replan(); // show the cutter's options before the first step
+  cfgNow = readConfig();
+  gen++;
   heat = null;
-  dirty = true;
-  $('seedLabel').textContent = `rep #${seed}`;
+  simWorker.postMessage({ type: 'restart', cfg: cfgNow, gen });
+  $('seedLabel').textContent = `rep #${seed} · v${VERSION}`;
   $('banner').style.display = 'none';
 }
 
 function setPlaying(p) {
   playing = p;
   $('play').textContent = p ? 'Pause' : 'Play';
-}
-
-// ---- open-space map -------------------------------------------------------
-// For every spot on the open side: if the cutter ran there right now and the
-// thrower threw it, would it be completed?
-function computeHeat() {
-  const env = sim.env;
-  const cell = 1.6;
-  const cells = [];
-  const hv = holdValue(env, sim.t);
-  for (let y = sim.T.y + 2; y < 100.5; y += cell) {
-    for (let x = cell / 2; x < 36.6; x += cell) {
-      if ((x - sim.T.x) * sim.cfg.openSide < 1.5) continue;
-      const Lc = timeToReach(sim.cut, sim.cutA, x, y, 0, 0);
-      if (Lc > 3.6) continue;
-      const r = evalCatchPoint(env, x, y, Lc, sim.def);
-      if (!r) continue;
-      cells.push({ x, y, p: r.p, accept: r.ev >= hv && throwerAccepts(env, r, sim.t) });
-    }
-  }
-  return { cell, cells };
+  simWorker.postMessage({ type: 'play', playing: p });
 }
 
 // ---- HUD ------------------------------------------------------------------
@@ -147,13 +138,13 @@ function hud() {
   if (b) {
     html += `<br>Best pass on now: <b>${pct(b.p)}</b> to complete, ${Math.round(b.gain / YD)} yd`;
     html += `<div class="bar"><i style="width:${Math.round(b.p * 100)}%"></i></div>`;
-    html += `Throw value ${(b.ev * 100).toFixed(0)} vs hold ${(holdValue(sim.env, sim.t) * 100).toFixed(0)} <span style="color:#66706b">(chance to score)</span>`;
+    html += `Throw value ${(b.ev * 100).toFixed(0)} vs hold ${(sim.hold * 100).toFixed(0)} <span style="color:#66706b">(chance to score)</span>`;
   } else if (sim.phase === 'cut') {
     html += '<br>No pass on to the open side yet';
   }
-  if (sim.throwInfo && sim.disc) {
+  if (sim.disc) {
     const d = sim.discNow();
-    html += `<br>Disc height ${d.z.toFixed(1)} m${sim.throwInfo.roll ? ` · curved ${sim.throwInfo.roll > 0 ? 'right' : 'left'}` : ''}`;
+    html += `<br>Disc height ${d.z.toFixed(1)} m${sim.disc.roll ? ` · curved ${sim.disc.roll > 0 ? 'right' : 'left'}` : ''}`;
   }
   if (html !== lastHud) $('hud').innerHTML = lastHud = html;
   const o = sim.outcome;
@@ -170,47 +161,30 @@ function hud() {
 }
 
 // ---- loop -----------------------------------------------------------------
-let last = performance.now();
-let acc = 0;
-let doneAt = 0;
 let lastW = 0;
 let lastH = 0;
 function frame(now) {
-  const real = Math.min(0.1, (now - last) / 1000);
-  last = now;
-  let stepped = false;
-  if (playing && !sim.outcome) {
-    acc += real * num('speed');
-    // At most 4 steps a frame, so a slow frame can't snowball into a freeze.
-    for (let n = 0; n < 4 && acc >= sim.cfg.dt && !sim.outcome; n++) {
-      sim.step();
-      acc -= sim.cfg.dt;
-      stepped = true;
+  if (sim) {
+    if (playing && sim.outcome && sim.gen === gen && $('auto').checked && now - doneAt > 1800) {
+      seed++;
+      restart();
     }
-    if (acc > sim.cfg.dt) acc = sim.cfg.dt;
-    if (sim.outcome) doneAt = now;
-  }
-  if (playing && sim.outcome && $('auto').checked && now - doneAt > 1800) {
-    seed++;
-    restart();
-  }
-  // Nothing moving and nothing changed: skip the map, the drawing and the HUD.
-  const c = $('field');
-  const resized = c.clientWidth !== lastW || c.clientHeight !== lastH;
-  if (stepped || dirty || resized) {
-    lastW = c.clientWidth;
-    lastH = c.clientHeight;
-    frameNo++;
-    const showHeat = $('showHeat').checked && sim.phase === 'cut';
-    if (showHeat && (frameNo % 4 === 0 || !heat || dirty)) heat = computeHeat();
-    dirty = false;
-    renderer.draw(sim, { heat: showHeat, plan: $('showPlan').checked, trails: $('showTrails').checked, stance: $('showStance').checked }, heat);
-    hud();
+    // Nothing new from the worker and nothing changed here: skip drawing.
+    const c = $('field');
+    const resized = c.clientWidth !== lastW || c.clientHeight !== lastH;
+    if (dirty || resized) {
+      lastW = c.clientWidth;
+      lastH = c.clientHeight;
+      dirty = false;
+      const showHeat = $('showHeat').checked && sim.phase === 'cut';
+      renderer.draw(sim, { heat: showHeat, plan: $('showPlan').checked, trails: $('showTrails').checked, stance: $('showStance').checked }, heat);
+      hud();
+    }
   }
   schedule();
 }
 
-// requestAnimationFrame stops in hidden tabs; a timer keeps the sim going.
+// requestAnimationFrame stops in hidden tabs; a timer keeps the HUD current.
 let pending = false;
 function schedule() {
   if (pending) return;
@@ -290,7 +264,10 @@ const SHOW = ['showHeat', 'showPlan', 'showTrails', 'showStance'];
 for (const el of document.querySelectorAll('.panel input, .panel select')) {
   if (el.id === 'trials') continue;
   if (SHOW.includes(el.id)) {
-    el.addEventListener('input', () => (dirty = true));
+    el.addEventListener('input', () => {
+      dirty = true;
+      if (el.id === 'showHeat') simWorker.postMessage({ type: 'heat', on: el.checked });
+    });
     continue;
   }
   el.addEventListener('input', () => {
@@ -309,14 +286,14 @@ for (const seg of document.querySelectorAll('.seg')) {
   });
 }
 $('play').onclick = () => {
-  if (sim.outcome) restart();
+  if (sim && sim.outcome) restart();
   setPlaying(!playing);
 };
 $('step').onclick = () => {
   setPlaying(false);
-  sim.step();
-  dirty = true;
+  simWorker.postMessage({ type: 'step' });
 };
+$('speed').oninput = () => simWorker.postMessage({ type: 'speed', speed: num('speed') });
 $('reset').onclick = () => restart();
 $('next').onclick = () => {
   seed++;
@@ -328,3 +305,27 @@ syncStanceSliders();
 showOutputs();
 restart();
 schedule();
+
+// ---- version check --------------------------------------------------------
+// GitHub Pages lets browsers keep each file for 10 minutes, so a visit soon
+// after a deploy can run old code. version.json is always fetched fresh; if it
+// names a newer version, offer a refresh that re-downloads every file first.
+async function checkVersion() {
+  try {
+    const j = await (await fetch('version.json', { cache: 'no-store' })).json();
+    if (j.version === VERSION) return;
+    $('updateText').textContent = `A newer version is available (you have v${VERSION}, latest is v${j.version}).`;
+    $('update').hidden = false;
+    $('updateBtn').onclick = async () => {
+      $('updateBtn').disabled = true;
+      $('updateBtn').textContent = 'Updating…';
+      await Promise.allSettled(j.files.map((f) => fetch(f, { cache: 'reload' })));
+      location.reload();
+    };
+  } catch {
+    // offline or no version file: nothing to offer
+  }
+}
+checkVersion();
+setInterval(checkVersion, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkVersion());

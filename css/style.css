@@ -92,3 +92,9 @@ table.results tr.best td { background: #eaf4ef; }
 .seg button { flex: 1; border: 0; border-radius: 0; padding: 4px 2px; font-size: 12px; background: #fff; color: var(--muted); }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.on { background: var(--accent); color: #fff; }
+.update {
+  position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 10;
+  display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-radius: 8px;
+  background: #fff7d6; border: 1px solid #e3cf7a; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); font-size: 13px;
+}
+.update[hidden] { display: none; }
