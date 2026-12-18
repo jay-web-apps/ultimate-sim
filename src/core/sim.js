@@ -1,8 +1,9 @@
-import { FIELD, resolveDefense, windVector, DEFENSE_PRESETS, defaultAttrs, possessionValue, opponentValue } from './config.js';
+import { FIELD, resolveDefense, windVector, DEFENSE_PRESETS, defaultAttrs, possessionValue, opponentValue, aimSigma } from './config.js';
 import { makeRng } from './rng.js';
-import { applyControl, resolveCollisions, steerArrive, timeToReach } from './physics.js';
+import { applyControl, resolveCollisions, steerArrive, steerVelocity, timeToReach } from './physics.js';
 import { bestThrow, throwerAccepts } from './evaluate.js';
 import { simulateDisc, sampleAt, RELEASE_Z } from './flight.js';
+import { effort, maxReachZ, reachFor, throwReactionOf } from './contest.js';
 import { defenderAccel, cutterAccel, PLANS, legAt, remainingLegs, stanceSpot } from './agents.js';
 
 export class Sim {
@@ -128,10 +129,15 @@ export class Sim {
     const cfg = this.cfg;
     const dt = cfg.dt;
     const env = this.env;
+    this.prev = { cut: { x: this.cut.x, y: this.cut.y }, def: { x: this.def.x, y: this.def.y } };
+    let wCut = 0.5; // the cutter's share of any shove between the two players
 
     if (this.phase === 'cut' || this.phase === 'windup') {
       if (this.phase === 'cut' && this.k % Math.max(1, Math.round(cfg.planner.replanEvery / dt)) === 0) this.replan();
-      const { leg } = legAt(this.plan.legs, this.t - this.plan.start);
+      let { leg } = legAt(this.plan.legs, this.t - this.plan.start);
+      // Once the thrower is winding up, the cutter keeps running the line the
+      // throw is being led to.
+      if (this.phase === 'windup' && this.commitDir) leg = { dir: this.commitDir };
       const [ax, ay] = cutterAccel(this.cut, this.cutA, leg, env);
       const per = this.hist[this.hist.length - 1 - this.lag] || this.hist[0];
       const d = defenderAccel(this.def, this.defA, per, env, this.strat);
@@ -140,8 +146,17 @@ export class Sim {
       applyControl(this.def, d.ax, d.ay, this.defA, dt);
     } else if (this.phase === 'flight') {
       this.flightMove();
+      // Body position: whoever is nearer the spot the disc is coming down holds
+      // their ground; the other can't run through them.
+      const P = this.cutTarget;
+      if (P) {
+        const dc = Math.hypot(this.cut.x - P.x, this.cut.y - P.y);
+        const dd = Math.hypot(this.def.x - P.x, this.def.y - P.y);
+        if (dc > dd + 0.3) wCut = 0.85;
+        else if (dd > dc + 0.3) wCut = 0.15;
+      }
     }
-    resolveCollisions(this.obstacles, this.cut, this.def);
+    resolveCollisions(this.obstacles, this.cut, this.def, wCut);
     this.hist.push({ x: this.cut.x, y: this.cut.y, vx: this.cut.vx, vy: this.cut.vy });
     if (this.hist.length > this.H + 2) this.hist.shift();
     this.t += dt;
@@ -162,6 +177,7 @@ export class Sim {
         const last = this.runDirs[this.runDirs.length - 1];
         if (last) for (const d of this.runDirs) turn = Math.max(turn, Math.acos(Math.max(-1, Math.min(1, d[0] * last[0] + d[1] * last[1]))));
         this.pending = { ...best, decidedAt: this.t, turn: (turn * 180) / Math.PI };
+        this.commitDir = sp > 3 ? [this.cut.vx / sp, this.cut.vy / sp] : null;
         this.releaseAt = this.t + cfg.thrower.releaseDelay;
         this.phase = 'windup';
       } else if (this.t >= cfg.stallMax) {
@@ -224,6 +240,9 @@ export class Sim {
     const th = cfg.thrower;
     const o = this.pending;
     const D = this.defA;
+    // When the defender starts reacting depends on whether they can see the thrower.
+    this.defReact = throwReactionOf(D, this.def, this.T);
+    const ds = Math.hypot(this.def.vx, this.def.vy);
     // Try several releases and curves in the actual (mean) wind; keep ones that
     // really arrive catchable at the target, then pick the one the defender
     // has the worst shot at.
@@ -238,8 +257,9 @@ export class Sim {
         for (let i = 0; i < traj.length; i += 3) {
           const s = traj[i];
           if (s.t > tEnd) break;
-          if (s.z > D.reachZ) continue;
-          const td = timeToReach(this.def, D, s.x, s.y, D.throwReaction, D.reach);
+          const hr = reachFor(D, s.z, ds);
+          if (hr <= 0) continue;
+          const td = timeToReach(this.def, D, s.x, s.y, this.defReact, hr);
           worst = Math.max(worst, s.t - td);
         }
         const late = Math.max(0, o.Lc - th.releaseDelay - traj.tClose); // disc beats the cutter
@@ -249,7 +269,7 @@ export class Sim {
     }
     // Execution error + gusts the thrower didn't account for.
     const w = cfg.weather;
-    const sigma = ((th.sigmaBase + th.sigmaPerM * o.d) * (1 + 0.5 * w.rain) * (1 + 0.02 * w.windSpeed)) / th.skill;
+    const sigma = (aimSigma(th, o.d) * (1 + 0.5 * w.rain) * (1 + 0.02 * w.windSpeed)) / th.skill;
     const rel = { ...best.rel };
     const angErr = (rng.gauss() * sigma) / o.d;
     const ca = Math.cos(angErr);
@@ -264,22 +284,28 @@ export class Sim {
     const samples = simulateDisc(rel, wind);
     this.disc = { samples, t0: this.t, roll: best.roll, target: { x: o.Cx, y: o.Cy } };
     this.attempted = { cut: false, def: false };
+    this.down = { cut: false, def: false };
     this.tipped = false;
+    this.cutTarget = null;
     this.phase = 'flight';
     this.throwInfo = { ...o, releasedAt: this.t, roll: best.roll };
   }
 
   // Earliest point on the disc's path the player can get to in time.
-  intercept(p, A) {
+  // allOut = willing to jump or lay out for it; otherwise a routine catch.
+  intercept(p, A, allOut) {
     const s0 = this.disc.samples;
     const tf = this.t - this.disc.t0;
+    // Plan on a standing jump; a run-up is a bonus, not something to count on.
+    const zMax = allOut ? maxReachZ(A, 0) - 0.05 : A.standZ;
     let best = null;
     let late = Infinity;
     for (let i = 0; i < s0.length; i += 2) {
       const s = s0[i];
       if (s.t < tf) continue;
-      if (s.z > A.reachZ || s.z < 0.15) continue;
-      const tt = timeToReach(p, A, s.x, s.y, 0, A.reach * 0.8);
+      if (s.z > zMax || s.z < 0.15) continue;
+      const hr = allOut ? reachFor(A, s.z, 0) : A.reach;
+      const tt = timeToReach(p, A, s.x, s.y, 0, hr * 0.8);
       const slack = s.t - tf - tt;
       if (slack >= 0) return { x: s.x, y: s.y, slack };
       if (-slack < late) {
@@ -292,31 +318,57 @@ export class Sim {
 
   flightMove() {
     const env = this.env;
+    const dt = this.cfg.dt;
     const since = this.t - this.disc.t0;
-    // cutter
+    // Run through the catch point at full speed unless there is time to spare;
+    // slowing to "arrive" would make a player late to a disc they could reach.
+    const chase = (p, A, ic) => {
+      if (ic.slack > 0.3) return steerArrive(p, ic.x, ic.y, A);
+      const dx = ic.x - p.x;
+      const dy = ic.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 0.3) return steerArrive(p, ic.x, ic.y, A);
+      return steerVelocity(p, (dx / d) * A.vmax, (dy / d) * A.vmax);
+    };
+    const slide = (p) => {
+      // on the ground after a layout
+      p.vx *= 0.8;
+      p.vy *= 0.8;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    };
+    // cutter: take the routine catch if there is one, otherwise go all out
     let ax;
     let ay;
-    if (since >= this.cutA.reaction) {
-      const ic = this.intercept(this.cut, this.cutA);
-      this.cutTarget = ic;
-      [ax, ay] = steerArrive(this.cut, ic.x, ic.y, this.cutA);
-    } else {
-      const { leg } = legAt(this.plan.legs, this.t - this.plan.start);
-      [ax, ay] = cutterAccel(this.cut, this.cutA, leg, env);
+    if (this.down.cut) slide(this.cut);
+    else {
+      if (since >= this.cutA.reaction) {
+        let ic = this.intercept(this.cut, this.cutA, false);
+        this.cutMustBid = ic.slack < 0;
+        if (this.cutMustBid) ic = this.intercept(this.cut, this.cutA, true);
+        this.cutTarget = ic;
+        [ax, ay] = chase(this.cut, this.cutA, ic);
+      } else {
+        const { leg } = legAt(this.plan.legs, this.t - this.plan.start);
+        [ax, ay] = cutterAccel(this.cut, this.cutA, this.commitDir ? { dir: this.commitDir } : leg, env);
+      }
+      applyControl(this.cut, ax, ay, this.cutA, dt);
     }
-    applyControl(this.cut, ax, ay, this.cutA, this.cfg.dt);
-    // defender
-    if (since >= this.defA.throwReaction) {
-      const ic = this.intercept(this.def, this.defA);
-      this.defTarget = ic;
-      [ax, ay] = steerArrive(this.def, ic.x, ic.y, this.defA);
-    } else {
-      const per = this.hist[this.hist.length - 1 - this.lag] || this.hist[0];
-      const d = defenderAccel(this.def, this.defA, per, env, this.strat);
-      ax = d.ax;
-      ay = d.ay;
+    // defender: gets to the disc by any means
+    if (this.down.def) slide(this.def);
+    else {
+      if (since >= this.defReact) {
+        const ic = this.intercept(this.def, this.defA, true);
+        this.defTarget = ic;
+        [ax, ay] = chase(this.def, this.defA, ic);
+      } else {
+        const per = this.hist[this.hist.length - 1 - this.lag] || this.hist[0];
+        const d = defenderAccel(this.def, this.defA, per, env, this.strat);
+        ax = d.ax;
+        ay = d.ay;
+      }
+      applyControl(this.def, ax, ay, this.defA, dt);
     }
-    applyControl(this.def, ax, ay, this.defA, this.cfg.dt);
   }
 
   discNow() {
@@ -324,39 +376,77 @@ export class Sim {
     return sampleAt(this.disc.samples, this.t - this.disc.t0);
   }
 
+  // Who can make a play on the disc. The disc covers up to a metre per step, so
+  // its path since the last step is checked in slices; otherwise it would skip
+  // straight past a player's reach.
   resolveDisc() {
-    const s = this.discNow();
-    const last = this.disc.samples[this.disc.samples.length - 1];
+    const dt = this.cfg.dt;
+    const samples = this.disc.samples;
+    const last = samples[samples.length - 1];
+    const t1 = this.t - this.disc.t0;
+    const t0 = Math.max(0, t1 - dt);
     const w = this.cfg.weather;
-    const inReach = (p, A) => s.z >= 0.05 && s.z <= A.reachZ && Math.hypot(p.x - s.x, p.y - s.y) <= A.reach;
-    const order = [
-      ['def', this.def, this.defA],
-      ['cut', this.cut, this.cutA],
-    ].sort((a, b) => Math.hypot(a[1].x - s.x, a[1].y - s.y) - Math.hypot(b[1].x - s.x, b[1].y - s.y));
-    for (const [who, p, A] of order) {
-      if (this.attempted[who] || !inReach(p, A)) continue;
-      this.attempted[who] = true;
-      if (who === 'def') {
-        if (this.rng() < A.block) return this.finish('block', s);
-        this.tipped = true;
-      } else {
-        const spd = Math.hypot(s.vx, s.vy, s.vz);
-        const pc = A.catch * (1 - 0.15 * w.rain) * (1 - 0.01 * Math.max(0, spd - 14)) * (this.tipped ? 0.6 : 1);
-        if (this.rng() < pc) {
-          const inb = s.x >= 0 && s.x <= FIELD.width && s.y <= FIELD.length;
-          return this.finish(inb ? 'complete' : 'out', s);
+    const players = [
+      ['def', this.def, this.defA, this.defReact],
+      ['cut', this.cut, this.cutA, this.cutA.reaction],
+    ];
+    const N = 8;
+    for (let j = 1; j <= N && !this.outcome; j++) {
+      const f = j / N;
+      const ts = t0 + (t1 - t0) * f;
+      if (ts > last.t) break;
+      const s = sampleAt(samples, ts);
+      const spd = Math.hypot(s.vx, s.vy, s.vz);
+      const tries = [];
+      let defDist = Infinity;
+      for (const [who, p, A, react] of players) {
+        const px = this.prev[who].x + (p.x - this.prev[who].x) * f;
+        const py = this.prev[who].y + (p.y - this.prev[who].y) * f;
+        const h = Math.hypot(s.x - px, s.y - py);
+        if (who === 'def') defDist = h;
+        if (this.attempted[who] || this.down[who] || ts < react) continue;
+        const sp = Math.hypot(p.vx, p.vy);
+        const closing = h > 1e-6 ? (p.vx * (s.x - px) + p.vy * (s.y - py)) / h : 0;
+        const e = effort(A, h, s.z, sp, closing);
+        if (!e) continue;
+        // The cutter takes a routine catch when one is coming; they only jump or
+        // lay out if there won't be one, or the defender is about to get there.
+        if (who === 'cut' && e.kind !== 'stand' && !this.cutMustBid) {
+          const threat = defDist < 1.8 && s.z <= maxReachZ(this.defA, 4) + 0.1 && !this.down.def && !this.attempted.def;
+          if (!threat) continue;
         }
-        return this.finish('drop', s);
+        tries.push({ who, A, p, e, pri: e.q * (1.2 - h / (A.reach + A.layout)) });
+      }
+      if (!tries.length) continue;
+      // Both there at once: the one with the better position on the disc plays it first.
+      tries.sort((a, b) => b.pri - a.pri);
+      const contested = tries.length > 1;
+      for (const tr of tries) {
+        this.attempted[tr.who] = true;
+        if (tr.e.kind === 'layout') this.down[tr.who] = true;
+        if (tr.who === 'def') {
+          const pb = tr.A.block * tr.e.q * (1 - 0.012 * Math.max(0, spd - 12)) * (contested && tries[0].who !== 'def' ? 0.5 : 1);
+          if (this.rng() < pb) return this.finish('block', s, tr.e.kind);
+          if (this.rng() < 0.4) this.tipped = true; // got a finger on it
+        } else {
+          const pc = tr.A.catch * tr.e.q * (1 - 0.15 * w.rain) * (1 - 0.01 * Math.max(0, spd - 14)) * (this.tipped ? 0.45 : 1) * (contested ? 0.85 : 1);
+          if (this.rng() < pc) {
+            const inb = s.x >= 0 && s.x <= FIELD.width && s.y <= FIELD.length;
+            return this.finish(inb ? 'complete' : 'out', s, tr.e.kind);
+          }
+          return this.finish('drop', s, tr.e.kind);
+        }
       }
     }
-    if (this.t - this.disc.t0 >= last.t) this.finish('incomplete', last);
+    if (!this.outcome && t1 >= last.t) this.finish('incomplete', last);
   }
 
-  finish(type, at) {
+  finish(type, at, how) {
     const o = this.throwInfo;
     this.phase = 'done';
     this.outcome = {
       type,
+      how: how || null, // stand / jump / layout
       t: this.t,
       at: at ? { x: at.x, y: at.y } : null,
       thrown: !!o,

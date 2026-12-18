@@ -24,7 +24,19 @@ Pushing to `main` redeploys the site. Run `node tools/stamp.mjs` before committi
 - When and where the thrower throws: lead passes along the cutter's line, thrown when the pass is worth more than holding the disc.
 - How the throw flies: at release the thrower tries several throws (speed, angle, curve) in the real wind and picks the one the defender has the worst chance of reaching.
 
+## Contesting the disc (`src/core/contest.js`, `sim.resolveDisc`)
+- The disc's path is checked in slices each step, so it cannot skip past a player's reach.
+- Players can make a standing play, a jump (catch height is an attribute, 8.5 to 11 ft) or a layout. Jumps and layouts are less sure than routine plays.
+- When both players are there, the one with better position on the disc plays it first; a failed block can still tip it.
+- During the flight, whoever is nearer the landing spot holds their ground and the other cannot run through them.
+- A defender sprinting away from the thrower reacts to the release later than one who can see it.
+- The thrower's read considers short, long and wide misses separately, and assumes the defender keeps shadowing the cutter and can jump at a disc passing overhead.
+- Throw error grows with the square of distance, so hucks are far less reliable than short passes. Throw and hold are compared on the same net-value scale.
+
+Diagnostics: `tools/contest.mjs` (does the defender get plays on the disc), `tools/calibdepth.mjs` (thrower's read vs results), `tools/cushion.mjs` (deny-deep cushion sweep).
+
 ## Known limitations
+- The defender only holds a stance and follows. A cutter who takes several seconds of set-up moves usually shakes them completely, so with the default presets the defender almost never gets a play on the disc. The defender needs its own decision-making (when to give ground, when to commit, when to poach the lane).
 - The hold-or-throw rule is a hand-set curve over the stall count. In strong wind it decides most of the outcome (late short dumps). A better model would learn what holding is worth from simulated outcomes.
 - The thrower's completion estimates are calibrated overall in calm air, but are overconfident on hucks against a deep-side defender. The plan is to fit the "accurate" belief to the simulation's own outcomes, and then make self-assessment an offset from it.
 - One cutter, an immobile stack, no mark body, no endurance, no layouts yet.

@@ -19,7 +19,9 @@ export function defaultAttrs(role) {
     aBrake: 8.0, // deceleration, m/s^2
     aGrip: 8.0, // total grip budget (turning + braking), m/s^2
     reach: 1.0, // horizontal reach, m
-    reachZ: 2.5, // highest catch/block point, m
+    standZ: 2.3, // highest point reachable without jumping, m
+    jump: 0.6, // vertical jump, m (a run-up adds a little)
+    layout: 1.0, // extra horizontal reach when laying out, m
   };
   if (role === 'cutter') return { ...base, reaction: 0.12, catch: 0.98 };
   return {
@@ -28,7 +30,8 @@ export function defaultAttrs(role) {
     anticipation: 0.3, // 0..1, how much the defender extrapolates the cutter
     trackGain: 2.5, // how hard the defender corrects toward its stance spot
     throwReaction: 0.3, // delay before reacting to a released disc, s
-    block: 0.85, // chance to get the D when in position
+    backTurned: 0.35, // extra delay when sprinting away from the thrower, s
+    block: 0.85, // chance to get the D on a routine (standing, uncontested) play
   };
 }
 
@@ -43,8 +46,11 @@ export function defaultConfig() {
     thrower: {
       releaseDelay: 0.2, // decision -> release
       skill: 1.0,
-      sigmaBase: 0.15, // aim error (m, per axis) = base + perM * distance
+      // Aim error (m, per axis) = base + perM * d + perM2 * d^2. The squared term
+      // is what makes hucks much less reliable than short passes.
+      sigmaBase: 0.15,
       sigmaPerM: 0.025,
+      sigmaPerM2: 0.0012,
       maxRange: 60 * YD,
       margin: 0.02, // how much better than holding a throw must be, early in the stall
       pMin: 0.6, // minimum completion estimate early in the stall
@@ -54,7 +60,8 @@ export function defaultConfig() {
       belief: { skill: 1, wind: 1, rain: 1 },
     },
     // What a possession is worth: chance it ends in a goal from `g` metres out.
-    value: { atGoal: 0.92, perM: 0.0068 },
+    // turnCost: what the other team's possession is worth, on average, when this one eventually fails.
+    value: { atGoal: 0.92, perM: 0.0068, turnCost: 0.6 },
     cutter: defaultAttrs('cutter'),
     defender: defaultAttrs('defender'),
     defense: { preset: 'denyBoth', under: 0, open: 1.5 * YD },
@@ -77,6 +84,14 @@ export function possessionValue(cfg, y) {
   return Math.max(0.3, Math.min(0.97, cfg.value.atGoal - cfg.value.perM * g));
 }
 
+// Net worth of having the disc at y: the chance of scoring, less what the
+// other team gets from the possessions that don't. Throw and hold decisions
+// compare like with like using this.
+export function netValue(cfg, y) {
+  const v = possessionValue(cfg, y);
+  return v - (1 - v) * (cfg.value.turnCost ?? 0.6);
+}
+
 // Value to the OTHER team if they pick the disc up at y (they attack -y).
 // A disc that dies in our attacking end zone comes out to their goal line.
 export function opponentValue(cfg, y) {
@@ -88,4 +103,9 @@ export function opponentValue(cfg, y) {
 export function windVector(w) {
   const a = (w.windDir * Math.PI) / 180;
   return { x: Math.sin(a) * w.windSpeed, y: Math.cos(a) * w.windSpeed };
+}
+
+// Thrower's placement error (metres, per axis) for a throw of distance d, in calm dry air.
+export function aimSigma(th, d) {
+  return th.sigmaBase + th.sigmaPerM * d + (th.sigmaPerM2 || 0) * d * d;
 }

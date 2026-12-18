@@ -16,6 +16,8 @@ if (opts.winddir) base.weather.windDir = Number(opts.winddir);
 if (opts.rain) base.weather.rain = Number(opts.rain);
 if (opts.bskill) base.thrower.belief.skill = Number(opts.bskill);
 if (opts.bwind) base.thrower.belief.wind = Number(opts.bwind);
+if (opts.dhigh) base.defender.standZ = Number(opts.dhigh) * 0.3048 - base.defender.jump;
+if (opts.chigh) base.cutter.standZ = Number(opts.chigh) * 0.3048 - base.cutter.jump;
 if (opts.gust) base.weather.gust = Number(opts.gust);
 if (opts.reads) base.cutterReadsDefender = opts.reads !== '0';
 if (opts.react) base.defender.reaction = Number(opts.react);

@@ -105,24 +105,27 @@ function collideStatic(p, ox, oy, rr) {
   }
 }
 
-function collidePair(a, b, rr) {
+// wa = share of the shove taken by a (0.5 = equal). A player who has position
+// on the disc holds their ground; the one coming through them gives way.
+function collidePair(a, b, rr, wa = 0.5) {
   const dx = a.x - b.x;
   const dy = a.y - b.y;
   const d = Math.hypot(dx, dy);
   if (d >= rr || d < 1e-6) return;
   const nx = dx / d;
   const ny = dy / d;
-  const push = (rr - d) / 2;
-  a.x += nx * push;
-  a.y += ny * push;
-  b.x -= nx * push;
-  b.y -= ny * push;
+  const push = rr - d;
+  const wb = 1 - wa;
+  a.x += nx * push * wa;
+  a.y += ny * push * wa;
+  b.x -= nx * push * wb;
+  b.y -= ny * push * wb;
   const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
   if (rel < 0) {
-    a.vx -= (rel / 2) * nx;
-    a.vy -= (rel / 2) * ny;
-    b.vx += (rel / 2) * nx;
-    b.vy += (rel / 2) * ny;
+    a.vx -= rel * wa * nx;
+    a.vy -= rel * wa * ny;
+    b.vx += rel * wb * nx;
+    b.vy += rel * wb * ny;
   }
 }
 
@@ -134,12 +137,12 @@ function clampField(p) {
   if (p.y > FIELD.length - r) { p.y = FIELD.length - r; if (p.vy > 0) p.vy = 0; }
 }
 
-export function resolveCollisions(obstacles, a, b) {
+export function resolveCollisions(obstacles, a, b, wa = 0.5) {
   for (const o of obstacles) {
     collideStatic(a, o.x, o.y, 0.7);
     collideStatic(b, o.x, o.y, 0.7);
   }
-  collidePair(a, b, 0.7);
+  collidePair(a, b, 0.7, wa);
   clampField(a);
   clampField(b);
 }

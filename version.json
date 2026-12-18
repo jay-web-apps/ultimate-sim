@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-17 23:38Z",
+  "version": "2026-12-18 06:07Z",
   "files": [
     "./",
     "index.html",
@@ -7,6 +7,7 @@
     "src/core/agents.js",
     "src/core/batch.js",
     "src/core/config.js",
+    "src/core/contest.js",
     "src/core/evaluate.js",
     "src/core/flight.js",
     "src/core/physics.js",

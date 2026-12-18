@@ -1,19 +1,31 @@
 // The thrower's read of the field: "if I throw to point C now, what are the
 // odds it's completed, and what's it worth?" Used by the thrower to decide,
 // by the cutter's planner to imagine, and by the heat map to show openness.
-import { FIELD, possessionValue, opponentValue } from './config.js';
+import { FIELD, netValue, opponentValue, aimSigma } from './config.js';
 import { timeToReach, dist1D } from './physics.js';
+import { reachFor, throwReactionOf } from './contest.js';
 
-const FRACS = [0.35, 0.55, 0.7, 0.85, 1.0];
+const FRACS = [0.35, 0.55, 0.7, 0.85];
+// Where the throw might actually come down, in units of the thrower's error:
+// [along the throw, across it, weight]. Short and long are separate cases
+// because who gets to a miss depends on which side of the cutter the defender is.
+const MISSES = [
+  [0, 0, 0.4],
+  [-1.6, 0, 0.15],
+  [1.6, 0, 0.15],
+  [0, -1.6, 0.15],
+  [0, 1.6, 0.15],
+];
 const sigmoid = (x) => 1 / (1 + Math.exp(-x));
 const smooth = (x, a, b) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 
-// ctx: {cfg, table, T, openSide}. C = catch point, Lc = time (from now) the
-// cutter gets there. def = defender state now.
-export function evalCatchPoint(ctx, Cx, Cy, Lc, def) {
+// ctx: {cfg, tables, T, openSide}. C = catch point, Lc = time (from now) the
+// cutter gets there. def = defender state now. run = how the cutter will be
+// moving at the catch: {ux, uy, s} (unit direction and speed).
+export function evalCatchPoint(ctx, Cx, Cy, Lc, def, run) {
   const { cfg, T } = ctx;
   const th = cfg.thrower;
   if (Cx < 0.8 || Cx > FIELD.width - 0.8 || Cy > FIELD.length - 0.5) return null;
@@ -23,7 +35,9 @@ export function evalCatchPoint(ctx, Cx, Cy, Lc, def) {
   if (dy < 2 || dxs < Math.max(1.5, 0.08 * dy)) return null;
   const d = Math.hypot(Cx - T.x, dy);
   if (d > th.maxRange || d >= ctx.tables.maxD) return null;
-  const table = ctx.tables.forDir((Cx - T.x) / d, dy / d);
+  const tx = (Cx - T.x) / d; // throw direction
+  const ty = dy / d;
+  const table = ctx.tables.forDir(tx, ty);
   const rd = th.releaseDelay;
   const Tdes = Lc - rd;
   const e = table.pick(d, Math.max(0.05, Tdes));
@@ -31,18 +45,42 @@ export function evalCatchPoint(ctx, Cx, Cy, Lc, def) {
   if (e.t < Tdes - 0.15) return null; // even the floatiest throw gets there before the cutter
   const Tf = e.t;
 
-  // Can the defender get a hand on it anywhere along the flight path?
+  // Can the defender get a hand on it along the flight path? They can jump for
+  // a disc going over them, so only a throw above their jump reach is safe.
   const D = cfg.defender;
-  const delay = rd + D.throwReaction;
+  const ds = Math.hypot(def.vx, def.vy);
+  const delay = rd + throwReactionOf(D, def, T);
+  // A defender marking the cutter keeps following them while the disc is up, so
+  // they can be at any point near the cutter's run a moment after the cutter
+  // passes it. That is often sooner than reacting late and running there direct.
+  const cs = run ? run.s : 0;
+  const cx0 = run ? run.x : Cx;
+  const cy0 = run ? run.y : Cy;
+  const runLen = Math.hypot(Cx - cx0, Cy - cy0);
+  const vAvg = Math.max(3, runLen / Math.max(0.3, Lc));
+  const gap = (run ? run.sep : 0) / Math.max(cs, 5) + 0.1;
+  const shadowT = (Px, Py) => {
+    // nearest point of the cutter's run to P, and how far off the run P is
+    let q = runLen > 0.1 ? ((Px - cx0) * (Cx - cx0) + (Py - cy0) * (Cy - cy0)) / (runLen * runLen) : 1;
+    q = q < 0 ? 0 : q > 1 ? 1 : q;
+    const off = Math.hypot(Px - (cx0 + (Cx - cx0) * q), Py - (cy0 + (Cy - cy0) * q));
+    return Lc * q + gap + off / D.vmax;
+  };
   let pB = 0;
-  for (const f of FRACS) {
+  // Check a few points along the path, plus the point where it passes the defender.
+  const fDef = Math.min(0.95, Math.max(0.1, ((def.x - T.x) * tx + (def.y - T.y) * ty) / d));
+  for (let i = 0; i <= FRACS.length; i++) {
+    const f = i < FRACS.length ? FRACS[i] : fDef;
     const zt = table.at(e.sim, d * f);
-    if (!zt || zt.z > D.reachZ) continue; // too high to reach at that point
+    if (!zt) continue;
+    // The thrower can't place the height exactly, so allow a margin.
+    const hr = reachFor(D, Math.max(0.3, zt.z - 0.25), ds);
+    if (hr <= 0) continue; // too high to reach at that point
     const Px = T.x + (Cx - T.x) * f;
-    const Py = T.y + (Cy - T.y) * f;
-    const td = timeToReach(def, D, Px, Py, delay, D.reach);
+    const Py = T.y + dy * f;
+    const td = Math.min(timeToReach(def, D, Px, Py, delay, hr), shadowT(Px, Py) - hr / D.vmax);
     let pb = sigmoid((rd + zt.t - td) / 0.12);
-    if (f === 1.0) pb *= 1 - 0.6 * sigmoid((td - Lc - 0.2) / 0.15); // cutter boxed out first
+    if (zt.z > D.standZ) pb *= 0.7; // a jumping block is less sure
     if (pb > pB) pB = pb;
   }
   pB *= D.block;
@@ -51,18 +89,50 @@ export function evalCatchPoint(ctx, Cx, Cy, Lc, def) {
   // can differ from reality (th.belief). The actual error is applied in sim.release().
   const w = cfg.weather;
   const b = th.belief || { skill: 1, wind: 1, rain: 1 };
-  const sAim = ((th.sigmaBase + th.sigmaPerM * d) * (1 + 0.05 * w.windSpeed * b.wind) * (1 + 0.5 * w.rain * b.rain)) / (th.skill * b.skill);
+  const sAim = (aimSigma(th, d) * (1 + 0.05 * w.windSpeed * b.wind) * (1 + 0.5 * w.rain * b.rain)) / (th.skill * b.skill);
   // Gusts push a disc further the longer it hangs (fit from the flight model:
   // ~0.36 m * Tf^1.44 per 1 m/s of gust), so floaty throws suffer most in wind.
   const sGust = 0.36 * (w.gust ?? 0.2) * w.windSpeed * Math.pow(Tf, 1.44) * b.wind;
-  const sigma = Math.hypot(sAim, sGust);
-  const R = cfg.cutter.reach + 0.8 * Math.min(Tf, 3); // longer flight = more time to adjust
-  const pAcc = 1 - Math.exp(-(R * R) / (2 * sigma * sigma));
+  const sLat = Math.hypot(sAim, sGust);
+  const sAlong = Math.hypot(0.8 * sAim, sGust);
+
+  // How far the cutter can adjust to a miss while the disc is in the air.
+  // Running onto a long throw is limited by top speed; coming back for a short
+  // one is easy for the cutter alone, but it brings a trailing defender into it.
+  const C = cfg.cutter;
+  const tau = 0.6 * Tf;
+  const s = run ? run.s : 0;
+  const ux = s > 1 ? run.ux : tx;
+  const uy = s > 1 ? run.uy : ty;
+  const free = Math.min(0.5 * C.aAcc * tau * tau, 0.6 * C.vmax * tau); // from a standstill
+  // The lead already assumes the cutter is sprinting, so there is little left to chase down an overthrow.
+  const Rahead = C.reach + (s > 1 ? 1.0 * tau : free);
+  const Rback = C.reach + (s > 1 ? 0.7 * s * tau : free);
+  const Rside = C.reach + (s > 1 ? Math.min(0.25 * C.aGrip * tau * tau, 0.5 * s * tau + 0.5) : free);
+  const hrEnd = reachFor(D, e.z, ds);
+  let pAcc = 0;
+  let pOpen = 0;
+  for (const [ma, ml, wt] of MISSES) {
+    const ox = tx * ma * sAlong - ty * ml * sLat; // offset from C
+    const oy = ty * ma * sAlong + tx * ml * sLat;
+    const da = ox * ux + oy * uy;
+    const dl = ox * uy - oy * ux;
+    const m = Math.hypot(da / (da >= 0 ? Rahead : Rback), dl / Rside);
+    const pc = sigmoid((1 - m) / 0.15);
+    if (pc < 0.01) continue;
+    pAcc += wt * pc;
+    // Does the defender get to where it actually comes down?
+    const tc = Lc + 0.1 * Math.hypot(ox, oy); // the cutter arrives a bit later on a miss
+    const td = Math.min(timeToReach(def, D, Cx + ox, Cy + oy, delay, hrEnd), shadowT(Cx + ox, Cy + oy) - hrEnd / D.vmax);
+    let pd = sigmoid((rd + Tf - td) / 0.12);
+    pd *= 1 - 0.75 * sigmoid((td - tc - 0.15) / 0.12); // cutter there first and boxing out
+    pOpen += wt * pc * (1 - pd * D.block);
+  }
   const spd = (1.1 * d) / Math.max(0.3, Tf); // rough arrival speed: hard throws are harder to catch
-  const pCatch = cfg.cutter.catch * (1 - 0.15 * w.rain) * (1 - 0.01 * Math.max(0, spd - 14));
-  const p = (1 - pB) * pAcc * pCatch;
-  // Expected value in "chance this possession scores".
-  const ev = p * possessionValue(cfg, Cy) - (1 - p) * opponentValue(cfg, Cy);
+  const pCatch = C.catch * (1 - 0.15 * w.rain) * (1 - 0.01 * Math.max(0, spd - 14));
+  const p = (1 - pB) * pOpen * pCatch;
+  // Expected net value: what the catch is worth, less what a turnover there gives away.
+  const ev = p * netValue(cfg, Cy) - (1 - p) * opponentValue(cfg, Cy);
   return { Cx, Cy, Lc, d, Tf, sim: e.sim, tab: table, p, ev, gain: dy, pB, pAcc, pCatch };
 }
 
@@ -74,15 +144,23 @@ export function bestThrow(ctx, cut, def) {
   const A = ctx.cfg.cutter;
   const s = Math.hypot(cut.vx, cut.vy);
   // A thrower only leads a cutter who is visibly running somewhere.
-  if (s < 3.5) return evalCatchPoint(ctx, cut.x, cut.y, 0, def);
+  const sep = Math.hypot(cut.x - def.x, cut.y - def.y);
+  if (s < 3.5) return evalCatchPoint(ctx, cut.x, cut.y, 0, def, { ux: 0, uy: 0, s: 0, sep, x: cut.x, y: cut.y });
   const ux = cut.vx / s;
   const uy = cut.vy / s;
+  const run = { ux, uy, s, sep, x: cut.x, y: cut.y };
   let best = null;
   for (const L of LEADS) {
-    // Lead to where the cutter will be at their current speed, plus a little of
-    // the acceleration they are visibly building (half the model's prediction).
-    const dd = 0.5 * (s * L + dist1D(L, s, A));
-    const r = evalCatchPoint(ctx, cut.x + ux * dd, cut.y + uy * dd, L, def);
+    // Lead to where the cutter will be if they keep accelerating on this line.
+    const dd = dist1D(L, s, A);
+    // No leading a cutter through the stack: they'd have to go around it.
+    let blocked = false;
+    for (const o of ctx.obstacles || []) {
+      const along = (o.x - cut.x) * ux + (o.y - cut.y) * uy;
+      if (along > 0.5 && along < dd && Math.abs((o.x - cut.x) * uy - (o.y - cut.y) * ux) < 1.0) blocked = true;
+    }
+    if (blocked) break; // every longer lead on this line is blocked too
+    const r = evalCatchPoint(ctx, cut.x + ux * dd, cut.y + uy * dd, L, def, run);
     if (r && (!best || r.ev > best.ev)) best = r;
   }
   return best;
@@ -92,7 +170,7 @@ export function bestThrow(ctx, cut, def) {
 // disc. Holding gets less attractive as the stall count climbs.
 export function holdValue(ctx, stall) {
   const s = Math.min(1, stall / ctx.cfg.stallMax);
-  return possessionValue(ctx.cfg, ctx.T.y) + ctx.cfg.thrower.margin - 0.45 * smooth(s, 0.5, 0.95);
+  return netValue(ctx.cfg, ctx.T.y) + ctx.cfg.thrower.margin - 0.45 * smooth(s, 0.5, 0.95);
 }
 
 export function throwerAccepts(ctx, best, stall) {

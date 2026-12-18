@@ -23,12 +23,16 @@ function computeHeat() {
   const cell = 1.6;
   const cells = [];
   const hv = holdValue(env, sim.t);
+  const sep = Math.hypot(sim.cut.x - sim.def.x, sim.cut.y - sim.def.y);
   for (let y = sim.T.y + 2; y < 100.5; y += cell) {
     for (let x = cell / 2; x < 36.6; x += cell) {
       if ((x - sim.T.x) * sim.cfg.openSide < 1.5) continue;
       const Lc = timeToReach(sim.cut, sim.cutA, x, y, 0, 0);
       if (Lc > 3.6) continue;
-      const r = evalCatchPoint(env, x, y, Lc, sim.def);
+      const hx = x - sim.cut.x;
+      const hy = y - sim.cut.y;
+      const hd = Math.hypot(hx, hy) || 1;
+      const r = evalCatchPoint(env, x, y, Lc, sim.def, { ux: hx / hd, uy: hy / hd, s: 0.8 * sim.cutA.vmax, sep, x: sim.cut.x, y: sim.cut.y });
       if (!r) continue;
       cells.push({ x, y, p: r.p, accept: r.ev >= hv && throwerAccepts(env, r, sim.t) });
     }

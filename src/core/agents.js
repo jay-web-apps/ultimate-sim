@@ -5,13 +5,11 @@ import { steerVelocity, avoidObstacles, avoidSidelines } from './physics.js';
 // `open` metres to the open side of the cutter. It sees the cutter `reaction`
 // seconds late, extrapolates a little (`anticipation`), and matches velocity
 // while correcting toward the stance spot.
+// "Under" is straight back up the field toward the disc's end, "open" is
+// straight toward the open sideline. (Measuring "under" along the line to the
+// thrower put a deep-side defender on the wrong side of a cutter out wide.)
 export function stanceSpot(T, openSide, px, py, strat) {
-  let ux = T.x - px;
-  let uy = T.y - py;
-  const m = Math.hypot(ux, uy) || 1;
-  ux /= m;
-  uy /= m;
-  return { x: px + ux * strat.under + openSide * strat.open, y: py + uy * strat.under };
+  return { x: px + openSide * strat.open, y: py - strat.under };
 }
 
 export function defenderAccel(def, A, perceived, env, strat) {

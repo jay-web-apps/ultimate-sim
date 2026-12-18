@@ -1,9 +1,10 @@
 import { defaultConfig } from '../src/core/config.js';
-import { buildThrowTable } from '../src/core/flight.js';
+import { tableFor } from '../src/core/flight.js';
 import { Sim } from '../src/core/sim.js';
-const table = buildThrowTable();
-const cfg = defaultConfig(); cfg.seed = Number(process.argv[2]||1000);
-if (process.argv[3]) cfg.defense = { preset: process.argv[3] };
+const cfg = defaultConfig();
+const table = tableFor(cfg.weather, 1); cfg.seed = Number(process.argv[2]||1000);
+if (process.argv[3] === 'deep7') cfg.defense = { preset: 'custom', under: -7 * 0.9144, open: 0.5 * 0.9144 };
+else if (process.argv[3]) cfg.defense = { preset: process.argv[3] };
 const sim = new Sim(cfg, table);
 const f = (v) => v.toFixed(1);
 while (!sim.outcome && sim.t < 20) {

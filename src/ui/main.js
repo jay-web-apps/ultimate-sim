@@ -36,6 +36,7 @@ const fmt = {
   cAccel: (v) => `${v} m/s²`, dAccel: (v) => `${v} m/s²`,
   cCut: (v) => `${v} m/s²`, dCut: (v) => `${v} m/s²`,
   cCatch: (v) => `${Math.round(v * 100)}%`,
+  cHigh: (v) => `${v} ft`, dHigh: (v) => `${v} ft`,
   dReact: (v) => `${v.toFixed(2)} s`, dAnt: (v) => `${Math.round(v * 100)}%`,
   tSkill: (v) => `${v.toFixed(2)}×`, tRelease: (v) => `${v.toFixed(2)} s`,
   bSkill: (v) => (Math.abs(v - 1) < 0.01 ? 'accurately' : v > 1 ? `${v.toFixed(2)}× (overrates)` : `${v.toFixed(2)}× (underrates)`),
@@ -44,6 +45,7 @@ const fmt = {
   wind: (v) => `${v} mph`, gust: (v) => `±${Math.round(v * 100)}%`, rain: (v) => (v === 0 ? 'dry' : `${Math.round(v * 100)}%`),
 };
 const num = (id) => Number($(id).value);
+const FT = 0.3048;
 
 function syncStanceSliders() {
   const p = DEFENSE_PRESETS[$('defense').value];
@@ -91,6 +93,10 @@ function readConfig() {
   c.aAcc = num('cAccel');
   c.aBrake = c.aGrip = num('cCut');
   c.catch = num('cCatch');
+  // Catch height is the highest point a player can reach with a running jump.
+  // Their standing reach is that less their jump.
+  c.standZ = num('cHigh') * FT - c.jump;
+  cfg.defender.standZ = num('dHigh') * FT - cfg.defender.jump;
   const d = cfg.defender;
   d.vmax = num('dSpeed') * MPH;
   d.aAcc = num('dAccel');
@@ -138,13 +144,13 @@ function hud() {
   if (b) {
     html += `<br>Best pass on now: <b>${pct(b.p)}</b> to complete, ${Math.round(b.gain / YD)} yd`;
     html += `<div class="bar"><i style="width:${Math.round(b.p * 100)}%"></i></div>`;
-    html += `Throw value ${(b.ev * 100).toFixed(0)} vs hold ${(sim.hold * 100).toFixed(0)} <span style="color:#66706b">(chance to score)</span>`;
+    html += `Throw value ${(b.ev * 100).toFixed(0)} vs hold ${(sim.hold * 100).toFixed(0)} <span style="color:#66706b">(net value of the possession)</span>`;
   } else if (sim.phase === 'cut') {
     html += '<br>No pass on to the open side yet';
   }
   if (sim.disc) {
     const d = sim.discNow();
-    html += `<br>Disc height ${d.z.toFixed(1)} m${sim.disc.roll ? ` · curved ${sim.disc.roll > 0 ? 'right' : 'left'}` : ''}`;
+    html += `<br>Disc height ${(d.z / FT).toFixed(1)} ft${sim.disc.roll ? ` · curved ${sim.disc.roll > 0 ? 'right' : 'left'}` : ''}`;
   }
   if (html !== lastHud) $('hud').innerHTML = lastHud = html;
   const o = sim.outcome;
@@ -152,7 +158,8 @@ function hud() {
     const sub = o.thrown
       ? `${o.depth === 'under' ? 'Under' : 'Deep'} throw at stall ${Math.floor(o.tThrow)} · thrower's read ${pct(o.pEst)}${o.type === 'complete' ? ` · +${Math.round(o.gain / YD)} yd` : ''}${o.turn > 90 ? ' · after a set-up move' : ''}`
       : 'No throw was on';
-    const bh = `${OUTCOME[o.type] || o.type}<small>${sub}</small>`;
+    const how = o.how === 'jump' ? (o.type === 'block' ? ' (jumping)' : ' (jumping catch)') : o.how === 'layout' ? ' (layout)' : '';
+    const bh = `${OUTCOME[o.type] || o.type}${['complete', 'block', 'drop'].includes(o.type) ? how : ''}<small>${sub}</small>`;
     if ($('banner').innerHTML !== bh || $('banner').style.display !== 'block') {
       $('banner').innerHTML = bh;
       $('banner').style.display = 'block';

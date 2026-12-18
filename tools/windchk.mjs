@@ -1,7 +1,7 @@
 import { defaultConfig, MPH } from '../src/core/config.js';
-import { buildThrowTable } from '../src/core/flight.js';
+import { tableFor } from '../src/core/flight.js';
 import { Sim } from '../src/core/sim.js';
-const table = buildThrowTable(); const cfg = defaultConfig();
+const cfg = defaultConfig(); const table = tableFor(cfg.weather, 1);
 cfg.weather.windSpeed = 15*MPH; cfg.weather.windDir = 180; cfg.defense={preset:'denyDeep'};
 const sim = new Sim(cfg, table);
 while (sim.phase !== 'flight' && !sim.outcome) sim.step();
