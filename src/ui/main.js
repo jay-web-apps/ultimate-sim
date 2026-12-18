@@ -14,29 +14,49 @@ let heat = null;
 let dirty = true; // something changed that needs a redraw
 let doneAt = 0;
 
+// Things set by dragging on the field rather than by sliders.
+let route = []; // [{x, y, stutter}]
+let cutStart = null; // {depth, lateral} in metres, or null for the default
+let aim = null; // the user's throw being set up: {target, pts, bend, preview}
+
 // The simulation runs in a worker; this thread only draws.
 const simWorker = new Worker(new URL('./sim-worker.js', import.meta.url), { type: 'module' });
 simWorker.onmessage = (e) => {
   const m = e.data;
+  if (m.type === 'preview') {
+    if (aim && m.gen === gen && m.id === aim.id) {
+      aim.preview = m.path;
+      dirty = true;
+    }
+    return;
+  }
   if (m.type !== 'snap' || m.gen !== gen) return;
   if (m.heat) heat = m.heat;
   m.planPaths ??= sim && sim.gen === m.gen ? sim.planPaths : [];
-  if (m.outcome && !(sim && sim.outcome)) doneAt = performance.now();
+  if (m.outcome && !(sim && sim.outcome)) {
+    doneAt = performance.now();
+    if (m.outcome.type === 'pick') onPick();
+  }
   m.cfg = cfgNow;
   m.discNow = () => (m.disc ? m.disc.now : null);
   sim = m;
+  if (aim && sim.phase !== 'cut') clearAim();
   dirty = true;
 };
 
 // ---- controls -> config ---------------------------------------------------
+const under = (v) => (v === 0 ? 'level' : v > 0 ? `${v} yd under` : `${-v} yd deep`);
+const open = (v) => (v === 0 ? 'head-up' : v > 0 ? `${v} yd` : `${-v} yd to break side`);
 const fmt = {
-  defUnder: (v) => (v === 0 ? 'level' : v > 0 ? `${v} yd under` : `${-v} yd deep`),
-  defOpen: (v) => (v === 0 ? 'head-up' : v > 0 ? `${v} yd` : `${-v} yd to break side`),
+  defUnder: under, covUnder: under,
+  defOpen: open, covOpen: open,
   cSpeed: (v) => `${v} mph`, dSpeed: (v) => `${v} mph`,
   cAccel: (v) => `${v} m/s²`, dAccel: (v) => `${v} m/s²`,
   cCut: (v) => `${v} m/s²`, dCut: (v) => `${v} m/s²`,
   cCatch: (v) => `${Math.round(v * 100)}%`,
   cHigh: (v) => `${v} ft`, dHigh: (v) => `${v} ft`,
+  cTiming: (v) => `${Math.round(v * 100)}%`, dTiming: (v) => `${Math.round(v * 100)}%`,
+  dBite: (v) => (v < 0.15 ? 'disciplined' : v > 0.7 ? `${Math.round(v * 100)}% (bites hard)` : `${Math.round(v * 100)}%`),
   dReact: (v) => `${v.toFixed(2)} s`, dAnt: (v) => `${Math.round(v * 100)}%`,
   tSkill: (v) => `${v.toFixed(2)}×`, tRelease: (v) => `${v.toFixed(2)} s`,
   bSkill: (v) => (Math.abs(v - 1) < 0.01 ? 'accurately' : v > 1 ? `${v.toFixed(2)}× (overrates)` : `${v.toFixed(2)}× (underrates)`),
@@ -46,16 +66,20 @@ const fmt = {
 };
 const num = (id) => Number($(id).value);
 const FT = 0.3048;
+const STANCE = ['defUnder', 'defOpen', 'covUnder', 'covOpen'];
 
+// A preset sets all four stance sliders; touching any of them makes it custom.
 function syncStanceSliders() {
   const p = DEFENSE_PRESETS[$('defense').value];
-  const custom = !p;
-  $('defUnder').disabled = !custom;
-  $('defOpen').disabled = !custom;
-  if (p) {
-    $('defUnder').value = (p.under / YD).toFixed(1);
-    $('defOpen').value = (p.open / YD).toFixed(1);
-  }
+  if (!p) return;
+  $('defUnder').value = $('covUnder').value = (p.under / YD).toFixed(1);
+  $('defOpen').value = $('covOpen').value = (p.open / YD).toFixed(1);
+}
+function setStance(id, metres) {
+  const el = $(id);
+  const v = Math.round((metres / YD) * 2) / 2;
+  el.value = Math.max(Number(el.min), Math.min(Number(el.max), v));
+  $('defense').value = 'custom';
 }
 
 // Presets jump several sliders at once; the sliders still move freely between.
@@ -82,47 +106,404 @@ function showOutputs() {
   }
 }
 
+const control = () => ({ cutter: $('ctlCut').value, defender: $('ctlDef').value, thrower: $('ctlThr').value });
+
 function readConfig() {
   const cfg = defaultConfig();
   cfg.seed = seed;
   cfg.openSide = num('openSide');
-  cfg.defense = { preset: $('defense').value, under: num('defUnder') * YD, open: num('defOpen') * YD };
+  cfg.defense = {
+    preset: $('defense').value,
+    under: num('defUnder') * YD,
+    open: num('defOpen') * YD,
+    coverUnder: num('covUnder') * YD,
+    coverOpen: num('covOpen') * YD,
+  };
   cfg.cutterReadsDefender = $('reads').checked;
+  cfg.control = control();
+  cfg.route = route.map((p) => ({ ...p }));
+  if (cutStart) {
+    cfg.cutterStart = { ...cutStart };
+    cfg.exactStart = true;
+  }
+  if (cfg.defense.preset === 'custom') cfg.exactStart = cfg.exactStart || dragged;
   const c = cfg.cutter;
   c.vmax = num('cSpeed') * MPH;
   c.aAcc = num('cAccel');
   c.aBrake = c.aGrip = num('cCut');
   c.catch = num('cCatch');
-  // Catch height is the highest point a player can reach with a running jump.
+  c.timing = num('cTiming');
+  // Catch height is the highest point a player can reach with a good jump.
   // Their standing reach is that less their jump.
   c.standZ = num('cHigh') * FT - c.jump;
-  cfg.defender.standZ = num('dHigh') * FT - cfg.defender.jump;
   const d = cfg.defender;
+  d.standZ = num('dHigh') * FT - d.jump;
   d.vmax = num('dSpeed') * MPH;
   d.aAcc = num('dAccel');
   d.aBrake = d.aGrip = num('dCut');
   d.reaction = num('dReact');
   d.anticipation = num('dAnt');
+  d.timing = num('dTiming');
+  d.bite = num('dBite');
   cfg.thrower.skill = num('tSkill');
   cfg.thrower.releaseDelay = num('tRelease');
   cfg.thrower.belief = { skill: num('bSkill'), wind: num('bWind'), rain: num('bRain') };
   cfg.weather = { windSpeed: num('wind') * MPH, windDir: num('windDir'), rain: num('rain'), gust: num('gust') };
   return cfg;
 }
+let dragged = false; // the defender was placed by hand
 
 function restart() {
   cfgNow = readConfig();
   gen++;
   heat = null;
+  clearAim();
   simWorker.postMessage({ type: 'restart', cfg: cfgNow, gen });
   $('seedLabel').textContent = `rep #${seed} · v${VERSION}`;
   $('banner').style.display = 'none';
+  $('pickbox').hidden = true;
 }
 
 function setPlaying(p) {
   playing = p;
   $('play').textContent = p ? 'Pause' : 'Play';
   simWorker.postMessage({ type: 'play', playing: p });
+}
+
+// ---- who plays ------------------------------------------------------------
+function syncControl() {
+  const c = control();
+  // one person, one pad
+  if (c.cutter === 'pad' && c.defender === 'pad') {
+    if (document.activeElement === $('ctlCut')) $('ctlDef').value = 'ai';
+    else $('ctlCut').value = 'ai';
+  }
+  const cc = control();
+  const padWho = cc.cutter === 'pad' ? 'cut' : cc.defender === 'pad' ? 'def' : null;
+  $('pad').hidden = !padWho;
+  $('bStutter').hidden = padWho !== 'cut';
+  $('clearRoute').hidden = cc.cutter !== 'route';
+  $('upside').closest('label').style.display = cc.thrower === 'user' ? '' : 'none';
+  const help = [
+    'Before you press Play, drag the cutter or the defender to set where they start, and drag the red × to set where the defender covers from.',
+  ];
+  if (cc.cutter === 'route') help.push('Route: click the field to add points for the cutter to run through; drag a point to move it, double-click it for a stutter step there (S), right-click to delete it.');
+  if (padWho) {
+    help.push(`Control pad: arrow keys or WASD (up = downfield), <b>Space</b> to jump, <b>Shift</b> to dive${padWho === 'cut' ? ', <b>F</b> to stutter-step (slow down as if cutting, then go)' : ''}. Jumps are best timed so you peak as the disc arrives, with a few steps of run-up. Try ½× speed, or pause and Step.`);
+  }
+  if (cc.thrower === 'user') help.push('Throw: during the play, click where the disc should go, then draw its path from the thrower to that spot to bend it, then press Throw (or Enter). Better throwers hit the spot and the bend more closely.');
+  $('ctlHelp').innerHTML = help.map((h) => `<li>${h}</li>`).join('');
+  if (padWho && num('speed') === 1) {
+    $('speed').value = '0.5';
+    simWorker.postMessage({ type: 'speed', speed: 0.5 });
+  }
+}
+
+// ---- pad and keyboard -----------------------------------------------------
+const held = new Set(); // keys held
+let padBtn = [0, 0]; // on-screen pad
+const presses = { jump: 0, dive: 0, stutter: 0 };
+function sendInput() {
+  let x = padBtn[0];
+  let y = padBtn[1];
+  if (held.has('left')) x -= 1;
+  if (held.has('right')) x += 1;
+  if (held.has('up')) y += 1;
+  if (held.has('down')) y -= 1;
+  const m = Math.hypot(x, y);
+  if (m > 1) {
+    x /= m;
+    y /= m;
+  }
+  simWorker.postMessage({ type: 'input', input: { pad: [x, y], ...presses } });
+  for (const b of $('dpad').children) {
+    const [dx, dy] = b.dataset.d.split(',').map(Number);
+    b.classList.toggle('on', m > 0 && Math.sign(x) === dx && Math.sign(y) === dy);
+  }
+}
+function press(kind) {
+  presses[kind]++;
+  sendInput();
+  const b = $({ jump: 'bJump', dive: 'bDive', stutter: 'bStutter' }[kind]);
+  b.classList.add('on');
+  setTimeout(() => b.classList.remove('on'), 150);
+}
+for (const b of $('dpad').children) {
+  const d = b.dataset.d.split(',').map(Number);
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try {
+      b.setPointerCapture(e.pointerId);
+    } catch {
+      // not a real pointer
+    }
+    padBtn = d;
+    sendInput();
+  });
+  const up = () => {
+    if (padBtn === d) padBtn = [0, 0];
+    sendInput();
+  };
+  b.addEventListener('pointerup', up);
+  b.addEventListener('pointercancel', up);
+}
+for (const [id, kind] of [['bJump', 'jump'], ['bDive', 'dive'], ['bStutter', 'stutter']]) {
+  $(id).addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    press(kind);
+  });
+}
+const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+const typing = () => {
+  const a = document.activeElement;
+  return a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA');
+};
+window.addEventListener('keydown', (e) => {
+  if (typing()) return;
+  if (aim && e.code === 'Enter') return doThrow();
+  if (aim && e.code === 'Escape') return cancelAim();
+  if ($('pad').hidden) return;
+  const k = KEYS[e.code];
+  if (k) {
+    e.preventDefault();
+    if (!held.has(k)) {
+      held.add(k);
+      sendInput();
+    }
+  } else if (e.code === 'Space') {
+    e.preventDefault();
+    if (!e.repeat) press('jump');
+  } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+    if (!e.repeat) press('dive');
+  } else if (e.code === 'KeyF' && !$('bStutter').hidden) {
+    if (!e.repeat) press('stutter');
+  }
+});
+window.addEventListener('keyup', (e) => {
+  const k = KEYS[e.code];
+  if (k && held.delete(k)) sendInput();
+  if (e.code === 'Space' && !$('pad').hidden) e.preventDefault();
+});
+window.addEventListener('blur', () => {
+  held.clear();
+  padBtn = [0, 0];
+  sendInput();
+});
+
+// ---- the field: drag, route, aim -------------------------------------------
+const canvas = $('field');
+let drag = null; // {kind: 'cut'|'def'|'cover'|'route', i}
+let down = null; // pointer-down info for telling a click from a draw
+const atSetup = () => sim && sim.t < 1e-9 && sim.phase === 'cut' && !playing;
+const fieldAt = (e) => {
+  const r = canvas.getBoundingClientRect();
+  return renderer.toField(e.clientX - r.left, e.clientY - r.top);
+};
+const near = (a, b, m) => a && b && Math.hypot(a.x - b.x, a.y - b.y) < m;
+
+function hitTest(f) {
+  const tol = Math.max(1.0, 12 / renderer.sc);
+  if (atSetup()) {
+    for (let i = route.length - 1; i >= 0; i--) if (near(f, route[i], tol)) return { kind: 'route', i };
+    const aiDef = sim.control?.defender === 'ai';
+    if (aiDef && near(f, sim.coverSpot, tol)) return { kind: 'cover' };
+    // figures stand above their spot, so the hit area reaches up a little
+    const up = (p) => ({ x: p.x, y: p.y + (renderer.figH * 0.45) / renderer.sc });
+    if (near(f, sim.cut, tol * 1.2) || near(f, up(sim.cut), tol * 1.2)) return { kind: 'cut' };
+    if (near(f, sim.def, tol * 1.2) || near(f, up(sim.def), tol * 1.2)) return { kind: 'def' };
+  }
+  return null;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!sim) return;
+  const f = fieldAt(e);
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    // not a real pointer (e.g. a synthetic event): fine without capture
+  }
+  down = { f, x: e.clientX, y: e.clientY, moved: false };
+  drag = hitTest(f);
+  if (drag) return;
+  // drawing the path of a throw
+  if (aim && aim.target) aim.drawing = [sim.T, f];
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!sim) return;
+  const f = fieldAt(e);
+  if (!down) {
+    canvas.style.cursor = hitTest(f) ? 'grab' : aimAllowed() || routeEditing() ? 'crosshair' : 'default';
+    return;
+  }
+  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
+  if (drag && down.moved) {
+    // move things locally for instant feedback; the rep restarts on release
+    if (drag.kind === 'route') route[drag.i] = { ...route[drag.i], x: f.x, y: f.y };
+    else if (drag.kind === 'cut') {
+      const dx = f.x - sim.cut.x;
+      const dy = f.y - sim.cut.y;
+      sim.cut = { ...sim.cut, x: f.x, y: f.y };
+      sim.def = { ...sim.def, x: sim.def.x + dx, y: sim.def.y + dy };
+      if (sim.coverSpot) sim.coverSpot = { x: sim.coverSpot.x + dx, y: sim.coverSpot.y + dy };
+    } else if (drag.kind === 'def') sim.def = { ...sim.def, x: f.x, y: f.y };
+    else if (drag.kind === 'cover') sim.coverSpot = { x: f.x, y: f.y };
+    dirty = true;
+  } else if (aim && aim.drawing && down.moved) {
+    aim.drawing.push(f);
+    aim.pts = aim.drawing;
+    dirty = true;
+  }
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (!sim || !down) return;
+  const f = fieldAt(e);
+  const was = down;
+  down = null;
+  if (drag) {
+    const d = drag;
+    drag = null;
+    if (!was.moved) return;
+    const os = cfgNow.openSide;
+    if (d.kind === 'cut') cutStart = { depth: sim.cut.y - sim.T.y, lateral: (sim.cut.x - sim.T.x) * os };
+    else if (d.kind === 'def') {
+      setStance('defUnder', sim.cut.y - sim.def.y);
+      setStance('defOpen', (sim.def.x - sim.cut.x) * os);
+      dragged = true;
+    } else if (d.kind === 'cover') {
+      setStance('covUnder', sim.cut.y - sim.coverSpot.y);
+      setStance('covOpen', (sim.coverSpot.x - sim.cut.x) * os);
+    }
+    showOutputs();
+    restart();
+    return;
+  }
+  if (aim && aim.drawing && was.moved) {
+    finishDrawing();
+    return;
+  }
+  if (aim) aim.drawing = null;
+  if (was.moved) return;
+  // a plain click
+  if (routeEditing()) {
+    route.push({ x: f.x, y: f.y, stutter: false });
+    restart();
+  } else if (aimAllowed()) startAim(f);
+});
+canvas.addEventListener('dblclick', (e) => {
+  if (!routeEditing()) return;
+  const f = fieldAt(e);
+  const tol = Math.max(1.0, 12 / renderer.sc);
+  // the first click of the double-click added a point; take it back off
+  const last = route[route.length - 1];
+  if (last && near(last, f, 0.01)) route.pop();
+  for (const p of route) {
+    if (near(f, p, tol)) {
+      p.stutter = !p.stutter;
+      break;
+    }
+  }
+  restart();
+});
+canvas.addEventListener('contextmenu', (e) => {
+  if (!routeEditing()) return;
+  const f = fieldAt(e);
+  const tol = Math.max(1.0, 12 / renderer.sc);
+  const i = route.findIndex((p) => near(f, p, tol));
+  if (i >= 0) {
+    e.preventDefault();
+    route.splice(i, 1);
+    restart();
+  }
+});
+
+function routeEditing() {
+  return atSetup() && control().cutter === 'route';
+}
+
+// ---- the user's throw ---------------------------------------------------------
+let aimId = 0;
+let resumeAfterAim = false;
+function aimAllowed() {
+  return sim && control().thrower === 'user' && sim.phase === 'cut' && !sim.outcome && !routeEditing();
+}
+function startAim(f) {
+  resumeAfterAim = resumeAfterAim || playing;
+  if (playing) setPlaying(false);
+  aim = { target: f, pts: null, bend: 0, preview: null, id: ++aimId };
+  requestPreview();
+  showAimBar();
+}
+function finishDrawing() {
+  const pts = aim.drawing;
+  aim.drawing = null;
+  const T = sim.T;
+  const C = aim.target;
+  const dx = C.x - T.x;
+  const dy = C.y - T.y;
+  const d = Math.hypot(dx, dy) || 1;
+  // how far the drawn path bows to one side of the straight line (+ = right)
+  let bend = 0;
+  for (const p of pts) {
+    const along = ((p.x - T.x) * dx + (p.y - T.y) * dy) / d;
+    if (along < 0 || along > d) continue;
+    const s = ((p.x - T.x) * dy - (p.y - T.y) * dx) / d;
+    if (Math.abs(s) > Math.abs(bend)) bend = s;
+  }
+  aim.bend = Math.max(-0.4 * d, Math.min(0.4 * d, bend));
+  aim.pts = pts;
+  aim.id = ++aimId;
+  requestPreview();
+  showAimBar();
+}
+function requestPreview() {
+  aim.preview = null;
+  simWorker.postMessage({ type: 'preview', gen, id: aim.id, aim: { x: aim.target.x, y: aim.target.y, bend: aim.bend, inverted: $('upside').checked } });
+  dirty = true;
+}
+function showAimBar() {
+  const yd = Math.round((aim.target.y - sim.T.y) / YD);
+  const b = Math.round(Math.abs(aim.bend) / YD);
+  $('aimText').innerHTML = aim.pts
+    ? `${yd} yd, bending ${b ? `${b} yd ${aim.bend > 0 ? 'right' : 'left'}` : 'straight'}${$('upside').checked ? ', upside down' : ''}. Draw again to reshape.`
+    : `Target set (${yd} yd). Now draw the disc's path from the thrower to the spot, or throw it straight.`;
+  $('aimbar').hidden = false;
+}
+function doThrow() {
+  if (!aim || !sim || sim.phase !== 'cut') return;
+  simWorker.postMessage({ type: 'throw', gen, aim: { x: aim.target.x, y: aim.target.y, bend: aim.bend, inverted: $('upside').checked } });
+  clearAim();
+  setPlaying(true);
+}
+function cancelAim() {
+  const r = resumeAfterAim;
+  clearAim();
+  if (r) setPlaying(true);
+}
+function clearAim() {
+  aim = null;
+  resumeAfterAim = false;
+  $('aimbar').hidden = true;
+  dirty = true;
+}
+$('bThrow').onclick = doThrow;
+$('bCancel').onclick = cancelAim;
+$('upside').addEventListener('input', () => {
+  if (aim) {
+    requestPreview();
+    showAimBar();
+  }
+});
+
+// ---- picks ------------------------------------------------------------------------
+let pickTimer = 0;
+function onPick() {
+  $('pickbox').hidden = false;
+  clearTimeout(pickTimer);
+  pickTimer = setTimeout(() => {
+    seed++;
+    restart();
+  }, 1800);
 }
 
 // ---- HUD ------------------------------------------------------------------
@@ -141,23 +522,27 @@ function hud() {
   const stall = Math.min(10, Math.floor(sim.t));
   const b = sim.phase === 'cut' ? sim.lastBest : sim.pending;
   let html = `<b>Stall ${stall}</b> · ${sim.phase === 'cut' ? 'cutting' : sim.phase === 'windup' ? 'throwing…' : sim.phase === 'flight' ? 'disc in the air' : 'play over'}`;
-  if (b) {
-    html += `<br>Best pass on now: <b>${pct(b.p)}</b> to complete, ${Math.round(b.gain / YD)} yd`;
+  if (b && !b.user) {
+    html += `<br>${sim.phase === 'cut' ? 'Best pass on now' : 'Throwing'}: <b>${pct(b.p)}</b> to complete, ${Math.round(b.gain / YD)} yd`;
     html += `<div class="bar"><i style="width:${Math.round(b.p * 100)}%"></i></div>`;
     html += `Throw value ${(b.ev * 100).toFixed(0)} vs hold ${(sim.hold * 100).toFixed(0)} <span style="color:#66706b">(net value of the possession)</span>`;
+  } else if (b && b.user) {
+    html += `<br>Your throw, ${Math.round(b.gain / YD)} yd`;
   } else if (sim.phase === 'cut') {
     html += '<br>No pass on to the open side yet';
   }
   if (sim.disc) {
     const d = sim.discNow();
-    html += `<br>Disc height ${(d.z / FT).toFixed(1)} ft${sim.disc.roll ? ` · curved ${sim.disc.roll > 0 ? 'right' : 'left'}` : ''}`;
+    html += `<br>Disc height ${(d.z / FT).toFixed(1)} ft${sim.disc.inverted ? ' · upside down' : sim.disc.roll && Math.abs(sim.disc.roll) > 0.05 ? ` · curving ${sim.disc.roll > 0 ? 'right' : 'left'}` : ''}`;
   }
   if (html !== lastHud) $('hud').innerHTML = lastHud = html;
-  const o = sim.outcome;
-  if (o) {
+  const o = sim.gen === gen ? sim.outcome : null; // ignore a snapshot from before a restart
+  if (!o && $('banner').style.display !== 'none') $('banner').style.display = 'none';
+  if (o && o.type !== 'pick') {
+    const read = o.user ? `your ${o.inverted ? 'upside-down ' : ''}throw` : `thrower's read ${pct(o.pEst)}`;
     const sub = o.thrown
-      ? `${o.depth === 'under' ? 'Under' : 'Deep'} throw at stall ${Math.floor(o.tThrow)} · thrower's read ${pct(o.pEst)}${o.type === 'complete' ? ` · +${Math.round(o.gain / YD)} yd` : ''}${o.turn > 90 ? ' · after a set-up move' : ''}`
-      : 'No throw was on';
+      ? `${o.depth === 'under' ? 'Under' : 'Deep'} throw at stall ${Math.floor(o.tThrow)} · ${read}${o.type === 'complete' ? ` · +${Math.round(o.gain / YD)} yd` : ''}${o.turn > 90 ? ' · after a set-up move' : ''}`
+      : 'No throw was made';
     const how = o.how === 'jump' ? (o.type === 'block' ? ' (jumping)' : ' (jumping catch)') : o.how === 'layout' ? ' (layout)' : '';
     const bh = `${OUTCOME[o.type] || o.type}${['complete', 'block', 'drop'].includes(o.type) ? how : ''}<small>${sub}</small>`;
     if ($('banner').innerHTML !== bh || $('banner').style.display !== 'block') {
@@ -172,7 +557,7 @@ let lastW = 0;
 let lastH = 0;
 function frame(now) {
   if (sim) {
-    if (playing && sim.outcome && sim.gen === gen && $('auto').checked && now - doneAt > 1800) {
+    if (playing && sim.outcome && sim.outcome.type !== 'pick' && sim.gen === gen && $('auto').checked && now - doneAt > 1800) {
       seed++;
       restart();
     }
@@ -184,7 +569,19 @@ function frame(now) {
       lastH = c.clientHeight;
       dirty = false;
       const showHeat = $('showHeat').checked && sim.phase === 'cut';
-      renderer.draw(sim, { heat: showHeat, plan: $('showPlan').checked, trails: $('showTrails').checked, stance: $('showStance').checked }, heat);
+      renderer.draw(
+        sim,
+        {
+          heat: showHeat,
+          plan: $('showPlan').checked && control().cutter === 'ai',
+          trails: $('showTrails').checked,
+          stance: $('showStance').checked,
+          route: control().cutter === 'route' ? route : null,
+          setup: atSetup(),
+          aim,
+        },
+        heat,
+      );
       hud();
     }
   }
@@ -209,6 +606,8 @@ function runBatch() {
   if (worker) worker.terminate();
   worker = new Worker(new URL('./batch-worker.js', import.meta.url), { type: 'module' });
   const cfg = readConfig();
+  // players you control are played by the AI here; a drawn route is kept
+  cfg.control = { cutter: cfg.control.cutter === 'route' && route.length ? 'route' : 'ai', defender: 'ai', thrower: 'ai' };
   const N = Math.max(5, Math.min(500, num('trials')));
   const keys = [...Object.keys(DEFENSE_PRESETS)];
   if ($('defense').value === 'custom') keys.push('custom');
@@ -251,7 +650,9 @@ function renderResults(results, keys, cfg) {
       const nm = DEFENSE_PRESETS[k]?.label || 'Custom';
       if (r.setup > 0.4) h += `<li>Against <b>${nm}</b>, ${p(r.setup)} of throws came after the cutter changed direction by more than 90° first.</li>`;
     }
-    h += `<li>Blocks / misses / stalls: ${done.map((k) => `${DEFENSE_PRESETS[k]?.label || 'Custom'} ${p(results[k].blocks)}/${p(results[k].misses)}/${p(results[k].stalls)}`).join(' · ')}</li></ul>`;
+    h += `<li>Blocks / misses / stalls: ${done.map((k) => `${DEFENSE_PRESETS[k]?.label || 'Custom'} ${p(results[k].blocks)}/${p(results[k].misses)}/${p(results[k].stalls)}`).join(' · ')}</li>`;
+    if (done.some((k) => results[k].picks > 0)) h += `<li>Picks (replayed, not counted above): ${done.map((k) => `${DEFENSE_PRESETS[k]?.label || 'Custom'} ${p(results[k].picks)}`).join(' · ')}</li>`;
+    h += '</ul>';
   }
   $('batchOut').innerHTML = h;
 }
@@ -267,7 +668,7 @@ function restartSoon(ms) {
 }
 const SHOW = ['showHeat', 'showPlan', 'showTrails', 'showStance'];
 for (const el of document.querySelectorAll('.panel input, .panel select')) {
-  if (el.id === 'trials') continue;
+  if (el.id === 'trials' || el.id === 'upside') continue;
   if (SHOW.includes(el.id)) {
     el.addEventListener('input', () => {
       dirty = true;
@@ -277,6 +678,8 @@ for (const el of document.querySelectorAll('.panel input, .panel select')) {
   }
   el.addEventListener('input', () => {
     if (el.id === 'defense') syncStanceSliders();
+    if (STANCE.includes(el.id)) $('defense').value = 'custom';
+    if (el.id.startsWith('ctl')) syncControl();
     showOutputs();
     restartSoon(el.type === 'range' ? 140 : 30);
   });
@@ -304,9 +707,24 @@ $('next').onclick = () => {
   seed++;
   restart();
 };
+$('clearRoute').onclick = () => {
+  route = [];
+  restart();
+};
+$('resetSetup').onclick = () => {
+  cutStart = null;
+  dragged = false;
+  if ($('defense').value === 'custom') $('defense').value = 'denyBoth';
+  syncStanceSliders();
+  showOutputs();
+  restart();
+};
 $('runBatch').onclick = runBatch;
+// Buttons shouldn't keep keyboard focus, or Space would press them again.
+for (const b of document.querySelectorAll('.transport button')) b.addEventListener('mouseup', () => b.blur());
 
 syncStanceSliders();
+syncControl();
 showOutputs();
 restart();
 requestAnimationFrame(loop);

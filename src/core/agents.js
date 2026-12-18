@@ -2,9 +2,11 @@ import { steerVelocity, avoidObstacles, avoidSidelines } from './physics.js';
 
 // ---- Defender ------------------------------------------------------------
 // The defender only knows a stance: stay `under` metres toward the thrower and
-// `open` metres to the open side of the cutter. It sees the cutter `reaction`
-// seconds late, extrapolates a little (`anticipation`), and matches velocity
-// while correcting toward the stance spot.
+// `open` metres to the open side of the cutter. It sets up on the starting
+// stance and, once the cutter is moving, holds the covering stance instead.
+// It sees the cutter `reaction` seconds late, extrapolates a little
+// (`anticipation`), and matches the cutter's velocity while correcting toward
+// its spot; it doesn't run at the cutter.
 // "Under" is straight back up the field toward the disc's end, "open" is
 // straight toward the open sideline. (Measuring "under" along the line to the
 // thrower put a deep-side defender on the wrong side of a cutter out wide.)
@@ -13,19 +15,33 @@ export function stanceSpot(T, openSide, px, py, strat) {
 }
 
 export function defenderAccel(def, A, perceived, env, strat) {
+  if (!def.engaged && Math.hypot(perceived.vx, perceived.vy) > 2) def.engaged = true;
+  const st = def.engaged && strat.cover ? strat.cover : strat;
+  // A stutter step looks like the cutter is planting to go back the other way.
+  // A defender who bites reads the cutter's run as reversing.
+  const f = perceived.fake ? 1 - 2 * (A.bite ?? 0) : 1;
+  const pvx = perceived.vx * f;
+  const pvy = perceived.vy * f;
   const look = A.reaction * A.anticipation;
-  const px = perceived.x + perceived.vx * look;
-  const py = perceived.y + perceived.vy * look;
-  const tgt = stanceSpot(env.T, env.openSide, px, py, strat);
-  let vx = perceived.vx + (tgt.x - def.x) * A.trackGain;
-  let vy = perceived.vy + (tgt.y - def.y) * A.trackGain;
+  const px = perceived.x + pvx * look;
+  const py = perceived.y + pvy * look;
+  const tgt = stanceSpot(env.T, env.openSide, px, py, st);
+  let vx = pvx + (tgt.x - def.x) * A.trackGain;
+  let vy = pvy + (tgt.y - def.y) * A.trackGain;
   const s = Math.hypot(vx, vy);
   if (s > A.vmax) {
     vx *= A.vmax / s;
     vy *= A.vmax / s;
   }
   let [ax, ay] = steerVelocity(def, vx, vy, 0.12);
-  [ax, ay] = avoidObstacles(def, env.obstacles, ax, ay);
+  // Running into a stack player is a pick: staying with the cutter matters
+  // less than going around.
+  const m = Math.hypot(ax, ay);
+  if (m > A.aGrip) {
+    ax *= A.aGrip / m;
+    ay *= A.aGrip / m;
+  }
+  [ax, ay] = avoidObstacles(def, env.obstacles, ax, ay, 2.5);
   return { ax, ay, tx: tgt.x, ty: tgt.y };
 }
 
@@ -34,6 +50,9 @@ export function defenderAccel(def, A, perceived, env, strat) {
 // in another direction (or stop). Directions are every 30 degrees; nothing
 // says "under", "deep", "fake" or "set up". The planner picks whichever plan
 // makes the thrower want to throw soonest and for the most value.
+// A stutter step is the one move with a fake built in: chop the feet and slow
+// down as if about to plant and cut back, then carry on.
+export const STUTTER = 0.35; // s
 const DIRS = Array.from({ length: 12 }, (_, i) => {
   const a = (i * Math.PI) / 6;
   return [Math.sin(a), Math.cos(a)]; // 0 = straight downfield
@@ -47,6 +66,7 @@ export const PLANS = (() => {
     for (const t1 of T1) {
       for (const d2 of DIRS) plans.push([{ dir: d1, dur: t1 }, { dir: d2, dur: Infinity }]);
       plans.push([{ dir: d1, dur: t1 }, { dir: null, dur: Infinity }]);
+      plans.push([{ dir: d1, dur: t1 }, { dir: d1, dur: STUTTER, stutter: true }, { dir: d1, dur: Infinity }]);
     }
   }
   return plans;
@@ -55,8 +75,9 @@ export const PLANS = (() => {
 export function cutterAccel(c, A, leg, env) {
   let ax;
   let ay;
+  const v = leg.stutter ? 0.35 * A.vmax : A.vmax;
   if (!leg.dir) [ax, ay] = steerVelocity(c, 0, 0);
-  else [ax, ay] = steerVelocity(c, leg.dir[0] * A.vmax, leg.dir[1] * A.vmax);
+  else [ax, ay] = steerVelocity(c, leg.dir[0] * v, leg.dir[1] * v);
   [ax, ay] = avoidObstacles(c, env.obstacles, ax, ay);
   return avoidSidelines(c, ax, ay);
 }

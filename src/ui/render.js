@@ -8,15 +8,19 @@ const COL = {
   faint: 'rgba(255,255,255,0.22)',
   cut: '#2563c9',
   def: '#c8412f',
-  stack: '#9aa09d',
-  thrower: '#2563c9',
+  stack: '#8f9592',
+  thrower: '#3f7bd9',
+  mark: '#e0897c',
   disc: '#fafafa',
 };
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const LIFT = 0.55; // screen lift per metre of height, in field units (same as the disc)
 
 export class Renderer {
   constructor(canvas) {
     this.c = canvas;
     this.g = canvas.getContext('2d');
+    this.facing = new Map();
   }
 
   layout(sim) {
@@ -39,7 +43,12 @@ export class Renderer {
 
   X(x) { return this.ox + x * this.sc; }
   Y(y) { return this.oy + (this.yMax - y) * this.sc; }
+  // screen (CSS px) -> field
+  toField(px, py) { return { x: (px - this.ox) / this.sc, y: this.yMax - (py - this.oy) / this.sc }; }
+  // how big a figure is, in field metres of screen height
+  get figH() { return clamp(1.5 * this.sc, 22, 46); }
 
+  // opts: {heat, plan, trails, stance, route, aim, setup}
   draw(sim, opts, heat) {
     this.layout(sim);
     const g = this.g;
@@ -49,15 +58,16 @@ export class Renderer {
     if (opts.heat && heat) this.heatmap(heat);
     if (opts.trails) this.trails(sim);
     if (opts.plan && sim.phase === 'cut') this.plans(sim);
-    this.stack(sim);
-    this.thrower(sim);
-    if (opts.stance && sim.phase !== 'flight' && sim.phase !== 'done') this.stance(sim);
+    if (opts.route && opts.route.length) this.route(sim, opts.route, opts.setup);
+    const aiDef = !sim.control || sim.control.defender === 'ai';
+    if (opts.setup && aiDef && sim.coverSpot) this.cover(sim.coverSpot, sim.cut);
+    else if (opts.stance && aiDef && sim.phase !== 'flight' && sim.phase !== 'done') this.stance(sim);
     if (sim.disc) this.target(sim.disc.target);
     else if (sim.pending) this.target({ x: sim.pending.Cx, y: sim.pending.Cy });
-    this.player(sim.def, COL.def);
-    this.player(sim.cut, COL.cut);
+    if (opts.aim) this.aim(sim, opts.aim);
+    this.people(sim);
     this.discDraw(sim);
-    if (sim.outcome?.at) this.mark(sim.outcome.at, sim.outcome.type === 'complete' ? '#1f6f5c' : '#c8412f');
+    if (sim.outcome?.at && sim.outcome.type !== 'pick') this.mark(sim.outcome.at, sim.outcome.type === 'complete' ? '#1f6f5c' : '#c8412f');
   }
 
   field(sim) {
@@ -185,35 +195,71 @@ export class Renderer {
     g.setLineDash([]);
   }
 
-  stack(sim) {
-    for (const o of sim.obstacles) this.dot(o.x, o.y, 0.45, COL.stack, '#ffffff');
+  // The drawn route: numbered points, S marks a stutter step.
+  route(sim, pts, editing) {
+    const g = this.g;
+    const done = editing ? 0 : sim.routeIdx || 0;
+    g.lineWidth = 2.5;
+    g.setLineDash([7, 5]);
+    g.strokeStyle = editing ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.55)';
+    g.beginPath();
+    const start = editing ? sim.cut : pts[0];
+    g.moveTo(this.X(start.x), this.Y(start.y));
+    for (const p of pts) g.lineTo(this.X(p.x), this.Y(p.y));
+    g.stroke();
+    g.setLineDash([]);
+    pts.forEach((p, i) => {
+      const x = this.X(p.x);
+      const y = this.Y(p.y);
+      g.beginPath();
+      g.arc(x, y, 8, 0, Math.PI * 2);
+      g.fillStyle = i < done ? 'rgba(255,255,255,0.4)' : p.stutter ? '#ffd34d' : '#ffffff';
+      g.fill();
+      g.strokeStyle = COL.cut;
+      g.lineWidth = 2;
+      g.stroke();
+      g.fillStyle = COL.cut;
+      g.font = '700 10px system-ui';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(p.stutter ? 'S' : `${i + 1}`, x, y + 0.5);
+    });
   }
 
-  thrower(sim) {
+  // Covering spot, shown (and draggable) before the play starts.
+  cover(c, cut) {
     const g = this.g;
-    this.dot(sim.T.x, sim.T.y, 0.45, COL.thrower, '#fff');
-    // the mark, on the break side
-    const mx = sim.T.x - sim.cfg.openSide * 0.9;
-    this.dot(mx, sim.T.y + 0.5, 0.4, '#e9a99f', '#fff');
-    g.fillStyle = 'rgba(255,255,255,0.8)';
+    g.strokeStyle = 'rgba(200,65,47,0.6)';
+    g.setLineDash([2, 3]);
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(this.X(cut.x), this.Y(cut.y));
+    g.lineTo(this.X(c.x), this.Y(c.y));
+    g.stroke();
+    g.setLineDash([]);
+    this.cross(c, 7, 2.5);
+    g.fillStyle = 'rgba(255,255,255,0.9)';
     g.font = '11px system-ui';
-    g.textAlign = 'center';
-    g.fillText('mark', this.X(mx), this.Y(sim.T.y + 0.5) + 16);
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillText('covers here', this.X(c.x) + 10, this.Y(c.y));
   }
 
   stance(sim) {
+    if (sim.defTarget) this.cross(sim.defTarget, 4, 1.5);
+  }
+
+  cross(t, r, w) {
     const g = this.g;
-    const t = sim.defTarget;
-    if (!t) return;
     const x = this.X(t.x);
     const y = this.Y(t.y);
-    g.strokeStyle = 'rgba(200,65,47,0.9)';
-    g.lineWidth = 1.5;
+    g.strokeStyle = 'rgba(200,65,47,0.95)';
+    g.lineWidth = w;
     g.beginPath();
-    g.moveTo(x - 4, y - 4);
-    g.lineTo(x + 4, y + 4);
-    g.moveTo(x + 4, y - 4);
-    g.lineTo(x - 4, y + 4);
+    g.moveTo(x - r, y - r);
+    g.lineTo(x + r, y + r);
+    g.moveTo(x + r, y - r);
+    g.lineTo(x - r, y + r);
     g.stroke();
   }
 
@@ -228,6 +274,50 @@ export class Renderer {
     g.setLineDash([]);
   }
 
+  // The user's throw: target, the path they drew, and the flight they'll get.
+  aim(sim, a) {
+    const g = this.g;
+    if (a.target) {
+      const x = this.X(a.target.x);
+      const y = this.Y(a.target.y);
+      g.strokeStyle = '#ffd34d';
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.arc(x, y, 0.9 * this.sc, 0, Math.PI * 2);
+      g.moveTo(x - 0.9 * this.sc - 4, y);
+      g.lineTo(x + 0.9 * this.sc + 4, y);
+      g.moveTo(x, y - 0.9 * this.sc - 4);
+      g.lineTo(x, y + 0.9 * this.sc + 4);
+      g.stroke();
+    }
+    if (a.pts && a.pts.length > 1) {
+      g.strokeStyle = 'rgba(255,211,77,0.8)';
+      g.lineWidth = 3;
+      g.beginPath();
+      a.pts.forEach((p, i) => (i ? g.lineTo(this.X(p.x), this.Y(p.y)) : g.moveTo(this.X(p.x), this.Y(p.y))));
+      g.stroke();
+    }
+    if (a.preview && a.preview.length > 1) {
+      // the expected flight, lifted by its height like the disc itself
+      g.strokeStyle = 'rgba(255,255,255,0.9)';
+      g.lineWidth = 1.5;
+      g.setLineDash([4, 4]);
+      g.beginPath();
+      a.preview.forEach((p, i) => {
+        const x = this.X(p.x);
+        const y = this.Y(p.y) - p.z * LIFT * this.sc;
+        if (i) g.lineTo(x, y);
+        else g.moveTo(x, y);
+      });
+      g.stroke();
+      g.setLineDash([]);
+      g.strokeStyle = 'rgba(0,0,0,0.25)';
+      g.beginPath();
+      a.preview.forEach((p, i) => (i ? g.lineTo(this.X(p.x), this.Y(p.y)) : g.moveTo(this.X(p.x), this.Y(p.y))));
+      g.stroke();
+    }
+  }
+
   mark(at, col) {
     const g = this.g;
     g.strokeStyle = col;
@@ -237,29 +327,148 @@ export class Renderer {
     g.stroke();
   }
 
-  player(p, col) {
-    const g = this.g;
-    this.dot(p.x, p.y, 0.5, col, '#fff');
-    const s = Math.hypot(p.vx, p.vy);
-    if (s > 0.3) {
-      g.strokeStyle = col;
-      g.lineWidth = 2;
-      g.beginPath();
-      g.moveTo(this.X(p.x), this.Y(p.y));
-      g.lineTo(this.X(p.x + p.vx * 0.35), this.Y(p.y + p.vy * 0.35));
-      g.stroke();
-    }
+  // ---- people ----------------------------------------------------------------
+  people(sim) {
+    const list = [];
+    for (const o of sim.obstacles) list.push({ x: o.x, y: o.y, col: COL.stack, arms: 'down', id: 'stack' });
+    const throwing = sim.phase === 'windup';
+    const thrown = sim.phase === 'flight' || (sim.phase === 'done' && sim.outcome?.thrown);
+    list.push({ x: sim.T.x, y: sim.T.y, col: COL.thrower, arms: throwing ? 'cock' : thrown ? 'follow' : 'hold', face: sim.cfg.openSide, id: 'T' });
+    list.push({ x: sim.T.x - sim.cfg.openSide * 0.9, y: sim.T.y + 0.5, col: COL.mark, arms: 'out', id: 'mark' });
+    const pd = sim.pose?.def || {};
+    const pc = sim.pose?.cut || {};
+    list.push({ ...sim.def, ...pd, col: COL.def, arms: 'out', id: 'def' });
+    list.push({ ...sim.cut, ...pc, col: COL.cut, arms: 'run', id: 'cut' });
+    // farther downfield first, so nearer figures overlap them
+    list.sort((a, b) => b.y - a.y);
+    for (const p of list) this.figure(p);
   }
 
-  dot(x, y, r, fill, stroke) {
+  // A cartoon figure in the style of a restroom-sign person, standing on its
+  // spot on the field. Runs, plants, stutters, jumps and lays out.
+  figure(p) {
     const g = this.g;
+    const H = this.figH;
+    const gx = this.X(p.x);
+    const gy = this.Y(p.y);
+    const vx = p.vx || 0;
+    const vy = -(p.vy || 0); // screen y is down
+    const s = Math.hypot(vx, vy);
+    const ax = p.ax || 0;
+    const ay = -(p.ay || 0);
+    // facing: left or right on screen; keep the last one when running up or down
+    let face = p.face ?? this.facing.get(p.id) ?? 1;
+    if (Math.abs(vx) > 0.6) face = Math.sign(vx);
+    this.facing.set(p.id, face);
+    const side = s > 0.3 ? Math.abs(vx) / s : 0; // 1 = running across the screen
+    const run = clamp(s / 6, 0, 1);
+    const lift = (p.lift || 0) * LIFT * this.sc;
+
+    // shadow on the ground
+    g.fillStyle = `rgba(0,0,0,${0.28 - Math.min(0.14, lift / 120)})`;
     g.beginPath();
-    g.arc(this.X(x), this.Y(y), Math.max(4, r * this.sc), 0, Math.PI * 2);
-    g.fillStyle = fill;
+    g.ellipse(gx, gy, H * (p.down ? 0.5 : 0.26), H * 0.09, 0, 0, Math.PI * 2);
     g.fill();
-    g.lineWidth = 1.5;
-    g.strokeStyle = stroke;
-    g.stroke();
+
+    const segs = [];
+    const W = H * 0.15; // limb thickness
+    const seg = (x1, y1, x2, y2, w = W) => segs.push([x1, y1, x2, y2, w]);
+    let head;
+
+    if (p.down) {
+      // laid out: flat on the ground, arms reaching ahead
+      const d = face;
+      const y0 = gy - H * 0.1;
+      seg(gx - d * H * 0.45, y0 + H * 0.03, gx - d * H * 0.05, y0); // legs
+      seg(gx - d * H * 0.05, y0, gx + d * H * 0.32, y0 - H * 0.02, H * 0.19); // body
+      seg(gx + d * H * 0.3, y0 - H * 0.04, gx + d * H * 0.72, y0 - H * 0.1, W * 0.8); // arms
+      head = [gx + d * H * 0.46, y0 - H * 0.1];
+    } else {
+      const fy = gy - lift; // feet
+      const crouch = p.stutter ? 0.06 : p.lift ? 0.03 : 0;
+      const hipY = fy - H * (0.44 - crouch);
+      // lean: forward with speed across the screen, and into any hard change of direction
+      const lean = clamp(face * 0.22 * run * side + ax / 45, -0.5, 0.5);
+      const nx = gx + Math.sin(lean) * H * 0.3;
+      const ny = hipY - Math.cos(lean) * H * 0.3;
+      head = [nx + Math.sin(lean) * H * 0.15, ny - Math.cos(lean) * H * 0.15];
+      // seen from the front, shoulders and hips are wide; side-on they line up
+      const front = 1 - 0.85 * side;
+      const sh = H * 0.13 * front;
+      const hp = H * 0.065 * front;
+      seg(gx, hipY, nx, ny + H * 0.03, H * 0.24); // torso
+      // legs
+      const L = H * 0.44;
+      const phase = ((p.stride || 0) / (p.stutter ? 0.9 : 3.2)) * Math.PI * 2;
+      const amp = p.stutter ? 0.25 : 0.6 * run;
+      const sw = Math.sin(phase) * amp;
+      const planting = Math.hypot(ax, ay) > 6 && !p.lift;
+      const spread = planting ? H * 0.16 : 0;
+      if (p.lift) {
+        // knees tucked a little in the air
+        seg(gx - hp, hipY, gx - hp - face * H * 0.06, hipY + L * 0.85);
+        seg(gx + hp, hipY, gx + hp + face * H * 0.04, hipY + L * 0.8);
+      } else {
+        for (const k of [1, -1]) {
+          const a = sw * k;
+          // running at or away from the viewer: alternate knee lifts
+          const knee = Math.max(0, Math.sin(phase) * k) * H * 0.26 * front * (p.stutter ? 0.6 : run);
+          const hx = gx + k * hp;
+          const fx = hx + face * Math.sin(a) * L * side + (planting ? k * spread : 0);
+          seg(hx, hipY, fx, hipY + Math.cos(a) * L - knee);
+        }
+      }
+      // arms, from the shoulders
+      const sy = ny + H * 0.05;
+      const A = H * 0.34;
+      const arm = (k, ang, len = 1) => {
+        const sx = nx + k * sh;
+        seg(sx, sy, sx + Math.sin(ang) * A * len, sy + Math.cos(ang) * A * len, W * 0.85);
+      };
+      if (p.lift) {
+        arm(-1, -2.55);
+        arm(1, 2.55); // both up in a V, reaching
+      } else if (p.arms === 'out' && s < 3) {
+        arm(-1, -1.15);
+        arm(1, 1.15); // defensive stance
+      } else if (p.arms === 'hold') {
+        arm(face, face * 1.3);
+        arm(-face, -face * 0.25);
+      } else if (p.arms === 'cock') {
+        arm(-face, -face * 1.7);
+        arm(face, face * 0.4);
+      } else if (p.arms === 'follow') {
+        arm(face, face * 1.8);
+        arm(-face, -face * 0.25);
+      } else if (p.arms === 'down' || s < 0.4) {
+        arm(-1, -0.18);
+        arm(1, 0.18);
+      } else {
+        const a = -sw * 1.1;
+        for (const k of [1, -1]) {
+          // side-on they swing; front-on they pump (look shorter as they come forward)
+          const pump = 1 - 0.35 * Math.max(0, Math.sin(phase) * -k) * front * run;
+          arm(k, face * a * k * side + k * 0.2 * front, pump);
+        }
+      }
+    }
+    // white outline, then the figure
+    g.lineCap = 'round';
+    for (const pass of [0, 1]) {
+      g.strokeStyle = pass ? p.col : 'rgba(255,255,255,0.9)';
+      for (const [x1, y1, x2, y2, w] of segs) {
+        g.lineWidth = w + (pass ? 0 : 3);
+        g.beginPath();
+        g.moveTo(x1, y1);
+        g.lineTo(x2, y2);
+        g.stroke();
+      }
+      g.fillStyle = pass ? p.col : 'rgba(255,255,255,0.9)';
+      g.beginPath();
+      g.arc(head[0], head[1], H * 0.12 + (pass ? 0 : 1.5), 0, Math.PI * 2);
+      g.fill();
+    }
+    g.lineCap = 'butt';
   }
 
   // Height is shown three ways: the disc grows as it rises, it lifts off its
@@ -269,13 +478,13 @@ export class Renderer {
     let d = sim.discNow();
     if (!d) {
       if (sim.outcome) return;
-      d = { x: sim.T.x + sim.cfg.openSide * 0.35, y: sim.T.y + 0.2, z: 1.0 };
+      d = { x: sim.T.x + sim.cfg.openSide * 0.45, y: sim.T.y + 0.1, z: 1.0 };
     }
-    if (sim.outcome && sim.outcome.at && sim.outcome.type !== 'incomplete') d = { ...sim.outcome.at, z: 1.0 };
+    if (sim.outcome && sim.outcome.at && sim.outcome.type !== 'incomplete' && sim.outcome.type !== 'pick') d = { ...sim.outcome.at, z: 1.0 };
     const r0 = Math.max(3.5, 0.32 * this.sc);
     const sx = this.X(d.x);
     const sy = this.Y(d.y);
-    const lift = d.z * 0.55 * this.sc;
+    const lift = d.z * LIFT * this.sc;
     g.fillStyle = `rgba(0,0,0,${0.35 - Math.min(0.2, d.z * 0.05)})`;
     g.beginPath();
     g.ellipse(sx, sy, r0, r0 * 0.6, 0, 0, Math.PI * 2);
@@ -294,5 +503,12 @@ export class Renderer {
     g.ellipse(sx, sy - lift, r, r * 0.85, 0, 0, Math.PI * 2);
     g.fill();
     g.stroke();
+    if (sim.disc?.inverted) {
+      // upside down: show the rim's inside
+      g.strokeStyle = 'rgba(0,0,0,0.35)';
+      g.beginPath();
+      g.ellipse(sx, sy - lift, r * 0.7, r * 0.6, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
   }
 }

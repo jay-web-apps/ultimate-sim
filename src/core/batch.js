@@ -19,8 +19,10 @@ export function runBatch(cfg, table, N, seedBase = 1000, onProgress) {
   return summarize(out, cfg);
 }
 
-export function summarize(rs, cfg) {
-  const n = rs.length;
+export function summarize(all, cfg) {
+  // A pick stops play and the rep is replayed, so it isn't a result of the play.
+  const rs = all.filter((r) => r.type !== 'pick');
+  const n = Math.max(1, rs.length);
   const thrown = rs.filter((r) => r.thrown);
   const cnt = (f) => rs.filter(f).length;
   const under = thrown.filter((r) => r.depth === 'under');
@@ -41,6 +43,7 @@ export function summarize(rs, cfg) {
     setup: thrown.length ? thrown.filter((r) => r.turn > 90).length / thrown.length : NaN,
     estComp: thrown.length ? thrown.reduce((a, r) => a + r.pEst, 0) / thrown.length : NaN,
     actComp: comp(thrown),
+    picks: (all.length - rs.length) / all.length,
     curved: thrown.length ? thrown.filter((r) => r.roll !== 0).length / thrown.length : NaN,
   };
 }

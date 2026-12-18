@@ -59,7 +59,8 @@ export function steerArrive(p, tx, ty, A) {
 }
 
 // Sidestep stationary players (the stack) instead of running into them.
-export function avoidObstacles(p, obstacles, ax, ay) {
+// gain > 1 for someone who is actively looking out for them.
+export function avoidObstacles(p, obstacles, ax, ay, gain = 1) {
   for (const o of obstacles) {
     const dx = p.x - o.x;
     const dy = p.y - o.y;
@@ -74,7 +75,7 @@ export function avoidObstacles(p, obstacles, ax, ay) {
       px = -px;
       py = -py;
     }
-    const k = (6 * (1.8 - d)) / 1.8;
+    const k = (gain * 6 * (1.8 - d)) / 1.8;
     ax += px * k * approach + (dx / d) * k * 0.5;
     ay += py * k * approach + (dy / d) * k * 0.5;
   }

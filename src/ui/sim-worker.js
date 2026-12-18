@@ -5,6 +5,8 @@ import { tableFor } from '../core/flight.js';
 import { Sim } from '../core/sim.js';
 import { evalCatchPoint, holdValue, throwerAccepts } from '../core/evaluate.js';
 import { timeToReach } from '../core/physics.js';
+import { stanceSpot } from '../core/agents.js';
+import { solveThrow } from '../core/aim.js';
 
 let sim = null;
 let gen = 0;
@@ -15,6 +17,7 @@ let acc = 0;
 let last = performance.now();
 let heatK = -99;
 let planStart = -1;
+let inputNow = { pad: [0, 0], jump: 0, dive: 0, stutter: 0 };
 
 // For every spot on the open side: if the cutter ran there right now and the
 // thrower threw it, would it be completed?
@@ -40,7 +43,7 @@ function computeHeat() {
   return { cell, cells };
 }
 
-const lite = (b) => (b ? { Cx: b.Cx, Cy: b.Cy, p: b.p, gain: b.gain, ev: b.ev } : null);
+const lite = (b) => (b ? { Cx: b.Cx, Cy: b.Cy, p: b.p, gain: b.gain, ev: b.ev, user: !!b.user } : null);
 const pt = (p) => ({ x: p.x, y: p.y, vx: p.vx, vy: p.vy });
 
 function post(force) {
@@ -59,8 +62,13 @@ function post(force) {
     lastBest: lite(s.lastBest),
     pending: lite(s.pending),
     hold: holdValue(s.env, s.t),
-    disc: s.disc ? { target: s.disc.target, now: s.discNow(), roll: s.disc.roll } : null,
+    disc: s.disc ? { target: s.disc.target, now: s.discNow(), roll: s.disc.roll, inverted: s.disc.inverted } : null,
     outcome: s.outcome,
+    control: s.control,
+    pose: { cut: s.pose('cut'), def: s.pose('def') },
+    // where the defender will try to stay once the cutter moves
+    coverSpot: s.strat.cover ? stanceSpot(s.T, s.cfg.openSide, s.cut.x, s.cut.y, s.strat.cover) : null,
+    routeIdx: s.routeIdx,
   };
   // The bulky parts only go when they change.
   if (s.plan && (force || s.plan.start !== planStart)) {
@@ -78,7 +86,10 @@ function restart(cfg, g) {
   gen = g;
   sim = new Sim(cfg, tableFor(cfg.weather, cfg.openSide));
   sim.recordPlans = true;
-  sim.replan(); // show the cutter's options before the first step
+  // carry the pad over, but not presses made before this rep
+  sim.setInput({ ...inputNow });
+  sim.seen = { jump: inputNow.jump, dive: inputNow.dive, stutter: inputNow.stutter };
+  if (sim.control.cutter === 'ai') sim.replan(); // show the cutter's options before the first step
   acc = 0;
   heatK = -99;
   planStart = -1;
@@ -98,6 +109,16 @@ self.onmessage = (e) => {
   } else if (m.type === 'step' && sim && !sim.outcome) {
     sim.step();
     post(false);
+  } else if (m.type === 'input') {
+    inputNow = { ...inputNow, ...m.input };
+    if (sim) sim.setInput(inputNow);
+  } else if (m.type === 'throw' && sim && m.gen === gen) {
+    if (sim.userThrow(m.aim)) post(false);
+  } else if (m.type === 'preview' && sim && m.gen === gen) {
+    // The flight the thrower is going for, in the wind they expect.
+    const sol = solveThrow(sim.T, { x: m.aim.x, y: m.aim.y }, m.aim.bend, m.aim.inverted, sim.wind);
+    const path = sol ? sol.traj.filter((q, i) => i % 3 === 0 && q.t <= sol.tArrive + 0.3).map((q) => ({ x: q.x, y: q.y, z: q.z })) : [];
+    self.postMessage({ type: 'preview', gen, id: m.id, path, at: sol ? { x: sol.at.x, y: sol.at.y } : null, tArrive: sol ? sol.tArrive : null });
   }
 };
 

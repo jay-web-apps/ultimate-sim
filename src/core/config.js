@@ -5,7 +5,9 @@ export const FIELD = { width: 40 * YD, length: 110 * YD, endzone: 20 * YD };
 
 // Defender stances. `under` = distance toward the thrower (negative = deep side),
 // `open` = distance toward the open (force) side. These are the ONLY things a
-// defensive strategy sets: the stance it tries to hold relative to the cutter.
+// defensive strategy sets: where it sets up relative to the cutter, and (as
+// `cover`) where it tries to stay once the cutter is moving. The presets use the
+// same spot for both.
 export const DEFENSE_PRESETS = {
   denyUnder: { label: 'Deny under', under: 1.5 * YD, open: 1.0 * YD },
   denyDeep: { label: 'Deny deep', under: -3.0 * YD, open: 0.5 * YD },
@@ -20,8 +22,9 @@ export function defaultAttrs(role) {
     aGrip: 8.0, // total grip budget (turning + braking), m/s^2
     reach: 1.0, // horizontal reach, m
     standZ: 2.3, // highest point reachable without jumping, m
-    jump: 0.6, // vertical jump, m (a run-up adds a little)
+    jump: 0.6, // vertical jump with a good approach, m (standing still gets ~70% of it)
     layout: 1.0, // extra horizontal reach when laying out, m
+    timing: 0.7, // 0..1, how well jumps are timed to peak as the disc arrives
   };
   if (role === 'cutter') return { ...base, reaction: 0.12, catch: 0.98 };
   return {
@@ -32,6 +35,7 @@ export function defaultAttrs(role) {
     throwReaction: 0.3, // delay before reacting to a released disc, s
     backTurned: 0.35, // extra delay when sprinting away from the thrower, s
     block: 0.85, // chance to get the D on a routine (standing, uncontested) play
+    bite: 0.4, // 0..1, how much a fake (stutter step) fools them
   };
 }
 
@@ -64,7 +68,11 @@ export function defaultConfig() {
     value: { atGoal: 0.92, perM: 0.0068, turnCost: 0.6 },
     cutter: defaultAttrs('cutter'),
     defender: defaultAttrs('defender'),
-    defense: { preset: 'denyBoth', under: 0, open: 1.5 * YD },
+    defense: { preset: 'denyBoth', under: 0, open: 1.5 * YD, coverUnder: 0, coverOpen: 1.5 * YD },
+    // Who controls each player: 'ai', or for the cutter 'route' (runs cfg.route)
+    // or 'pad', for the defender 'pad', for the thrower 'user'.
+    control: { cutter: 'ai', defender: 'ai', thrower: 'ai' },
+    route: [], // [{x, y, stutter}] field coordinates, for control.cutter = 'route'
     cutterReadsDefender: true,
     weather: { windSpeed: 0, windDir: 0, rain: 0, gust: 0.2 }, // windDir: deg, 0 = blowing downfield; gust = gust sd / wind speed
     planner: { horizon: 2.4, replanEvery: 0.2, evalEvery: 0.2 },
@@ -73,7 +81,8 @@ export function defaultConfig() {
 
 export function resolveDefense(def) {
   const p = DEFENSE_PRESETS[def.preset];
-  return p ? { under: p.under, open: p.open } : { under: def.under, open: def.open };
+  if (p) return { under: p.under, open: p.open, cover: { under: p.under, open: p.open } };
+  return { under: def.under, open: def.open, cover: { under: def.coverUnder ?? def.under, open: def.coverOpen ?? def.open } };
 }
 
 // Probability a possession at field position y (offense attacking +y) scores.

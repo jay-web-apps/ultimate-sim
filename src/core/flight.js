@@ -61,6 +61,13 @@ export function simulateDisc(rel, wind, tmax = 8) {
   let vy = rel.hy * ce * rel.speed;
   let vz = se * rel.speed;
   const n = discNormal(rel.hx, rel.hy, rel.pitch, rel.roll);
+  // Upside down (hammer, scoober): the cambered side faces the ground, so the
+  // lift pushes the disc down instead of holding it up.
+  if (rel.inverted) {
+    n[0] = -n[0];
+    n[1] = -n[1];
+    n[2] = -n[2];
+  }
   const wx = wind.x;
   const wy = wind.y;
   const out = [{ t: 0, x, y, z, vx, vy, vz }];

@@ -30,12 +30,12 @@ console.log(`single trial: ${(performance.now() - t0).toFixed(0)} ms ->`, one.ty
 const pct = (x) => (Number.isNaN(x) ? '  -  ' : `${(100 * x).toFixed(0).padStart(3)}%`);
 const presets = opts.preset ? [opts.preset] : Object.keys(DEFENSE_PRESETS);
 console.log(`\n${N} trials each`);
-console.log('defense            comp  under%  underComp deepComp  gain(yd)  value  tThrow stall block miss setup>90° est→actual');
+console.log('defense            comp  under%  underComp deepComp  gain(yd)  value  tThrow stall block miss setup>90° est→actual  picks');
 for (const key of presets) {
   t0 = performance.now();
   const s = runBatch({ ...base, defense: { preset: key } }, null, N);
   const name = (DEFENSE_PRESETS[key]?.label || key).padEnd(18);
   console.log(
-    `${name} ${pct(s.completion)}  ${pct(s.underShare)}   ${pct(s.underComp)}     ${pct(s.deepComp)}    ${s.avgGainYd.toFixed(1).padStart(5)}    ${s.value.toFixed(3).padStart(6)}   ${s.tThrow.toFixed(2)}  ${pct(s.stalls)} ${pct(s.blocks)} ${pct(s.misses)}   ${pct(s.setup)}  ${pct(s.estComp)}→${pct(s.actComp)}  (${((performance.now() - t0) / 1000).toFixed(1)}s)`,
+    `${name} ${pct(s.completion)}  ${pct(s.underShare)}   ${pct(s.underComp)}     ${pct(s.deepComp)}    ${s.avgGainYd.toFixed(1).padStart(5)}    ${s.value.toFixed(3).padStart(6)}   ${s.tThrow.toFixed(2)}  ${pct(s.stalls)} ${pct(s.blocks)} ${pct(s.misses)}   ${pct(s.setup)}  ${pct(s.estComp)}→${pct(s.actComp)}  ${pct(s.picks)}  (${((performance.now() - t0) / 1000).toFixed(1)}s)`,
   );
 }
