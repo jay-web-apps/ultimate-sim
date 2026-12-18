@@ -1,0 +1,43 @@
+# Ultimate cutting lab
+
+A 1-on-1 ultimate frisbee cutting simulator for exploring offense and defense, and for teaching. Vanilla JS ES modules,
+no build step. Live: https://jay-web-apps.github.io/ultimate-sim/ (GitHub Pages, deployed from `main`).
+
+## Start here (every session, and after any reset or context compaction)
+
+1. Read `docs/PLAN.md`: what is built, what is in progress, known limitations, next ideas.
+2. Read `docs/DECISIONS.md`: what Jason has decided, and choices made for him that he hasn't reviewed.
+3. Before changing behaviour, check the baselines in `docs/TESTING.md` so you can tell what your change moved.
+
+## Keeping the docs current (part of every change, not an afterthought)
+
+- **A decision from Jason** goes into `docs/DECISIONS.md` the same turn, dated, in his words where possible.
+- **A choice you made for him** (a number, a rule, a trade-off he didn't specify) goes in the "Made for Jason, not yet
+  reviewed" table, and gets mentioned in your reply so he can overrule it. Move it up once he confirms.
+- **Plan before building** anything bigger than a small fix: add it to `docs/PLAN.md` under *In progress*, with the
+  steps, before the first edit. Tick steps as they land, so a session that resets mid-task can pick up from there.
+- **After checks**: update the baseline table in `docs/TESTING.md` when results move, with the date and why.
+- **Lessons** (something that cost time and will again) go in `docs/PLAN.md` → *Lessons*.
+- Commit the docs with the code they describe.
+
+## Commands
+
+- Serve locally: `python -m http.server 8650` in this folder (the desktop app's preview config `ultimate-sim` does this).
+- `node tools/smoke.mjs`: every control mode runs to an outcome.
+- `node tools/batch.mjs 40`: the three defenses compared (completion, value, thrower's read vs actual, picks).
+- `node tools/calibdepth.mjs`: thrower's estimate vs result, under vs deep.
+- `node tools/perf.mjs`: restart and step timing.
+- `node tools/shots.mjs <url> <scratch dir> tools/scenes/<scene>.json`: headless screenshots (`MOBILE=1` for a phone).
+  `tools/figures.html` draws every figure pose side by side.
+- Release: `node tools/stamp.mjs`, commit, push to `main`, then check `version.json` on the live site (about 30–60 s).
+
+## Rules
+
+- Known ultimate results must **emerge** from the model (players' physics, perception, choices), never be scripted.
+  If a result only appears because a rule forces it, say so.
+- `src/core/` is the headless, deterministic sim (seeded RNG, no DOM): it runs in Node for the tools and in the
+  workers (`src/ui/sim-worker.js`, `batch-worker.js`). `src/ui/` is canvas rendering and controls.
+- Units: metres and seconds inside; yards, mph and feet on screen. Offense attacks +y.
+- Git and gh act as **argoshell** on this machine. End commit messages with the Co-Authored-By line the session gives.
+- Stamp before every push, or open pages won't offer the refresh.
+- Report check results honestly, including what got worse.

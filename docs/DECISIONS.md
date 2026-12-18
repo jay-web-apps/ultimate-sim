@@ -1,0 +1,43 @@
+# Decisions
+
+Newest first within each table. "Jason" decisions come from his messages; the second table holds choices made
+during implementation that he hasn't reviewed yet. When he confirms or changes one, move it to the first table.
+
+## Jason's decisions
+
+| Date | Decision |
+|---|---|
+| 2026-12-18 | Record decisions, plans and tests in the repo as they happen, so work survives resets. Propose good practices as additions to the shared Jay web apps template, for his approval. |
+| 2026-12-18 | A dive shows an animation in the direction of movement and propels the player that way. |
+| 2026-12-18 | Control pad is a continuous round thumbstick. Controls sit below the field, not on it. On a phone, controlling a player goes full screen. |
+| 2026-12-18 | More arm movement: players looked too casual. |
+| 2026-12-18 | Add defenders to the stack on the force side, so it's clear which flights aren't viable. |
+| 2026-12-18 | Standing still is a disadvantage when jumping; a good jump needs a slow approach toward the disc, and timing is a skill (catch at a percentile of the player's reach). It is easier to get a hand to a disc a few inches higher to block it than to catch it. |
+| 2026-12-18 | Cartoon figures in the style of a restroom-sign person, to show jumps, layouts and changes of direction. |
+| 2026-12-18 | A defender running into another player is a pick: illegal. A box says "Pick" and the play resets. |
+| 2026-12-18 | The defender keeps a target position relative to the receiver (covering stance), set like the starting stance but separately. |
+| 2026-12-18 | User-controlled mode: a control pad with movement, jump and dive; drag and drop the starting positions and the covering spot; step through the action. The cutter also gets a stutter step (a slow-down faked as a change of direction). |
+| 2026-12-18 | The receiver can run a route drawn by drag and drop before simulating. |
+| 2026-12-18 | Thrower mode: first click a spot, then draw an arc for the disc's shape; more accurate throwers hit the spot and curve more closely. An upside-down option (hammer/scoober) goes up and comes down faster and higher. |
+| 2026-12-17 | Show disc height in feet. Catch height is a player attribute from 8.5 ft (shorter, poor jumper) to 11 ft (tall, high jumper). |
+| 2026-12-17 | Defenders can jump to knock the disc away; an underthrown disc to a deep cutter with the defender underneath should almost always be defended. Implement all seven proposed contest improvements. |
+| 2026-12-17 | Player presets (avg, fast, very fast) that can be jumped to or slid between. |
+| 2026-12-17 | Show a refresh banner when a new version is deployed, so a cached copy is never mistaken for the latest. |
+| 2026-12-17 | Host on GitHub Pages: public repo jay-web-apps/ultimate-sim. |
+| 2026-12-17 | A key player attribute is the thrower's estimate of their own throwing ability, in general and in specific conditions. |
+| 2026-12-17 | First scenario: 1-on-1 cutting. Disc at midfield, cutter and defender behind a stationary vertical stack in a straight line. The cutter tries to get open under (closer, more reliable) or deep (longer, less reliable); the defender denies under, deep, or both. A force: the thrower only throws to the force side. Known results should emerge rather than be baked in. |
+| 2026-12-17 | Long-term goal: a 2D ultimate app for creating plays, simulating strategies, and teaching. Agent-based players with attributes (speed, acceleration, change of direction, endurance, throwing, quick catch-and-release), wind and rain, disc flight with curve and height (disc drawn larger when higher). |
+
+## Made for Jason, not yet reviewed
+
+| Date | Choice | Why |
+|---|---|---|
+| 2026-12-18 | A dive adds speed along the dive (to about 3 m/s more than the speed already going that way, capped at top speed + 2 m/s), keeps 30% of momentum in other directions, spends 0.3 s in the air, then slides to a stop at 9 m/s². A person playing is back up after 1.2 s. | Gives 2.5–3 m from a run; diving back against your run barely moves you. |
+| 2026-12-18 | With the stick centred, a dive goes the way the player is running (downfield from a standstill). | Keyboard players often dive without steering. |
+| 2026-12-18 | Picks count only before the throw. Once the disc is in the air, running into someone just costs time. | Mid-flight collisions with the new stack defenders were ending 37% of deny-under reps as picks. |
+| 2026-12-18 | Stack defenders stand 1 yd to the force side and 0.4 yd under their stack player. They block with 80% of a typical defender's block skill, react after 0.12 s, and can reach at standing or standing-jump height. | Close enough to the lane to matter, without walling it off. |
+| 2026-12-18 | The thrower's read counts a miss that drifts out of bounds as a turnover. | Its reads were ignoring sideline misses. |
+| 2026-12-18 | On phones the page's own full-screen layout is used, plus the browser's full screen where allowed (not on iPhone). | iPhone Safari has no full-screen API for pages. |
+| 2026-12-17 | A turnover costs 0.6 of a possession's value; throw vs hold is compared on that net scale. | Keeps the thrower from forcing low-odds throws. |
+| 2026-12-17 | Throw error grows with the square of distance (`sigmaPerM2` 0.0012). | Hucks far less reliable than short passes. |
+| 2026-12-17 | Stack of 5, first player 8 yd from the thrower, 3 yd apart. | Typical vertical stack spacing. |

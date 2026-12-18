@@ -1,0 +1,17 @@
+[
+ {"name":"helpers","js":"window.__f2s=(x,y)=>{const c=document.getElementById('field');const r=c.getBoundingClientRect();const W=36.576,yMax=100.584,yMin=50.292-7;const sc=Math.min((r.width-36)/W,(r.height-36)/(yMax-yMin));const ox=(r.width-W*sc)/2,oy=(r.height-(yMax-yMin)*sc)/2;return [r.left+ox+x*sc,r.top+oy+(yMax-y)*sc]};window.__ev=(type,x,y,extra={})=>{const [cx,cy]=__f2s(x,y);const E=type.startsWith('pointer')?PointerEvent:MouseEvent;document.getElementById('field').dispatchEvent(new E(type,{clientX:cx,clientY:cy,pointerId:1,bubbles:true,button:type==='contextmenu'?2:0,...extra}))};window.__click=(x,y)=>{__ev('pointerdown',x,y);__ev('pointerup',x,y)};window.__set=(id,v)=>{const e=document.getElementById(id);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}))};'ok'","wait":300},
+ {"name":"01-setup","wait":600,"shot":true},
+ {"name":"route","js":"__set('ctlCut','route');setTimeout(()=>{__click(21,80);__click(28,66);setTimeout(()=>{__ev('dblclick',21,80)},300)},400);'route'","wait":1600,"shot":true},
+ {"name":"route-play","js":"__set('speed','1');document.getElementById('speed').dispatchEvent(new Event('input'));document.getElementById('play').click();'play'","wait":1800,"shot":true},
+ {"name":"route-later","wait":1500,"shot":true},
+ {"name":"route-end","wait":3000,"shot":true,"js":"document.getElementById('banner').innerText"},
+ {"name":"thrower","js":"document.getElementById('play').click();__set('ctlCut','ai');__set('ctlThr','user');setTimeout(()=>document.getElementById('play').click(),600);'thr'","wait":2600},
+ {"name":"aim-target","js":"__click(27,77);document.getElementById('aimText').innerText","wait":500,"shot":true},
+ {"name":"aim-drawn","js":"__ev('pointerdown',18.3,51);for(let i=1;i<=10;i++){const f=i/10;__ev('pointermove',18.3+(27-18.3)*f-6*Math.sin(Math.PI*f),51+(77-51)*f)}__ev('pointerup',27,77);'drawn'","wait":900,"shot":true},
+ {"name":"aim-text","js":"document.getElementById('aimText').innerText","wait":10},
+ {"name":"thrown","js":"document.getElementById('bThrow').click();'thrown'","wait":1200,"shot":true},
+ {"name":"thrown-end","wait":2500,"shot":true,"js":"document.getElementById('banner').innerText"},
+ {"name":"pad","js":"__set('ctlThr','ai');__set('ctlDef','pad');setTimeout(()=>document.getElementById('play').click(),500);'pad'","wait":1200},
+ {"name":"pad-move","js":"window.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowLeft'}));setTimeout(()=>{window.dispatchEvent(new KeyboardEvent('keyup',{code:'ArrowLeft'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowDown'}))},450);'keys'","wait":2500,"shot":true},
+ {"name":"pick-state","js":"JSON.stringify({pick:!document.getElementById('pickbox').hidden, banner:document.getElementById('banner').innerText, hud:document.getElementById('hud').innerText})","wait":10}
+]
