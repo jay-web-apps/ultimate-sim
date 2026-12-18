@@ -42,7 +42,7 @@ Diagnostics: `tools/contest.mjs` (does the defender get plays on the disc), `too
 ## Playing it yourself ("Who plays")
 - On a phone, choosing to play a player goes full screen with the field on top and the controls below; the Full screen button does the same anywhere.
 - Cutter: AI, a route you draw (click points, drag them, double-click for a stutter step, right-click to delete), or you on the control pad.
-- Defender: AI, or you on the control pad. The pad is a round thumbstick below the field (push it any way, further for faster), or arrows / WASD, Space jump, Shift dive, F stutter (cutter only).
+- Defender: AI, or you on the control pad. The pad is a round thumbstick below the field (push it any way, further for faster), or arrows / WASD, Space jump, Shift dive, F stutter (cutter only). A dive goes the way the stick is pushed (or the way you're running, with the stick centred): the player launches off the ground for about 0.3 s, adding speed that way, then lands and slides to a stop, about 2.5–3 m from a run. Momentum the other way can't be turned in one push, so diving back against your run only gets you about half a metre. You're back up after 1.2 s. The AI lays out toward the disc the same way.
 - Thrower: AI, or you. Click the target, draw the path to bend it, optionally upside down (hammer / scoober), then Throw. The release is solved for that shape in the wind; the thrower's accuracy sets how close the spot and the bend come out.
 - Before Play, drag the cutter and defender to set their starts and the red × to set the covering spot.
 - `tools/figures.html` shows every figure pose.

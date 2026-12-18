@@ -380,13 +380,64 @@ export class Renderer {
     let head;
 
     if (p.down) {
-      // laid out: flat on the ground, arms reaching ahead
-      const d = face;
-      const y0 = gy - H * 0.1;
-      seg(gx - d * H * 0.45, y0 + H * 0.03, gx - d * H * 0.05, y0); // legs
-      seg(gx - d * H * 0.05, y0, gx + d * H * 0.32, y0 - H * 0.02, H * 0.19); // body
-      seg(gx + d * H * 0.3, y0 - H * 0.04, gx + d * H * 0.72, y0 - H * 0.1, W * 0.8); // arms
-      head = [gx + d * H * 0.46, y0 - H * 0.1];
+      // A dive, drawn along its direction: push off (tipping forward), fly
+      // flat with arms reaching, then land and slide.
+      const dv = p.dive || { age: 1, ux: face, uy: 0 };
+      const age = dv.age;
+      const um = Math.hypot(dv.ux, dv.uy) || 1;
+      const dx = dv.ux / um;
+      const dy = -dv.uy / um; // screen y is down
+      // body lying that way, foreshortened when it points up or down the screen
+      const fx = dx;
+      const fy2 = dy * 0.7;
+      const k = clamp(age / 0.16, 0, 1); // 0 upright -> 1 flat
+      const ease = k * k * (3 - 2 * k);
+      let axX = fx * ease;
+      let axY = -(1 - ease) + fy2 * ease;
+      const am = Math.hypot(axX, axY) || 1;
+      const flatLen = Math.max(0.75, Math.hypot(fx, fy2)); // keep some length head-on
+      const len = (1 - ease) + ease * flatLen;
+      axX = (axX / am) * len;
+      axY = (axY / am) * len;
+      const air = age < 0.3 ? Math.sin((Math.PI * age) / 0.3) * 0.35 * this.sc : 0; // off the ground
+      const up = air + ease * H * 0.08;
+      // across the body, for spreading legs and arms
+      const pxx = -axY / (Math.hypot(axX, axY) || 1);
+      const pyy = axX / (Math.hypot(axX, axY) || 1);
+      const feetX = gx - axX * H * 0.44 * ease;
+      const feetY = gy - up - axY * H * 0.44 * ease;
+      const hipX = feetX + axX * H * 0.44;
+      const hipY2 = feetY + axY * H * 0.44;
+      const nkX = hipX + axX * H * 0.32;
+      const nkY = hipY2 + axY * H * 0.32;
+      // legs trail, a little apart and kicked up in the air
+      const kick = age < 0.35 ? H * 0.05 : 0;
+      for (const kk of [1, -1]) seg(hipX, hipY2, feetX + kk * pxx * H * 0.06, feetY + kk * pyy * H * 0.06 - kick * (kk > 0 ? 1 : 0.4));
+      seg(hipX, hipY2, nkX, nkY, H * 0.22); // body
+      // arms stretched out past the head, reaching for the disc
+      const reach = H * (0.3 + 0.16 * ease);
+      for (const kk of [1, -1]) {
+        seg(nkX + kk * pxx * H * 0.1, nkY + kk * pyy * H * 0.1, nkX + axX * reach + kk * pxx * H * 0.24, nkY + axY * reach + kk * pyy * H * 0.24, W * 0.7);
+      }
+      head = [nkX + axX * H * 0.17, nkY + axY * H * 0.17 - H * 0.05 * ease]; // head up, eyes on the disc
+      // speed lines behind, while it's flying
+      if (age < 0.6) {
+        const fade = 1 - age / 0.6;
+        g.strokeStyle = `rgba(255,255,255,${0.7 * fade})`;
+        g.lineWidth = 2;
+        g.lineCap = 'round';
+        const bx = -dx;
+        const by = -fy2 / (Math.hypot(dx, fy2) || 1) * Math.hypot(dx, fy2);
+        const bm = Math.hypot(bx, by) || 1;
+        for (const o of [-1, 0, 1]) {
+          const sx0 = feetX + bx / bm * H * 0.12 + o * pxx * H * 0.14;
+          const sy0 = feetY + by / bm * H * 0.12 + o * pyy * H * 0.14;
+          g.beginPath();
+          g.moveTo(sx0, sy0);
+          g.lineTo(sx0 + bx / bm * H * (0.35 - 0.1 * Math.abs(o)), sy0 + by / bm * H * (0.35 - 0.1 * Math.abs(o)));
+          g.stroke();
+        }
+      }
     } else {
       const fy = gy - lift; // feet
       const crouch = p.stutter ? 0.06 : p.lift ? 0.03 : 0;

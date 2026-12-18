@@ -9,6 +9,8 @@ import { solveThrow } from './aim.js';
 
 const WHO = ['cut', 'def'];
 const PICK_R = 0.66;
+const DIVE_AIR = 0.3; // a dive's time off the ground, s
+const SLIDE = 9; // how fast a diver slows sliding along the ground, m/s^2
 const STACK_REACT = 0.12; // stack defenders face the thrower and react fast, s // a defender this close to a stack player's centre has run into them
 
 export class Sim {
@@ -188,12 +190,20 @@ export class Sim {
       this.air[who] = null;
     }
     if (this.down[who]) {
-      p.vx *= 0.8;
-      p.vy *= 0.8;
+      // A dive: launched off the ground in the direction of the dive, then
+      // landing and sliding to a stop.
+      const age = this.t - this.downAt[who];
+      const v = Math.hypot(p.vx, p.vy);
+      const k = age < DIVE_AIR ? 0.995 : v > 1e-6 ? Math.max(0, v - SLIDE * dt) / v : 0;
+      p.vx *= k;
+      p.vy *= k;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       // a person playing gets back up; the AI's play is over once it has laid out
-      if (this.isPad(who) && this.t - this.downAt[who] > 1.0) this.down[who] = false;
+      if (this.isPad(who) && age > 1.2) {
+        this.down[who] = false;
+        this.dive[who] = null;
+      }
       return true;
     }
     return false;
@@ -299,16 +309,11 @@ export class Sim {
         p.vy *= 0.9;
       }
       if (inp.dive > this.seen.dive && onFeet) {
-        let [ux, uy] = s > 0.5 ? [p.vx / s, p.vy / s] : inp.pad;
-        const m = Math.hypot(ux, uy) || 1;
-        ux /= m;
-        uy /= m;
-        const v = Math.min(A.vmax + 1.5, s + 2);
-        p.vx = ux * v;
-        p.vy = uy * v;
-        this.down[who] = true;
-        this.downAt[who] = this.t;
-        this.dive[who] = { t0: this.t };
+        // Dive the way the stick is pushed; with the stick centred, the way
+        // you're running (or downfield from a standstill).
+        const pm = Math.hypot(inp.pad[0], inp.pad[1]);
+        const [ux, uy] = pm > 0.2 ? inp.pad : s > 0.5 ? [p.vx, p.vy] : [0, 1];
+        this.startDive(who, ux, uy);
       }
       if (who === 'cut' && inp.stutter > this.seen.stutter && onFeet) {
         this.stutterDir = s > 0.5 ? [p.vx / s, p.vy / s] : [0, 1];
@@ -722,8 +727,8 @@ export class Sim {
       for (const tr of tries) {
         this.attempted[tr.who] = true;
         if (tr.e.kind === 'layout' && !this.down[tr.who]) {
-          this.down[tr.who] = true;
-          this.downAt[tr.who] = this.t;
+          // the AI lays out toward the disc
+          this.startDive(tr.who, s.x - tr.p.x, s.y - tr.p.y);
         }
         if (tr.who === 'def') {
           const pb = tr.A.block * tr.e.q * (1 - 0.012 * Math.max(0, spd - 12)) * (contested && tries[0].who !== 'def' ? 0.5 : 1);
@@ -742,12 +747,34 @@ export class Sim {
     if (!this.outcome && t1 >= last.t) this.finish('incomplete', last);
   }
 
+  // Launch into a dive along (ux, uy): a push off the plant foot adds speed
+  // that way, more from a run than from a standstill.
+  startDive(who, ux, uy) {
+    const p = this[who];
+    const A = this.attrs(who);
+    const m = Math.hypot(ux, uy) || 1;
+    ux /= m;
+    uy /= m;
+    // Speed already going that way carries into the dive; momentum any other
+    // way can't be turned in one push, so some of it stays.
+    const along = p.vx * ux + p.vy * uy;
+    const v = Math.min(A.vmax + 2, Math.max(0, along) + 3);
+    const ox = p.vx - Math.max(0, along) * ux;
+    const oy = p.vy - Math.max(0, along) * uy;
+    p.vx = ux * v + 0.3 * ox;
+    p.vy = uy * v + 0.3 * oy;
+    this.down[who] = true;
+    this.downAt[who] = this.t;
+    this.dive[who] = { t0: this.t, ux, uy };
+  }
+
   // Body state for drawing.
   pose(who) {
     const a = this.acc[who];
     return {
       lift: airLift(this.air[who], this.t),
       down: this.down[who],
+      dive: this.down[who] && this.dive[who] ? { age: this.t - this.downAt[who], ux: this.dive[who].ux, uy: this.dive[who].uy } : null,
       stutter: who === 'cut' && this.cutFake,
       stride: this.stride[who],
       ax: a[0],
