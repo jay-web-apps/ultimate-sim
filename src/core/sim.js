@@ -3,12 +3,13 @@ import { makeRng } from './rng.js';
 import { applyControl, resolveCollisions, steerArrive, steerVelocity, timeToReach, avoidSidelines, avoidObstacles } from './physics.js';
 import { bestThrow, throwerAccepts } from './evaluate.js';
 import { simulateDisc, sampleAt, RELEASE_Z } from './flight.js';
-import { effort, maxReachZ, reachFor, throwReactionOf, approach, airLift, AIR_TIME, BLOCK_EXTRA } from './contest.js';
+import { effort, maxReachZ, reachFor, throwReactionOf, approach, airLift, AIR_TIME, BLOCK_EXTRA, stackReach } from './contest.js';
 import { defenderAccel, cutterAccel, PLANS, legAt, remainingLegs, stanceSpot, STUTTER } from './agents.js';
 import { solveThrow } from './aim.js';
 
 const WHO = ['cut', 'def'];
-const PICK_R = 0.66; // a defender this close to a stack player's centre has run into them
+const PICK_R = 0.66;
+const STACK_REACT = 0.12; // stack defenders face the thrower and react fast, s // a defender this close to a stack player's centre has run into them
 
 export class Sim {
   constructor(cfg, tables) {
@@ -26,6 +27,12 @@ export class Sim {
     for (let i = 0; i < cfg.stack.count; i++) {
       this.obstacles.push({ x: this.T.x, y: this.T.y + cfg.stack.firstDepth + i * cfg.stack.spacing });
     }
+    this.stackDefs = cfg.stack.defenders
+      ? this.obstacles.map((o) => ({ x: o.x + cfg.openSide * cfg.stack.defOpen, y: o.y - cfg.stack.defUnder }))
+      : [];
+    // everyone standing still, for running into
+    this.bodies = [...this.obstacles, ...this.stackDefs];
+    this.stackDefA = defaultAttrs('defender');
     this.cutA = { ...cfg.cutter };
     this.defA = { ...cfg.defender, reaction: Math.max(0.08, cfg.defender.reaction + rng.gauss() * 0.02) };
     this.strat = resolveDefense(cfg.defense);
@@ -77,7 +84,7 @@ export class Sim {
   }
 
   get env() {
-    return { cfg: this.cfg, tables: this.tables, T: this.T, obstacles: this.obstacles, openSide: this.cfg.openSide };
+    return { cfg: this.cfg, tables: this.tables, T: this.T, obstacles: this.bodies, stackDefs: this.stackDefs, openSide: this.cfg.openSide };
   }
 
   get stall() {
@@ -338,16 +345,18 @@ export class Sim {
         else if (dd > dc + 0.3) wCut = 0.15;
       }
     }
-    // A defender who runs into a stack player has been picked: play stops.
-    for (const o of this.obstacles) {
+    // A defender who runs into a stack player (or a stack defender) before the
+    // throw has been picked: play stops. Once the disc is in the air the pass
+    // stands, so in flight the collision just costs the defender time.
+    for (const o of this.phase === 'flight' ? [] : this.bodies) {
       if (Math.hypot(this.def.x - o.x, this.def.y - o.y) < PICK_R) {
-        resolveCollisions(this.obstacles, this.cut, this.def, wCut);
+        resolveCollisions(this.bodies, this.cut, this.def, wCut);
         this.t += dt;
         this.k++;
         return this.finish('pick', { x: o.x, y: o.y });
       }
     }
-    resolveCollisions(this.obstacles, this.cut, this.def, wCut);
+    resolveCollisions(this.bodies, this.cut, this.def, wCut);
     for (const who of WHO) {
       const p = this[who];
       this.acc[who] = [(p.vx - v0[who][0]) / dt, (p.vy - v0[who][1]) / dt];
@@ -479,7 +488,7 @@ export class Sim {
             worst = Math.max(worst, s.t - td);
           }
           const late = Math.max(0, o.Lc - th.releaseDelay - traj.tClose); // disc beats the cutter
-          const score = -worst - 0.05 * Math.abs(roll) - 2 * Math.max(0, traj.miss - 0.5) - 2 * late;
+          const score = -worst - 0.05 * Math.abs(roll) - 2 * Math.max(0, traj.miss - 0.5) - 2 * late - 4 * this.stackThreat(traj, tEnd);
           if (!best || score > best.score) best = { roll, rel: traj.rel, score };
         }
       }
@@ -504,6 +513,7 @@ export class Sim {
     const samples = simulateDisc(rel, wind);
     this.disc = { samples, t0: this.t, roll: rel.roll, inverted: !!rel.inverted, target: { x: o.Cx, y: o.Cy } };
     this.attempted = { cut: false, def: false };
+    this.stackTried = this.stackDefs.map(() => false);
     // How well each player times a jump: take-off early (+) or late (-), s.
     this.jumpErr = { cut: rng.gauss() * (1 - this.cutA.timing) * 0.15, def: rng.gauss() * (1 - this.defA.timing) * 0.15 };
     this.tipped = false;
@@ -511,6 +521,24 @@ export class Sim {
     this.defIc = null;
     this.phase = 'flight';
     this.throwInfo = { ...o, releasedAt: this.t, roll: best.roll };
+  }
+
+  // How close a flight comes to being within a stack defender's reach
+  // (0 = clear of all of them, 1 = right through one).
+  stackThreat(traj, tEnd) {
+    if (!this.stackDefs.length) return 0;
+    const A = this.stackDefA;
+    let worst = 0;
+    for (const s of traj) {
+      if (s.t > tEnd) break;
+      const R = stackReach(A, s.z);
+      if (R <= 0) continue;
+      for (const q of this.stackDefs) {
+        const h = Math.hypot(s.x - q.x, s.y - q.y);
+        worst = Math.max(worst, Math.min(1, Math.max(0, (R + 0.6 - h) / 0.6)));
+      }
+    }
+    return worst;
   }
 
   // Speed a player runs into a jump. Good jumpers gather and attack the disc at
@@ -580,14 +608,14 @@ export class Sim {
         const gy = ic.y - (dy / dist) * dWant;
         a = tLeft - AIR_TIME / 2 < dist / Math.max(vIn, 0.5) ? steerVelocity(p, (dx / dist) * vIn, (dy / dist) * vIn) : steerArrive(p, gx, gy, A);
       } else a = steerVelocity(p, 0, 0);
-      a = avoidObstacles(p, this.obstacles, a[0], a[1], who === 'def' ? 2.5 : 1);
+      a = avoidObstacles(p, this.bodies, a[0], a[1], who === 'def' ? 2.5 : 1);
       applyControl(p, a[0], a[1], A, this.cfg.dt);
       return;
     }
     let a;
     if (ic.slack > 0.3 || dist < 0.3) a = steerArrive(p, ic.x, ic.y, A);
     else a = steerVelocity(p, (dx / dist) * A.vmax, (dy / dist) * A.vmax);
-    a = avoidObstacles(p, this.obstacles, a[0], a[1], who === 'def' ? 2.5 : 1);
+    a = avoidObstacles(p, this.bodies, a[0], a[1], who === 'def' ? 2.5 : 1);
     applyControl(p, a[0], a[1], A, this.cfg.dt);
   }
 
@@ -649,6 +677,21 @@ export class Sim {
       const tSim = this.disc.t0 + ts;
       const s = sampleAt(samples, ts);
       const spd = Math.hypot(s.vx, s.vy, s.vz);
+      // A stack defender the disc passes within reach of gets a hand to it.
+      if (ts > STACK_REACT) {
+        for (let i = 0; i < this.stackDefs.length; i++) {
+          if (this.stackTried[i]) continue;
+          const q = this.stackDefs[i];
+          const h = Math.hypot(s.x - q.x, s.y - q.y);
+          const R = stackReach(this.stackDefA, s.z);
+          if (R <= 0 || h > R) continue;
+          this.stackTried[i] = true;
+          const jump = s.z > this.stackDefA.standZ + BLOCK_EXTRA;
+          const pb = 0.8 * this.stackDefA.block * (jump ? 0.85 : 1) * (1 - 0.012 * Math.max(0, spd - 12));
+          if (this.rng() < pb) return this.finish('block', s, jump ? 'jump' : 'stand', 'stack');
+          if (this.rng() < 0.4) this.tipped = true;
+        }
+      }
       const tries = [];
       let defDist = Infinity;
       for (const [who, p, A, react] of players) {
@@ -712,12 +755,13 @@ export class Sim {
     };
   }
 
-  finish(type, at, how) {
+  finish(type, at, how, by) {
     const o = this.throwInfo;
     this.phase = 'done';
     this.outcome = {
       type,
       how: how || null, // stand / jump / layout
+      by: by || null, // 'stack' when a stack defender made the play
       t: this.t,
       at: at ? { x: at.x, y: at.y } : null,
       thrown: !!o,

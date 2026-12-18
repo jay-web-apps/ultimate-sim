@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <title>Figure poses</title>
-  <style>body { margin: 0; background: #5f9a5a; } canvas { width: 1000px; height: 300px; display: block; }</style>
+  <style>body { margin: 0; background: #5f9a5a; } canvas { width: 1100px; height: 300px; display: block; }</style>
 </head>
 <body>
   <!-- Dev tool: every pose the renderer draws, side by side. -->
@@ -13,21 +13,22 @@
     const c = document.getElementById('c');
     const r = new Renderer(c);
     const dpr = devicePixelRatio || 1;
-    c.width = 1000 * dpr;
+    c.width = 1100 * dpr;
     c.height = 300 * dpr;
     r.dpr = dpr;
-    r.sc = 30;
+    r.sc = 28;
     r.ox = 0;
     r.oy = 0;
     r.yMax = 10;
     const g = r.g;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const poses = [
-      ['standing', { arms: 'down' }],
-      ['defender', { arms: 'out', col: '#c8412f' }],
+      ['ready', { arms: 'ready' }],
+      ['marking', { arms: 'mark', col: '#c8412f', t: 0.3 }],
       ['run right', { vx: 7, stride: 0.8 }],
       ['run right', { vx: 7, stride: 1.6 }],
       ['run up field', { vy: 7, stride: 0.8 }],
+      ['run up field', { vy: 7, stride: 2.4 }],
       ['plant (cut left)', { vx: 4, ax: -14, stride: 0.4 }],
       ['stutter', { vx: 2.5, stutter: true, stride: 0.3 }],
       ['jump', { vx: 2, lift: 0.5 }],
@@ -38,7 +39,7 @@
     g.fillStyle = '#fff';
     g.textAlign = 'center';
     poses.forEach(([name, p], i) => {
-      const x = 1.6 + i * 3.25;
+      const x = 1.5 + i * 3.25;
       r.figure({ x, y: 4, vx: 0, vy: 0, col: '#2563c9', arms: 'run', id: `f${i}`, ...p });
       g.fillStyle = '#fff';
       g.fillText(name, r.X(x), r.Y(4) + 30);

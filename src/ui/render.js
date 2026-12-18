@@ -11,6 +11,7 @@ const COL = {
   stack: '#8f9592',
   thrower: '#3f7bd9',
   mark: '#e0897c',
+  stackDef: '#d9867a',
   disc: '#fafafa',
 };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -330,15 +331,18 @@ export class Renderer {
   // ---- people ----------------------------------------------------------------
   people(sim) {
     const list = [];
-    for (const o of sim.obstacles) list.push({ x: o.x, y: o.y, col: COL.stack, arms: 'down', id: 'stack' });
+    const t = sim.t;
+    for (const o of sim.obstacles) list.push({ x: o.x, y: o.y, col: COL.stack, arms: 'ready', id: 'stack', t });
+    // the stack's defenders, on the force side
+    for (const o of sim.stackDefs || []) list.push({ x: o.x, y: o.y, col: COL.stackDef, arms: 'mark', face: -sim.cfg.openSide, id: 'sdef', t });
     const throwing = sim.phase === 'windup';
     const thrown = sim.phase === 'flight' || (sim.phase === 'done' && sim.outcome?.thrown);
-    list.push({ x: sim.T.x, y: sim.T.y, col: COL.thrower, arms: throwing ? 'cock' : thrown ? 'follow' : 'hold', face: sim.cfg.openSide, id: 'T' });
-    list.push({ x: sim.T.x - sim.cfg.openSide * 0.9, y: sim.T.y + 0.5, col: COL.mark, arms: 'out', id: 'mark' });
+    list.push({ x: sim.T.x, y: sim.T.y, col: COL.thrower, arms: throwing ? 'cock' : thrown ? 'follow' : 'hold', face: sim.cfg.openSide, id: 'T', t });
+    list.push({ x: sim.T.x - sim.cfg.openSide * 0.9, y: sim.T.y + 0.5, col: COL.mark, arms: 'mark', id: 'mark', t });
     const pd = sim.pose?.def || {};
     const pc = sim.pose?.cut || {};
-    list.push({ ...sim.def, ...pd, col: COL.def, arms: 'out', id: 'def' });
-    list.push({ ...sim.cut, ...pc, col: COL.cut, arms: 'run', id: 'cut' });
+    list.push({ ...sim.def, ...pd, col: COL.def, arms: 'out', id: 'def', t });
+    list.push({ ...sim.cut, ...pc, col: COL.cut, arms: 'run', id: 'cut', t });
     // farther downfield first, so nearer figures overlap them
     list.sort((a, b) => b.y - a.y);
     for (const p of list) this.figure(p);
@@ -418,37 +422,54 @@ export class Renderer {
           seg(hx, hipY, fx, hipY + Math.cos(a) * L - knee);
         }
       }
-      // arms, from the shoulders
+      // arms, from the shoulders, bent at the elbow. Angles: 0 = hanging
+      // straight down, +/- = swung toward screen right/left, pi = straight up.
       const sy = ny + H * 0.05;
-      const A = H * 0.34;
-      const arm = (k, ang, len = 1) => {
+      const U = H * 0.19; // upper arm
+      const F = H * 0.18; // forearm
+      const arm = (k, a1, a2) => {
         const sx = nx + k * sh;
-        seg(sx, sy, sx + Math.sin(ang) * A * len, sy + Math.cos(ang) * A * len, W * 0.85);
+        const ex = sx + Math.sin(a1) * U;
+        const ey = sy + Math.cos(a1) * U;
+        seg(sx, sy, ex, ey, W * 0.85);
+        seg(ex, ey, ex + Math.sin(a2) * F, ey + Math.cos(a2) * F, W * 0.8);
       };
+      const t = p.t || 0;
+      const wob = (k, f, amp) => amp * Math.sin(t * f + k * 1.7 + (p.x || 0)); // a little life
       if (p.lift) {
-        arm(-1, -2.55);
-        arm(1, 2.55); // both up in a V, reaching
-      } else if (p.arms === 'out' && s < 3) {
-        arm(-1, -1.15);
-        arm(1, 1.15); // defensive stance
-      } else if (p.arms === 'hold') {
-        arm(face, face * 1.3);
-        arm(-face, -face * 0.25);
+        // reaching up for the disc, one hand a little higher
+        arm(-1, -2.7, -2.95);
+        arm(1, 2.55, 2.85);
+      } else if (planting) {
+        // flung out for balance through the cut
+        arm(-1, -1.35, -1.75);
+        arm(1, 1.35, 1.75);
       } else if (p.arms === 'cock') {
-        arm(-face, -face * 1.7);
-        arm(face, face * 0.4);
+        arm(face, -face * 1.55, -face * 2.0); // disc taken back across the body
+        arm(-face, -face * 0.5, face * 0.6);
       } else if (p.arms === 'follow') {
-        arm(face, face * 1.8);
-        arm(-face, -face * 0.25);
-      } else if (p.arms === 'down' || s < 0.4) {
-        arm(-1, -0.18);
-        arm(1, 0.18);
+        arm(face, face * 1.6, face * 1.75); // follow-through toward the target
+        arm(-face, -face * 0.6, -face * 0.2);
+      } else if (p.arms === 'hold') {
+        arm(face, face * 0.7, face * 1.6); // disc out in front, looking
+        arm(-face, -face * 0.5, -face * 1.1);
+      } else if ((p.arms === 'out' && s < 3) || p.arms === 'mark') {
+        // marking: arms wide and busy
+        for (const k of [1, -1]) arm(k, k * (1.2 + wob(k, 7, 0.18)), k * (2.15 + wob(k, 9, 0.35)));
+      } else if (p.arms === 'ready' || s < 0.6) {
+        // athletic ready position: elbows out, hands up in front
+        for (const k of [1, -1]) arm(k, k * (0.45 + wob(k, 3, 0.05)), k * (1.5 + wob(k, 3, 0.1)));
       } else {
-        const a = -sw * 1.1;
+        // sprinting: big swing from the shoulder, elbow at about 90 degrees
+        const sw2 = Math.sin(phase) * (p.stutter ? 0.5 : 1.25) * Math.max(0.35, run);
         for (const k of [1, -1]) {
-          // side-on they swing; front-on they pump (look shorter as they come forward)
-          const pump = 1 - 0.35 * Math.max(0, Math.sin(phase) * -k) * front * run;
-          arm(k, face * a * k * side + k * 0.2 * front, pump);
+          const swing = -sw2 * k; // opposite to the leg on that side
+          // side-on: swings forward and back; front-on: elbows out, hand pumps up to the chest
+          const lift = Math.max(0, swing);
+          const a1 = face * swing * side + k * (0.3 + 0.25 * lift) * front;
+          // the forward arm folds up tight, the trailing arm opens out behind
+          const a2 = a1 + face * (swing > 0 ? 1.7 : 0.5) * side - k * (1.2 + 1.3 * lift) * front;
+          arm(k, a1, a2);
         }
       }
     }

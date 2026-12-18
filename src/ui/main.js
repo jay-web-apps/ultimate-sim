@@ -181,6 +181,9 @@ function syncControl() {
   const cc = control();
   const padWho = cc.cutter === 'pad' ? 'cut' : cc.defender === 'pad' ? 'def' : null;
   $('pad').hidden = !padWho;
+  updateDock();
+  // On a phone, playing a player goes full screen: field above, controls below.
+  if ((padWho || cc.thrower === 'user') && phone()) setFullscreen(true);
   $('bStutter').hidden = padWho !== 'cut';
   $('clearRoute').hidden = cc.cutter !== 'route';
   $('upside').closest('label').style.display = cc.thrower === 'user' ? '' : 'none';
@@ -189,7 +192,7 @@ function syncControl() {
   ];
   if (cc.cutter === 'route') help.push('Route: click the field to add points for the cutter to run through; drag a point to move it, double-click it for a stutter step there (S), right-click to delete it.');
   if (padWho) {
-    help.push(`Control pad: arrow keys or WASD (up = downfield), <b>Space</b> to jump, <b>Shift</b> to dive${padWho === 'cut' ? ', <b>F</b> to stutter-step (slow down as if cutting, then go)' : ''}. Jumps are best timed so you peak as the disc arrives, with a few steps of run-up. Try ½× speed, or pause and Step.`);
+    help.push(`Control pad (below the field): drag the round stick any way, or use the arrow keys / WASD (up = downfield), <b>Space</b> to jump, <b>Shift</b> to dive${padWho === 'cut' ? ', <b>F</b> to stutter-step (slow down as if cutting, then go)' : ''}. Jumps are best timed so you peak as the disc arrives, with a few steps of run-up. Try ½× speed, or pause and Step.`);
   }
   if (cc.thrower === 'user') help.push('Throw: during the play, click where the disc should go, then draw its path from the thrower to that spot to bend it, then press Throw (or Enter). Better throwers hit the spot and the bend more closely.');
   $('ctlHelp').innerHTML = help.map((h) => `<li>${h}</li>`).join('');
@@ -199,13 +202,41 @@ function syncControl() {
   }
 }
 
-// ---- pad and keyboard -----------------------------------------------------
+// ---- full screen and the control strip ------------------------------------------
+const phone = () => matchMedia('(max-width: 900px), (pointer: coarse)').matches;
+function updateDock() {
+  $('dock').hidden = $('pad').hidden && $('aimbar').hidden;
+  dirty = true; // the field's size changes
+}
+function setFullscreen(on) {
+  document.body.classList.toggle('fs', on);
+  $('fsBtn').textContent = on ? 'Exit full screen' : 'Full screen';
+  const el = document.documentElement;
+  try {
+    // the real thing where the browser allows it (it hides the address bar);
+    // the page's own full-screen layout works either way
+    if (on && !document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  } catch {
+    // not supported: the layout alone will do
+  }
+  dirty = true;
+}
+document.addEventListener('fullscreenchange', () => {
+  // leaving the browser's full screen (Esc, back gesture) leaves ours too
+  if (!document.fullscreenElement && document.body.classList.contains('fs')) setFullscreen(false);
+});
+$('fsBtn').onclick = () => setFullscreen(!document.body.classList.contains('fs'));
+
+// ---- thumbstick and keyboard ------------------------------------------------
+// The thumbstick is continuous: push the knob any way, and further for faster.
 const held = new Set(); // keys held
-let padBtn = [0, 0]; // on-screen pad
+let stick = [0, 0]; // thumbstick, +y = downfield
+let sticking = false;
 const presses = { jump: 0, dive: 0, stutter: 0 };
 function sendInput() {
-  let x = padBtn[0];
-  let y = padBtn[1];
+  let x = stick[0];
+  let y = stick[1];
   if (held.has('left')) x -= 1;
   if (held.has('right')) x += 1;
   if (held.has('up')) y += 1;
@@ -216,10 +247,9 @@ function sendInput() {
     y /= m;
   }
   simWorker.postMessage({ type: 'input', input: { pad: [x, y], ...presses } });
-  for (const b of $('dpad').children) {
-    const [dx, dy] = b.dataset.d.split(',').map(Number);
-    b.classList.toggle('on', m > 0 && Math.sign(x) === dx && Math.sign(y) === dy);
-  }
+  // the knob shows the direction, whether from a thumb or the keys
+  const R = ($('joy').clientWidth - $('knob').clientWidth) / 2;
+  $('knob').style.transform = `translate(${x * R}px, ${-y * R}px)`;
 }
 function press(kind) {
   presses[kind]++;
@@ -228,24 +258,37 @@ function press(kind) {
   b.classList.add('on');
   setTimeout(() => b.classList.remove('on'), 150);
 }
-for (const b of $('dpad').children) {
-  const d = b.dataset.d.split(',').map(Number);
-  b.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    try {
-      b.setPointerCapture(e.pointerId);
-    } catch {
-      // not a real pointer
-    }
-    padBtn = d;
+function stickFrom(e) {
+  const r = $('joy').getBoundingClientRect();
+  const R = (r.width - $('knob').clientWidth) / 2;
+  let x = (e.clientX - (r.left + r.width / 2)) / R;
+  let y = -(e.clientY - (r.top + r.height / 2)) / R;
+  const m = Math.hypot(x, y);
+  if (m > 1) {
+    x /= m;
+    y /= m;
+  }
+  stick = m < 0.12 ? [0, 0] : [x, y]; // small dead zone in the middle
+  sendInput();
+}
+$('joy').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  try {
+    $('joy').setPointerCapture(e.pointerId);
+  } catch {
+    // not a real pointer
+  }
+  sticking = true;
+  stickFrom(e);
+});
+$('joy').addEventListener('pointermove', (e) => sticking && stickFrom(e));
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  $('joy').addEventListener(ev, () => {
+    if (!sticking) return;
+    sticking = false;
+    stick = [0, 0];
     sendInput();
   });
-  const up = () => {
-    if (padBtn === d) padBtn = [0, 0];
-    sendInput();
-  };
-  b.addEventListener('pointerup', up);
-  b.addEventListener('pointercancel', up);
 }
 for (const [id, kind] of [['bJump', 'jump'], ['bDive', 'dive'], ['bStutter', 'stutter']]) {
   $(id).addEventListener('pointerdown', (e) => {
@@ -286,7 +329,7 @@ window.addEventListener('keyup', (e) => {
 });
 window.addEventListener('blur', () => {
   held.clear();
-  padBtn = [0, 0];
+  stick = [0, 0];
   sendInput();
 });
 
@@ -468,6 +511,7 @@ function showAimBar() {
     ? `${yd} yd, bending ${b ? `${b} yd ${aim.bend > 0 ? 'right' : 'left'}` : 'straight'}${$('upside').checked ? ', upside down' : ''}. Draw again to reshape.`
     : `Target set (${yd} yd). Now draw the disc's path from the thrower to the spot, or throw it straight.`;
   $('aimbar').hidden = false;
+  updateDock();
 }
 function doThrow() {
   if (!aim || !sim || sim.phase !== 'cut') return;
@@ -484,7 +528,7 @@ function clearAim() {
   aim = null;
   resumeAfterAim = false;
   $('aimbar').hidden = true;
-  dirty = true;
+  updateDock();
 }
 $('bThrow').onclick = doThrow;
 $('bCancel').onclick = cancelAim;

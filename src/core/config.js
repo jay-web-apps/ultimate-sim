@@ -45,7 +45,10 @@ export function defaultConfig() {
     dt: 0.05,
     openSide: 1, // +1 = open side is to the right when facing downfield
     stallMax: 10,
-    stack: { count: 5, firstDepth: 8 * YD, spacing: 3 * YD },
+    // The stack, and (defenders: true) a defender marking each stack player
+    // from the force side. Both stand still; the stack defenders can block a
+    // throw that passes within reach of them.
+    stack: { count: 5, firstDepth: 8 * YD, spacing: 3 * YD, defenders: true, defOpen: 1.0 * YD, defUnder: 0.4 * YD },
     cutterStart: { depth: 23 * YD, lateral: 0 },
     thrower: {
       releaseDelay: 0.2, // decision -> release

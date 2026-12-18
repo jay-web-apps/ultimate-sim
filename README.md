@@ -24,6 +24,9 @@ Pushing to `main` redeploys the site. Run `node tools/stamp.mjs` before committi
 - When and where the thrower throws: lead passes along the cutter's line, thrown when the pass is worth more than holding the disc.
 - How the throw flies: at release the thrower tries several throws (speed, angle, curve) in the real wind and picks the one the defender has the worst chance of reaching.
 
+## The stack's defenders
+Each stack player has a defender standing on their force side. They don't move, but any throw that passes within their reach, at standing or standing-jump height, can be knocked down. The thrower's read allows for them (with its own aim error), and the AI thrower picks curves and heights that keep clear of them. Running into one before the throw is a pick, just like running into a stack player. Once the disc is in the air a collision only costs time: the pass stands.
+
 ## Contesting the disc (`src/core/contest.js`, `sim.resolveDisc`)
 - The disc's path is checked in slices each step, so it cannot skip past a player's reach.
 - Players can make a standing play, a jump or a layout. Catch height (8.5 to 11 ft) is the top of a jump with a good approach. Standing still gets only about 70% of the jump; a few steps into it at 2.5 to 5 m/s gets all of it; a flat-out sprint a little less.
@@ -37,8 +40,9 @@ Pushing to `main` redeploys the site. Run `node tools/stamp.mjs` before committi
 Diagnostics: `tools/contest.mjs` (does the defender get plays on the disc), `tools/calibdepth.mjs` (thrower's read vs results), `tools/cushion.mjs` (deny-deep cushion sweep).
 
 ## Playing it yourself ("Who plays")
+- On a phone, choosing to play a player goes full screen with the field on top and the controls below; the Full screen button does the same anywhere.
 - Cutter: AI, a route you draw (click points, drag them, double-click for a stutter step, right-click to delete), or you on the control pad.
-- Defender: AI, or you on the control pad. Pad keys: arrows / WASD, Space jump, Shift dive, F stutter (cutter only).
+- Defender: AI, or you on the control pad. The pad is a round thumbstick below the field (push it any way, further for faster), or arrows / WASD, Space jump, Shift dive, F stutter (cutter only).
 - Thrower: AI, or you. Click the target, draw the path to bend it, optionally upside down (hammer / scoober), then Throw. The release is solved for that shape in the wind; the thrower's accuracy sets how close the spot and the bend come out.
 - Before Play, drag the cutter and defender to set their starts and the red × to set the covering spot.
 - `tools/figures.html` shows every figure pose.
@@ -47,5 +51,6 @@ Diagnostics: `tools/contest.mjs` (does the defender get plays on the disc), `too
 - The defender only holds a stance and follows. A cutter who takes several seconds of set-up moves usually shakes them completely, so with the default presets the defender almost never gets a play on the disc. The defender needs its own decision-making (when to give ground, when to commit, when to poach the lane).
 - The hold-or-throw rule is a hand-set curve over the stall count. In strong wind it decides most of the outcome (late short dumps). A better model would learn what holding is worth from simulated outcomes.
 - The thrower's completion estimates are calibrated overall in calm air, but are overconfident on hucks against a deep-side defender. The plan is to fit the "accurate" belief to the simulation's own outcomes, and then make self-assessment an offset from it.
-- One cutter, an immobile stack, no mark body, no endurance.
+- One cutter, an immobile stack and stack defenders, no mark body, no endurance.
+- The thrower's read checks the stack defenders against a straight line to the target; a throw curved around them is judged a little more harshly than it really is.
 - The upside-down throw uses the right-way-up disc coefficients with the lift reversed. It goes up and comes down steeply as it should, but it isn't fitted to real hammer data.

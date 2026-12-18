@@ -55,6 +55,7 @@ function post(force) {
     phase: s.phase,
     T: s.T,
     obstacles: s.obstacles,
+    stackDefs: s.stackDefs,
     cut: pt(s.cut),
     def: pt(s.def),
     trail: s.trail,

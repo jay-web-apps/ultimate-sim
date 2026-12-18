@@ -64,6 +64,15 @@ export function effort(A, h, z, o) {
   return null;
 }
 
+// Horizontal reach of a stack defender, who stands still and can only stand or
+// jump from where they are, for a disc at height z (0 = out of reach).
+export function stackReach(A, z) {
+  if (z < 0.3) return 0;
+  if (z <= A.standZ + BLOCK_EXTRA) return A.reach + BLOCK_EXTRA;
+  if (z <= A.standZ + A.jump * approach(0) + BLOCK_EXTRA) return A.reach * 0.85 + BLOCK_EXTRA;
+  return 0;
+}
+
 // How long after the release a defender starts reacting to the disc. A defender
 // who can see the thrower reacts quickly; one sprinting away with their back
 // turned finds out late (from the cutter's eyes or a sideline call).

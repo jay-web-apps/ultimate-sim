@@ -3,7 +3,7 @@
 // by the cutter's planner to imagine, and by the heat map to show openness.
 import { FIELD, netValue, opponentValue, aimSigma } from './config.js';
 import { timeToReach, dist1D } from './physics.js';
-import { reachFor, throwReactionOf } from './contest.js';
+import { reachFor, throwReactionOf, stackReach } from './contest.js';
 
 const FRACS = [0.35, 0.55, 0.7, 0.85];
 // Where the throw might actually come down, in units of the thrower's error:
@@ -96,6 +96,23 @@ export function evalCatchPoint(ctx, Cx, Cy, Lc, def, run) {
   const sLat = Math.hypot(sAim, sGust);
   const sAlong = Math.hypot(0.8 * sAim, sGust);
 
+  // The stack defenders on the force side: a throw that passes within their
+  // reach (allowing for the thrower's error so far along) can be knocked down.
+  if (ctx.stackDefs && ctx.stackDefs.length) {
+    const SA = cfg.defender; // a typical defender
+    for (const q of ctx.stackDefs) {
+      const f = ((q.x - T.x) * tx + (q.y - T.y) * ty) / d;
+      if (f <= 0.03 || f >= 1) continue;
+      const zt = table.at(e.sim, d * f);
+      if (!zt) continue;
+      const R = stackReach(SA, zt.z);
+      if (R <= 0) continue;
+      const lat = Math.abs((q.x - T.x) * ty - (q.y - T.y) * tx);
+      const pr = sigmoid((R - lat) / (0.12 + sLat * f));
+      pB = 1 - (1 - pB) * (1 - 0.8 * SA.block * pr);
+    }
+  }
+
   // How far the cutter can adjust to a miss while the disc is in the air.
   // Running onto a long throw is limited by top speed; coming back for a short
   // one is easy for the cutter alone, but it brings a trailing defender into it.
@@ -118,7 +135,10 @@ export function evalCatchPoint(ctx, Cx, Cy, Lc, def, run) {
     const da = ox * ux + oy * uy;
     const dl = ox * uy - oy * ux;
     const m = Math.hypot(da / (da >= 0 ? Rahead : Rback), dl / Rside);
-    const pc = sigmoid((1 - m) / 0.15);
+    let pc = sigmoid((1 - m) / 0.15);
+    // a miss that drifts over the sideline is caught out of bounds: a turnover
+    const mx = Cx + ox;
+    if (mx < 0.2 || mx > FIELD.width - 0.2 || Cy + oy > FIELD.length - 0.2) pc = 0;
     if (pc < 0.01) continue;
     pAcc += wt * pc;
     // Does the defender get to where it actually comes down?

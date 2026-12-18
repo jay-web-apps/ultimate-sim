@@ -17,21 +17,19 @@
       <div class="hud" id="hud"></div>
       <div class="banner" id="banner"></div>
       <div class="pickbox" id="pickbox" hidden><b>Pick!</b><span>The defender ran into a stack player. Play resets.</span></div>
-      <div class="aimbar" id="aimbar" hidden>
-        <span id="aimText"></span>
-        <button id="bThrow" class="primary">Throw</button>
-        <button id="bCancel">Cancel</button>
-      </div>
-      <div class="pad" id="pad" hidden>
-        <div class="dpad" id="dpad">
-          <button data-d="-1,1" aria-label="Up left">↖</button><button data-d="0,1" aria-label="Up (downfield)">↑</button><button data-d="1,1" aria-label="Up right">↗</button>
-          <button data-d="-1,0" aria-label="Left">←</button><button data-d="0,0" aria-label="Stop" class="stop">■</button><button data-d="1,0" aria-label="Right">→</button>
-          <button data-d="-1,-1" aria-label="Down left">↙</button><button data-d="0,-1" aria-label="Down (toward the thrower)">↓</button><button data-d="1,-1" aria-label="Down right">↘</button>
+      <div class="dock" id="dock" hidden>
+        <div class="aimbar" id="aimbar" hidden>
+          <span id="aimText"></span>
+          <button id="bThrow" class="primary">Throw</button>
+          <button id="bCancel">Cancel</button>
         </div>
-        <div class="acts">
-          <button id="bJump">Jump<small>Space</small></button>
-          <button id="bDive">Dive<small>Shift</small></button>
-          <button id="bStutter">Stutter<small>F</small></button>
+        <div class="pad" id="pad" hidden>
+          <div class="joy" id="joy" role="application" aria-label="Movement: drag in any direction (up = downfield)"><div class="knob" id="knob"></div></div>
+          <div class="acts">
+            <button id="bJump">Jump<small>Space</small></button>
+            <button id="bDive">Dive<small>Shift</small></button>
+            <button id="bStutter">Stutter<small>F</small></button>
+          </div>
         </div>
       </div>
       <div class="transport">
@@ -48,6 +46,7 @@
           </select>
         </label>
         <label><input type="checkbox" id="auto" /> Auto-repeat</label>
+        <button id="fsBtn" title="Full screen">Full screen</button>
         <span class="seed" id="seedLabel"></span>
       </div>
     </section>
@@ -203,6 +202,7 @@
           <span><i class="sw cut"></i>Cutter</span>
           <span><i class="sw def"></i>Defender</span>
           <span><i class="sw stack"></i>Stack (stationary)</span>
+          <span><i class="sw sdef"></i>Stack defenders, force side (block throws that pass within reach)</span>
           <span><i class="sw heat"></i>Throw there now would likely be completed</span>
         </div>
       </details>
