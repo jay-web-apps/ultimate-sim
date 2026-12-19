@@ -54,11 +54,14 @@ export function defaultConfig() {
     thrower: {
       releaseDelay: 0.2, // decision -> release
       skill: 1.0,
-      // Aim error (m, per axis) = base + perM * d + perM2 * d^2. The squared term
-      // is what makes hucks much less reliable than short passes.
+      // Aim error (m, per axis) = base + perM * d + perM2 * d^2 + perM4 * d^4. The
+      // higher terms make hucks much less reliable than short passes; perM4 is fitted
+      // to Jason's huck targets (tools/huck.mjs: about 4.3 m at 41 m for skill 1)
+      // while leaving throws under 25 m nearly as they were.
       sigmaBase: 0.15,
       sigmaPerM: 0.025,
       sigmaPerM2: 0.0012,
+      sigmaPerM4: 3.9e-7,
       maxRange: 60 * YD,
       margin: 0.02, // how much better than holding a throw must be, early in the stall
       pMin: 0.6, // minimum completion estimate early in the stall
@@ -122,5 +125,5 @@ export function windVector(w) {
 
 // Thrower's placement error (metres, per axis) for a throw of distance d, in calm dry air.
 export function aimSigma(th, d) {
-  return th.sigmaBase + th.sigmaPerM * d + (th.sigmaPerM2 || 0) * d * d;
+  return th.sigmaBase + th.sigmaPerM * d + (th.sigmaPerM2 || 0) * d * d + (th.sigmaPerM4 || 0) * d * d * d * d;
 }

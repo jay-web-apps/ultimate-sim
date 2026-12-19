@@ -3,7 +3,7 @@ import { makeRng } from './rng.js';
 import { applyControl, resolveCollisions, steerArrive, steerVelocity, timeToReach, avoidSidelines, avoidObstacles } from './physics.js';
 import { bestThrow, throwerAccepts } from './evaluate.js';
 import { simulateDisc, sampleAt, RELEASE_Z } from './flight.js';
-import { effort, maxReachZ, reachFor, throwReactionOf, approach, airLift, AIR_TIME, BLOCK_EXTRA, stackReach } from './contest.js';
+import { effort, maxReachZ, reachFor, throwReactionOf, approach, airLift, AIR_TIME, BLOCK_EXTRA, stackReach, overShoulder, SHOULDER } from './contest.js';
 import { defenderAccel, cutterAccel, PLANS, legAt, remainingLegs, stanceSpot, STUTTER } from './agents.js';
 import { solveThrow } from './aim.js';
 
@@ -17,6 +17,10 @@ const STACK_REACT = 0.12; // stack defenders face the thrower and react fast, s
 // that grows with how far the disc still has to go. Both shrink to nothing as it comes down.
 const READ_NAIVE = 0.5;
 const READ_SD = 0.08; // misjudgement sd per metre still to go, for read = 0
+// Release speed error, as a share of the aim error over the distance. At 1.0 a
+// huck's landing spreads about as much in distance as across (it was 0.6, which
+// made hucks fail far too rarely: the cutter runs down sideways misses).
+const SPEED_ERR = 1.0;
 
 export class Sim {
   constructor(cfg, tables) {
@@ -509,7 +513,10 @@ export class Sim {
             if (s.t > tEnd) break;
             const hr = reachFor(D, s.z, ds);
             if (hr <= 0) continue;
-            const td = timeToReach(this.def, D, s.x, s.y, this.defReact, hr);
+            // The defender doesn't stand and wait: until they react they keep
+            // running with the cutter, so they can be under the disc without turning.
+            const dd = Math.hypot(s.x - (this.def.x + this.def.vx * s.t), s.y - (this.def.y + this.def.vy * s.t));
+            const td = Math.min(timeToReach(this.def, D, s.x, s.y, this.defReact, hr), s.t + Math.max(0, dd - hr) / D.vmax);
             worst = Math.max(worst, s.t - td);
           }
           const late = Math.max(0, o.Lc - th.releaseDelay - traj.tClose); // disc beats the cutter
@@ -531,7 +538,8 @@ export class Sim {
     const hy = rel.hx * sa + rel.hy * ca;
     rel.hx = hx;
     rel.hy = hy;
-    rel.speed *= 1 + ((rng.gauss() * sigma) / o.d) * 0.6;
+    // Distance is as hard to control as direction (overthrows are how hucks fail).
+    rel.speed *= 1 + ((rng.gauss() * sigma) / o.d) * SPEED_ERR;
     if (o.user) rel.roll += (rng.gauss() * 0.06 * inv) / th.skill;
     const gustSd = (w.gust ?? 0.2) * w.windSpeed;
     const wind = { x: this.wind.x + rng.gauss() * gustSd, y: this.wind.y + rng.gauss() * gustSd };
@@ -582,7 +590,9 @@ export class Sim {
   // misread `off` ({ox, oy}, see readOf). They see where the disc is now, so the
   // bend is nothing at the present and all of `off` at the landing: a misread is
   // about where it is going, not where it is.
-  intercept(p, A, allOut, extra = 0, off = null) {
+  // shy = a defender to keep away from: take the earliest point they can't get
+  // to first, if there is one, rather than meeting the disc where they can.
+  intercept(p, A, allOut, extra = 0, off = null, shy = null) {
     const s0 = this.disc.samples;
     const tf = this.t - this.disc.t0;
     const zMax = (allOut ? A.standZ + A.jump * approach(this.runIn(A)) - 0.03 : A.standZ) + extra;
@@ -592,6 +602,7 @@ export class Sim {
     const ahead = Math.max(1e-3, tL - tf);
     let best = null;
     let late = Infinity;
+    let first = null;
     for (let i = 0; i < s0.length; i += 2) {
       const s = s0[i];
       if (s.t < tf) continue;
@@ -602,12 +613,24 @@ export class Sim {
       const hr = allOut ? reachFor(A, s.z - extra, this.runIn(A)) : A.reach;
       const tt = timeToReach(p, A, x, y, 0, hr * 0.8);
       const slack = s.t - tf - tt;
-      if (slack >= 0) return { x, y, z: s.z, t: s.t, slack };
+      if (slack >= 0) {
+        const pt = { x, y, z: s.z, t: s.t, slack };
+        if (!shy) return pt;
+        const D = this.defA;
+        const hd = reachFor(D, s.z - BLOCK_EXTRA, this.runIn(D));
+        // how late the defender is to this point (> 0: the disc is gone first)
+        const m = (hd <= 0 ? Infinity : timeToReach(shy, D, x, y, 0, hd * 0.8)) - (s.t - tf);
+        if (m > 0.15) return pt;
+        if (!first || m > first.m) first = { ...pt, m };
+        continue;
+      }
+      if (first) continue;
       if (-slack < late) {
         late = -slack;
         best = { x, y, z: s.z, t: s.t, slack };
       }
     }
+    if (first) return first;
     const L = s0[s0.length - 1];
     return best || { x: L.x + ox, y: L.y + oy, z: 0, t: L.t, slack: -1 };
   }
@@ -702,15 +725,28 @@ export class Sim {
       return;
     }
     // cutter: take the routine catch if there is one, unless the defender will
-    // get there first; otherwise attack the disc at its earliest point
+    // get there first with a good chance of the D; otherwise attack the disc at
+    // its earliest point. A long shot by the defender (a jump at a disc coming
+    // over their shoulder) isn't worth giving up a clear catch for.
     const off = this.reads.cut;
-    let ic = this.intercept(this.cut, this.cutA, false, 0, off);
+    const shy = this.down.def || this.attempted.def ? null : this.def;
+    let ic = this.intercept(this.cut, this.cutA, false, 0, off, shy);
     const dIc = this.defIc;
-    const beaten = dIc && !this.attempted.def && !this.down.def && dIc.slack >= -0.05 && dIc.t < ic.t - 0.05;
+    const beaten = dIc && !this.attempted.def && !this.down.def && dIc.slack >= -0.05 && dIc.t < ic.t - 0.05 && this.defChance(dIc) >= 0.5;
     this.cutMustBid = ic.slack < 0 || beaten;
-    if (this.cutMustBid) ic = this.intercept(this.cut, this.cutA, true, 0, off);
+    if (this.cutMustBid) ic = this.intercept(this.cut, this.cutA, true, 0, off, beaten ? null : shy);
     this.cutTarget = ic;
     this.goFor('cut', ic);
+  }
+
+  // How likely the defender's play at their intercept point is to knock the
+  // disc down, as the cutter judges it (the same rules as resolveDisc).
+  defChance(ic) {
+    const D = this.defA;
+    const s = sampleAt(this.disc.samples, ic.t);
+    if (ic.z <= D.standZ + BLOCK_EXTRA) return D.block;
+    const frac = Math.min(1, Math.max(0, (ic.z - D.standZ) / D.jump));
+    return D.block * (0.95 - 0.2 * frac) * (1 - SHOULDER * overShoulder(this.def, D, s.vx, s.vy));
   }
 
   discNow() {
@@ -768,7 +804,8 @@ export class Sim {
         const sp = Math.hypot(p.vx, p.vy);
         const closing = h > 1e-6 ? (p.vx * (s.x - px) + p.vy * (s.y - py)) / h : 0;
         // A person playing lays out only when they press dive.
-        const e = effort(A, h, s.z, { lift: airLift(this.air[who], tSim), def: who === 'def', closing: pad ? 0 : closing, diving });
+        const behind = overShoulder(p, A, s.vx, s.vy);
+        const e = effort(A, h, s.z, { lift: airLift(this.air[who], tSim), def: who === 'def', closing: pad ? 0 : closing, diving, behind });
         if (!e) continue;
         // The AI cutter only lays out if there's no routine catch or the
         // defender is about to get there.

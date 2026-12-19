@@ -170,11 +170,12 @@
         <div class="seg" data-who="t" role="group" aria-label="Thrower preset">
           <button type="button" data-preset="avg">Average</button>
           <button type="button" data-preset="good">Good</button>
+          <button type="button" data-preset="vgood">Very good</button>
           <button type="button" data-preset="elite">Elite</button>
         </div>
         <div class="grid">
-          <label>Accuracy <output id="tSkillOut"></output><input type="range" id="tSkill" min="0.5" max="1.5" step="0.05" value="1" list="ticksSkill" /></label>
-          <label>Release time <output id="tReleaseOut"></output><input type="range" id="tRelease" min="0.1" max="0.5" step="0.05" value="0.2" /></label>
+          <label>Accuracy <output id="tSkillOut"></output><input type="range" id="tSkill" min="0.5" max="3" step="0.05" value="1" list="ticksSkill" /></label>
+          <label>Release time <output id="tReleaseOut"></output><input type="range" id="tRelease" min="0.1" max="0.5" step="0.01" value="0.2" /></label>
         </div>
         <h3>Thrower's self-assessment</h3>
         <p class="note">What the thrower <i>believes</i> about their own throws, which decides what they attempt. Actual accuracy comes from the settings above.</p>
@@ -235,7 +236,7 @@
   <datalist id="ticksSpeed"><option value="15"></option><option value="18"></option><option value="20.5"></option></datalist>
   <datalist id="ticksAccel"><option value="7"></option><option value="8.5"></option><option value="10"></option></datalist>
   <datalist id="ticksCut"><option value="6.5"></option><option value="8"></option><option value="9.5"></option></datalist>
-  <datalist id="ticksSkill"><option value="0.8"></option><option value="1"></option><option value="1.25"></option></datalist>
+  <datalist id="ticksSkill"><option value="0.7"></option><option value="1"></option><option value="1.5"></option><option value="2.5"></option></datalist>
   <script type="module" src="src/ui/main.js"></script>
 </body>
 </html>

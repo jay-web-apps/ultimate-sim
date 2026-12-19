@@ -17,7 +17,18 @@ and update the baselines when they move (with the date and the reason).
 
 ## Baselines
 
-### Defenses (`batch.mjs 40`, default settings), 2026-12-19, after the misread fix
+### Defenses (`batch.mjs 40`, default settings), 2026-12-19, after the huck fit
+
+| Defense | Completion | Under thrown | Value | Read → actual | Picks |
+|---|---|---|---|---|---|
+| Deny under | 74% | 100% | 0.448 | 94% → 74% | 3% |
+| Deny deep | 90% | 100% | 0.643 | 95% → 90% | 0% |
+| Deny both | 88% | 93% | 0.619 | 95% → 88% | 0% |
+
+Why it moved: more error on throws over 25 m (the huck fit) and distance error raised to match direction error.
+40 reps is noisy here: over 120 reps deny under is 82% now vs 87% without the new long-throw term. Route cuts
+unchanged (straight deep still stalls everywhere; out-in is the only cut thrown against deny under and deny both).
+### Defenses (`batch.mjs 40`), 2026-12-19, after the misread fix (before the huck fit)
 
 | Defense | Completion | Under thrown | Value | Read → actual | Picks |
 |---|---|---|---|---|---|
@@ -50,24 +61,25 @@ Previous (2026-12-18 12:23Z, before stack defenders, 40 reps): deny under 89% (8
 
 ### Thrower calibration (`calibdepth.mjs`), 2026-12-19
 
-Under: estimated 95%, actual 94% (n 116; 92% before the misread fix, 97% before disc reading). Deep: estimated 84%,
-actual 67% (n 3).
+Under: estimated 95%, actual 92% (n 114; 94% after the misread fix, 97% before disc reading). Deep: estimated 95%,
+actual 100% (n 6).
 
-### Hucks (`huck.mjs 60`), 2026-12-19, after the misread fix
+### Hucks (`huck.mjs 100`), 2026-12-19, after the huck fit
 
 45 yd huck, receiver 4 yd clear. Target (Jason): 60 / 70 / 80 / 90% for average / good / very good / elite.
-Now (46 yd, 4.1 yd separation): average 38%, good 45%, very good 47%, elite 40%; the thrower expects 17–19%. About
-half of all reps are blocks by the trailing defender, whatever the accuracy. A perfect thrower (`skill` 50) picks a
-slightly longer throw and completes 9/40 (20 blocks). On a perfect 45 yd throw the defender couldn't reach (an earlier version of the test, seeds 9000+), a 70% reader catches 39/40 and a 30% reader 34/40.
+Now: 59 / 71 / 81 / 89% (thrower expects 45 / 61 / 71 / 85%). Blocks 9 / 10 / 3 / 0 of 100; the rest of the
+failures are drops and overthrows. A perfect thrower (`skill` 50) completes 39/40.
 
+Before the fit (same day): 38 / 45 / 47 / 40%, about half of all reps blocked by the trailing defender whatever the
+accuracy. On a perfect throw the defender couldn't reach, a 70% reader catches 39/40 and a 30% reader 34/40.
 ### Smoke (`smoke.mjs`), 2026-12-19
 
 AI 11/12 complete, 1 drop; route deep+stutter stalls; route fake-deep-then-under 11/12 complete; pad cutter standing
-or running deep stalls; pad defender into the stack 12/12 picks; user thrower mostly blocked (9/12); user hammer mixed.
+or running deep stalls; pad defender into the stack 12/12 picks; user thrower mostly blocked (10/12); user hammer 8/12 complete.
 
 ### Performance (`perf.mjs`), 2026-12-19
 
-Sim step average 10.9 ms, worst 97 ms (unchanged by disc reading).
+Sim step average 6.4 ms, worst 74 ms (2026-12-19, after the huck fit; was 10.9 / 97 ms).
 
 ## Debug tools
 

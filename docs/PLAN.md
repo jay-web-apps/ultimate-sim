@@ -4,32 +4,36 @@ Read this first after any reset. Update it as work lands, not at the end.
 
 ## Where things stand (2026-12-19)
 
-Live version 2026-12-18 13:21Z. The docs setup is done, and the template additions (1–9) were approved and pushed
-to both Jay web app templates on 2026-12-19.
+The docs setup is done, and the template additions (1–9) were approved and pushed to both Jay web app templates.
 
-**Last finished (2026-12-19):** route editor (pace, waits, built-in and saved cuts, routes move with the cutter)
-and disc reading (attribute, misread model, eye icons). See *Built*.
+**Last finished (2026-12-19):** huck calibration to Jason's targets (see *Huck calibration* below), on top of the
+route editor and disc reading.
 
-**Not done yet / open:** see *In progress* (huck calibration) and *Known limitations*.
+**Open:** a 3D tilted view during the flight (Jason asked whether it is easy; answer and options given 2026-12-19,
+waiting on his choice). See also *Known limitations*.
 
-**Next step:** waiting on Jason's answer about the trailing defender (see *In progress*).
-
-## In progress: huck calibration (Jason's targets, 2026-12-19)
+## Huck calibration (Jason's targets, 2026-12-19): done
 
 Target: 45 yd huck, receiver 4 yd clear of a trailing defender: average 60%, good 70%, very good 80%, elite 90%.
-Measure with `node tools/huck.mjs [reps]` (cutter already sprinting deep, defender 4 yd behind, no stack defenders,
-the thrower made to throw its best option once the cutter is 22 yd out).
+Measure with `node tools/huck.mjs [reps]`: the cutter starts sprinting deep with the defender 4 yd behind, no stack
+defenders, and the thrower throws its own best option the first time that option is about 45 yd.
 
 - [x] Built `tools/huck.mjs`.
-- [x] Found and fixed a disc-reading bug: a misread shifted the whole flight, including the part rising past the
-      player, so cutters braked for phantom catches. With a perfect throw, 70% readers went from 12/40 to 39/40.
-- [ ] Trailing defender: 38–47% at every accuracy, about half of reps blocked; a perfect thrower 9/40. Every huck the thrower can time to the cutter is a
-      flat throw (apex about 3.2 m), so the disc passes over the trailing defender within jumping reach; the cutter
-      sees the defender "beating" it there, stops its run and comes back to contest, and the defender blocks it.
-      Asked Jason: should a defender sprinting with their back to the thrower get a harder time timing a jump on a disc
-      coming over their shoulder, and should the cutter keep running when the catch ahead is clear?
-- [ ] Then tune throw error (`sigmaBase`/`sigmaPerM`/`sigmaPerM2`) and thrower presets (add "very good") to the targets.
-
+- [x] Disc-reading bug: a misread shifted the whole flight, including the part rising past the player, so cutters
+      braked for phantom catches. With a perfect throw, 70% readers went from 12/40 to 39/40.
+- [x] Over the shoulder (Jason approved): a jump at a disc coming from behind a running player loses up to 70% of its
+      quality (`overShoulder`, `SHOULDER` in contest.js; used in resolveDisc, the cutter's judgement and the thrower's
+      estimate).
+- [x] The cutter keeps running to a clear catch: it only gives one up to contest early when the defender's play is
+      likely to work (`defChance` ≥ 0.5), and among catch points it prefers the earliest one the defender can't reach
+      before the disc (`intercept(..., shy)`), else the one where the defender is latest.
+- [x] When choosing the flight path, the thrower allows for the defender running on with the cutter, not standing.
+- [x] Distance error raised to match direction error (`SPEED_ERR` 1.0, was 0.6): hucks fail by overthrows.
+- [x] Long-throw error: `sigmaPerM4` 3.9e-7 (error about 4.3 m at 41 m for skill 1, nearly unchanged under 25 m).
+      A squared or cubic term instead cost 10–13 points of completion against deny both.
+- [x] Thrower presets: average 0.7, good 1.0, very good 1.5 (new), elite 2.5; accuracy slider now 0.5–3.
+      Result (100 reps): 59 / 71 / 81 / 89%.
+- [x] Docs, release.
 ## Built
 
 | Area | What exists | Main files |
@@ -57,9 +61,14 @@ the thrower made to throw its best option once the cutter is 22 yd out).
 - The thrower's read checks stack defenders against a straight line, so throws bent around them are judged a little harshly.
 - The bend the user draws is matched only approximately; strong bends come out shallower.
 - Upside-down throw physics are a guess.
-- Hucks look nearly hopeless to the thrower, so straight deep routes stall against every defense. Two causes: throw
-  error per axis is about 3.4 m at 41 m (`sigmaPerM2`), and the trailing defender gets too many plays on hucks (see
-  *In progress*).
+- Straight deep routes still stall against every defense. In this scenario a deep cut starts 23 yd out, so its huck
+  is 50–55 yd and lands deep in the end zone; the thrower reads it at 10–22%, partly because its estimate still
+  gives the trailing defender about a 40% chance at it (`pB`). Worth a look: the estimate of a trailing defender's
+  chance, and a scenario with more deep space.
+- The thrower is underconfident on hucks (estimates 45 / 61 / 71 / 85% for actual 59 / 71 / 81 / 89%) but
+  overconfident on under throws against deny under (94% estimated, 74–82% actual).
+- Since the huck fit, deny under completes about 5 points less (87% → 82% over 120 reps): its under throws are
+  longer (25–30 m), where the throw error rose 10–15%.
 - The thrower assumes the cutter reads the disc perfectly, so it is overconfident with a poor reader.
 - Defender disc reading has no measurable effect yet (the AI thrower rarely gives the defender a play).
 - No endurance, one cutter, mark has no body.
@@ -69,7 +78,10 @@ the thrower made to throw its best option once the cutter is 22 yd out).
 
 - More cutters and a moving stack (clearing, continuation cuts).
 - Mark as a real body that blocks release angles.
-- Fit the upside-down throw to data; calibrate huck confidence.
+- Fit the upside-down throw to data.
+- 3D tilted view during the flight (options in Jason's 2026-12-19 conversation): a perspective camera behind the
+  thrower, switched on at release, or a side-view height strip. Only `src/ui/render.js` changes: everything is drawn
+  through `X()`, `Y()` and a height offset.
 - Endurance over a series of cuts.
 - Save and share plays (URL state).
 
@@ -84,4 +96,6 @@ the thrower made to throw its best option once the cutter is 22 yd out).
 - `innerText` of a hidden element still returns its old text: check `style.display` before trusting the banner.
 - Test a behaviour with a perfect thrower (`skill` 50) first: it separates accuracy from everything else. That is how
   the disc-reading bug and the trailing-defender problem showed up while calibrating hucks.
+- `batch.mjs 40` swings about ±6 points between settings on its own: confirm a drop with 120 reps before acting on it.
+- A test that forces a throw at a fixed moment can force throws the thrower would never choose; let the thrower pick.
 - Mid-flight "picks" were an artifact of collision rules, not cutter behaviour: check where a stat comes from before tuning around it.

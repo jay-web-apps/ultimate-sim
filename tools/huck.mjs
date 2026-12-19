@@ -9,7 +9,7 @@ import { Sim } from '../src/core/sim.js';
 
 const N = Number(process.argv[2] || 60);
 const huckYd = Number(process.argv[3] || 45);
-const levels = [['average', 0.8], ['good', 1], ['very good', 1.15], ['elite', 1.3]];
+const levels = [['average', 0.7], ['good', 1], ['very good', 1.5], ['elite', 2.5]]; // the thrower presets in main.js
 
 export function huck(skill, seed, yards = huckYd, sepYd = 4, trace = false, tweak = null) {
   const cfg = defaultConfig();
@@ -31,9 +31,8 @@ export function huck(skill, seed, yards = huckYd, sepYd = 4, trace = false, twea
   while (!sim.outcome && sim.t < 8) {
     sim.step();
     const b = sim.lastBest;
-    // Same moment for every skill: the cutter is far enough out that the lead
-    // makes it a throw of about `yards` (the thrower still picks the throw).
-    if (sim.phase === 'cut' && b && sim.cut.y - sim.T.y >= (yards - 23) * YD) {
+    // The first moment the thrower's own best option is a throw of about `yards`.
+    if (sim.phase === 'cut' && b && b.d >= (yards - 1) * YD) {
       const sep = Math.hypot(sim.cut.x - sim.def.x, sim.cut.y - sim.def.y) / YD;
       sim.pending = { ...b, decidedAt: sim.t, turn: 0 };
       sim.releaseAt = sim.t + cfg.thrower.releaseDelay;
@@ -43,10 +42,10 @@ export function huck(skill, seed, yards = huckYd, sepYd = 4, trace = false, twea
         if (trace && sim.phase === 'flight' && sim.k % 4 === 0) {
           const dc = sim.discNow();
           const f = (q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`;
-          console.log(`t+${(sim.t - sim.disc.t0).toFixed(2)} disc ${f(dc)} z${dc.z.toFixed(1)} cut ${f(sim.cut)} def ${f(sim.def)} target ${f(sim.disc.target)} read ${sim.reads.cut ? f(sim.reads.cut) + " off " + sim.reads.cut.ox.toFixed(1) + "," + sim.reads.cut.oy.toFixed(1) : "-"} cutTgt ${sim.cutTarget ? f(sim.cutTarget) + " t" + (sim.cutTarget.t ?? 0).toFixed(2) : "-"}`);
+          console.log(`t+${(sim.t - sim.disc.t0).toFixed(2)} disc ${f(dc)} z${dc.z.toFixed(1)} cut ${f(sim.cut)} def ${f(sim.def)} target ${f(sim.disc.target)} read ${sim.reads.cut ? f(sim.reads.cut) + " off " + sim.reads.cut.ox.toFixed(1) + "," + sim.reads.cut.oy.toFixed(1) : "-"} cutTgt ${sim.cutTarget ? f(sim.cutTarget) + " t" + (sim.cutTarget.t ?? 0).toFixed(2) + " z" + sim.cutTarget.z.toFixed(1) : "-"} bid ${sim.cutMustBid} defIc ${sim.defIc ? f(sim.defIc) + " t" + sim.defIc.t.toFixed(2) + " z" + sim.defIc.z.toFixed(1) + " slack" + sim.defIc.slack.toFixed(2) + " pD" + sim.defChance(sim.defIc).toFixed(2) : "-"}`);
         }
       }
-      return { done: sim.outcome.type === 'complete', type: sim.outcome.type, how: sim.outcome.how, p: b.p, d: b.d / YD, sep, apex: Math.max(...sim.disc.samples.map((q) => q.z)), Tf: b.Tf };
+      return { done: sim.outcome.type === 'complete', type: sim.outcome.type, how: sim.outcome.how, p: b.p, d: b.d / YD, sep, apex: Math.max(...sim.disc.samples.map((q) => q.z)), land: sim.disc.samples[sim.disc.samples.length - 1], Tf: b.Tf };
     }
   }
   return null;

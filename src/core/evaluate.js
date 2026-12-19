@@ -3,7 +3,7 @@
 // by the cutter's planner to imagine, and by the heat map to show openness.
 import { FIELD, netValue, opponentValue, aimSigma } from './config.js';
 import { timeToReach, dist1D } from './physics.js';
-import { reachFor, throwReactionOf, stackReach } from './contest.js';
+import { reachFor, throwReactionOf, stackReach, overShoulder, SHOULDER } from './contest.js';
 
 const FRACS = [0.35, 0.55, 0.7, 0.85];
 // Where the throw might actually come down, in units of the thrower's error:
@@ -66,6 +66,8 @@ export function evalCatchPoint(ctx, Cx, Cy, Lc, def, run) {
     const off = Math.hypot(Px - (cx0 + (Cx - cx0) * q), Py - (cy0 + (Cy - cy0) * q));
     return Lc * q + gap + off / D.vmax;
   };
+  // A defender trailing the cutter's run sees the disc come over their shoulder.
+  const behind = overShoulder(run && cs > 1 ? { vx: run.ux * cs, vy: run.uy * cs } : def, D, tx, ty);
   let pB = 0;
   // Check a few points along the path, plus the point where it passes the defender.
   const fDef = Math.min(0.95, Math.max(0.1, ((def.x - T.x) * tx + (def.y - T.y) * ty) / d));
@@ -80,7 +82,7 @@ export function evalCatchPoint(ctx, Cx, Cy, Lc, def, run) {
     const Py = T.y + dy * f;
     const td = Math.min(timeToReach(def, D, Px, Py, delay, hr), shadowT(Px, Py) - hr / D.vmax);
     let pb = sigmoid((rd + zt.t - td) / 0.12);
-    if (zt.z > D.standZ) pb *= 0.7; // a jumping block is less sure
+    if (zt.z > D.standZ) pb *= 0.7 * (1 - SHOULDER * behind); // a jumping block is less sure, more so over the shoulder
     if (pb > pB) pB = pb;
   }
   pB *= D.block;

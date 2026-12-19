@@ -104,7 +104,8 @@ function setStance(id, metres) {
 const PRESETS = {
   c: { avg: { cSpeed: 15, cAccel: 7, cCut: 6.5 }, fast: { cSpeed: 18, cAccel: 8.5, cCut: 8 }, vfast: { cSpeed: 20.5, cAccel: 10, cCut: 9.5 } },
   d: { avg: { dSpeed: 15, dAccel: 7, dCut: 6.5 }, fast: { dSpeed: 18, dAccel: 8.5, dCut: 8 }, vfast: { dSpeed: 20.5, dAccel: 10, dCut: 9.5 } },
-  t: { avg: { tSkill: 0.8, tRelease: 0.3 }, good: { tSkill: 1, tRelease: 0.2 }, elite: { tSkill: 1.25, tRelease: 0.15 } },
+  // Fitted to Jason's huck targets: 45 yd to a receiver 4 yd clear, 60 / 70 / 80 / 90%.
+  t: { avg: { tSkill: 0.7, tRelease: 0.3 }, good: { tSkill: 1, tRelease: 0.2 }, vgood: { tSkill: 1.5, tRelease: 0.17 }, elite: { tSkill: 2.5, tRelease: 0.15 } },
 };
 
 function showPresets() {

@@ -42,12 +42,25 @@ export function reachFor(A, z, closing = 3.5) {
   return 0;
 }
 
+// How much a disc comes at a running player from behind, 0..1: 1 = sprinting
+// flat out straight away from it. The player is looking back over their shoulder
+// and can't square up, so a jump at it is much less sure.
+export const SHOULDER = 0.7; // share of a jump's quality lost at overShoulder = 1
+export function overShoulder(p, A, dvx, dvy) {
+  const sp = Math.hypot(p.vx, p.vy);
+  const dv = Math.hypot(dvx, dvy);
+  if (sp < 1 || dv < 1e-6) return 0;
+  const c = (p.vx * dvx + p.vy * dvy) / (sp * dv); // 1 = disc travelling the way they run
+  return Math.max(0, c) * Math.min(1, sp / A.vmax);
+}
+
 // The play a player at horizontal distance h can make on a disc at height z
 // right now, or null. q is the quality of the attempt (1 = routine).
 //   o.lift:    height above standing reach right now (0 = on the ground)
 //   o.def:     defender (only needs to get a hand on it)
 //   o.closing: speed toward the disc (a layout needs momentum)
 //   o.diving:  a player who chose to dive
+//   o.behind:  overShoulder() for this disc
 export function effort(A, h, z, o) {
   if (z < 0.05) return null;
   const x = o.def ? BLOCK_EXTRA : 0;
@@ -55,9 +68,11 @@ export function effort(A, h, z, o) {
     const top = A.standZ + o.lift + x;
     if (z > top || h > A.reach * 0.85 + x) return null;
     // Catching at the top of a jump, at full stretch, is much less sure than
-    // a chest-high grab. Knocking it away is less fussy.
+    // a chest-high grab. Knocking it away is less fussy. Either is much harder
+    // on a disc coming over the shoulder.
     const frac = clamp01((z - A.standZ) / A.jump);
-    return { kind: 'jump', q: o.def ? 0.95 - 0.2 * frac : 0.92 - 0.32 * frac, h };
+    const sh = 1 - SHOULDER * (o.behind || 0);
+    return { kind: 'jump', q: (o.def ? 0.95 - 0.2 * frac : 0.92 - 0.32 * frac) * sh, h };
   }
   if (h <= A.reach + x && z <= A.standZ + x) return { kind: 'stand', q: 1, h };
   if (z <= LAYOUT_Z && h > A.reach && h <= A.reach + A.layout && (o.diving || o.closing >= 2)) return { kind: 'layout', q: 0.6, h };

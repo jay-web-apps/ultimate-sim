@@ -7,7 +7,8 @@ during implementation that he hasn't reviewed yet. When he confirms or changes o
 
 | Date | Decision |
 |---|---|
-| 2026-12-19 | Huck targets: a 45 yd huck to a receiver with 4 yd of separation should be completed about 60% of the time by an average thrower, 70% good, 80% very good, 90% elite. (Not yet met: see PLAN, *In progress*.) |
+| 2026-12-19 | Approved: a defender sprinting with their back to the throw has a harder time jumping for a disc that comes over their shoulder; the cutter keeps running to a clear catch rather than coming back to contest a long shot by the defender. Then tune to the huck targets. |
+| 2026-12-19 | Huck targets: a 45 yd huck to a receiver with 4 yd of separation should be completed about 60% of the time by an average thrower, 70% good, 80% very good, 90% elite. (Met 2026-12-19: 59 / 71 / 81 / 89%.) |
 | 2026-12-19 | A route editor for cutters: predefine a cut with movements, and the receiver runs that route until the disc is in the air. |
 | 2026-12-19 | Disc reading is an important player attribute. Each player shows a circle in their colour (an eye icon) where they think the disc will land. |
 | 2026-12-18 | Record decisions, plans and tests in the repo as they happen, so work survives resets. Propose good practices as additions to the shared Jay web apps template, for his approval. |
@@ -35,6 +36,12 @@ during implementation that he hasn't reviewed yet. When he confirms or changes o
 
 | Date | Choice | Why |
 |---|---|---|
+| 2026-12-19 | Over the shoulder: a jump at a disc travelling the way a player runs loses up to 70% of its quality, scaled by how directly it comes from behind and the share of top speed they are running at. Applies to both players. | Jason's rule; 70% is a guess that, with the rules below, takes trailing-defender blocks on a 45 yd huck from about half to about 1 in 10 for a good thrower. |
+| 2026-12-19 | The cutter gives up a clear catch to contest early only when it judges the defender's play at least 50% likely to work; among catch points it takes the earliest the defender can't reach before the disc (0.15 s margin), else the one where the defender is latest. | Jason's "keep running"; the sim has no boxing out, so being there first isn't enough. |
+| 2026-12-19 | The thrower picks the flight path allowing for the defender running on at their current speed until they react. | It was picking line drives that passed right over a trailing defender. |
+| 2026-12-19 | Distance error matched to direction error (release-speed error 1.0 × aim error / distance, was 0.6). | Hucks fail mostly by overthrows; at 0.6 a 9 m aim error still completed 63%. |
+| 2026-12-19 | Long-throw error from a 4th-power term (`sigmaPerM4` 3.9e-7): per-axis error 0.8 m at 15 m, 1.7 m at 25 m, 2.3 m at 30 m, 4.3 m at 41 m for a good thrower. | Fits the huck targets while leaving short throws nearly as they were; deny under still drops about 5 points. |
+| 2026-12-19 | Thrower presets: average 0.7×, good 1×, very good 1.5× (new), elite 2.5× accuracy; release time 0.3 / 0.2 / 0.17 / 0.15 s. Accuracy slider 0.5–3×. | Fitted with `tools/huck.mjs` to 60 / 70 / 80 / 90% (got 59 / 71 / 81 / 89%). |
 | 2026-12-19 | Route points carry a pace (sprint 100%, run 75%, jog 45% of top speed) and an optional wait (0.5–2 s, the cutter slows into it and stands). A point is either a wait or a stutter, not both. | Lets a cut be set up as jog, plant, explode; covers the moves the request named. |
 | 2026-12-19 | Routes are stored relative to the cutter's start and mirror with the force side. | Dragging the cutter shouldn't leave the route behind. |
 | 2026-12-19 | Six built-in cuts: under, deep, in-out, out-in, jog-stutter-deep, stand-then-explode-under. Saved cuts live in this browser only. | A starting library; sharing cuts would need a server or URL state. |
@@ -47,5 +54,5 @@ during implementation that he hasn't reviewed yet. When he confirms or changes o
 | 2026-12-18 | The thrower's read counts a miss that drifts out of bounds as a turnover. | Its reads were ignoring sideline misses. |
 | 2026-12-18 | On phones the page's own full-screen layout is used, plus the browser's full screen where allowed (not on iPhone). | iPhone Safari has no full-screen API for pages. |
 | 2026-12-17 | A turnover costs 0.6 of a possession's value; throw vs hold is compared on that net scale. | Keeps the thrower from forcing low-odds throws. |
-| 2026-12-17 | Throw error grows with the square of distance (`sigmaPerM2` 0.0012). | Hucks far less reliable than short passes. |
+| 2026-12-17 | Throw error grows with the square of distance (`sigmaPerM2` 0.0012). Since 2026-12-19 a 4th-power term is added on top (see above). | Hucks far less reliable than short passes. |
 | 2026-12-17 | Stack of 5, first player 8 yd from the thrower, 3 yd apart. | Typical vertical stack spacing. |
