@@ -9,16 +9,8 @@ The docs setup is done, and the template additions (1–9) were approved and pus
 **Last finished (2026-12-19):** huck calibration to Jason's targets (see *Huck calibration* below), on top of the
 route editor and disc reading.
 
-**Open:** a 3D tilted view during the flight (Jason approved 2026-12-19, after the height strip shipped). See
-*In progress* and *Known limitations*.
-
-## In progress: 3D view during the throw (approved 2026-12-19)
-
-- [ ] `render.draw3d`: a perspective camera behind the thrower; field, lines, players (the same figures, sized by
-      distance), the disc at its true height with its shadow, a line down to the ground, and the whole flight path.
-- [ ] Tilts from the flat view over about 0.6 s when the disc is released; flat again for the next rep.
-- [ ] Option under Show, on by default? (decide: off by default, so the flat view stays the norm.)
-- [ ] Phone and desktop screenshots, docs, release.
+**Also finished (2026-12-19):** the height strip and an optional 3D view during the throw. Nothing in progress;
+ask Jason what's next. See *Known limitations*.
 
 ## Huck calibration (Jason's targets, 2026-12-19): done
 
@@ -56,6 +48,7 @@ defenders, and the thrower throws its own best option the first time that option
 | Picks | Running into a stack player or stack defender before the throw: "Pick" box, rep resets. | `sim.step`, `main.js` |
 | Route editor | Built-in cuts plus saved ones (browser storage); points with pace (sprint/run/jog), wait or stutter; a table to edit them; routes relative to the cutter's start. The cutter runs it until the disc is thrown, then plays the disc. | `sim.routeLeg`, `main.js` (route editor), `render.route` |
 | Height strip | Side view of the throw along the bottom of the field during and after a throw: flight height against distance, each player's standing and jumping reach where they are along the throw. Show → "Height strip". | `render.heights`, `sim-worker` (sends the flight path once per throw, and reach) |
+| 3D view | Optional (Show, off by default): from release, a perspective camera swings from overhead to behind the thrower; field, trails, target, reads, players at true size in depth order, the disc at its real height with shadow, drop line and flight path. Flat again next rep. | `render.draw3d`, `render.camera3d`, `figure(p.at)` |
 | Disc reading | `read` attribute; a misread = straight-line extrapolation + random error, both shrinking as the disc comes down; AI players chase the believed path; eye icons show each guess. | `sim.readOf`, `sim.intercept`, `render.reads` |
 | Play it yourself | Cutter: AI, route, or thumbstick. Defender: AI or thumbstick. Thrower: click target, draw bend, upside-down option. Drag starts and the covering spot. Jump, dive (propels and animates in its direction), stutter. Phones go full screen. | `src/ui/main.js`, `index.html` |
 | Drawing | Restroom-sign figures with elbows, running arm pump, marking arms, jumps, dives; disc grows with height. | `src/ui/render.js` |
@@ -81,6 +74,8 @@ defenders, and the thrower throws its own best option the first time that option
 - The thrower assumes the cutter reads the disc perfectly, so it is overconfident with a poor reader.
 - Defender disc reading has no measurable effect yet (the AI thrower rarely gives the defender a play).
 - No endurance, one cutter, mark has no body.
+- 3D view: no heat map, cutter's options, stance spot or aiming (those are before the throw, in the flat view); the
+  result box covers part of the field as in the flat view; dragging on the field isn't mapped through the 3D camera.
 - Slowest sim step about 97 ms (was 70 ms before stack defenders).
 
 ## Next ideas (not agreed yet)
@@ -88,9 +83,7 @@ defenders, and the thrower throws its own best option the first time that option
 - More cutters and a moving stack (clearing, continuation cuts).
 - Mark as a real body that blocks release angles.
 - Fit the upside-down throw to data.
-- 3D tilted view during the flight (options in Jason's 2026-12-19 conversation): a perspective camera behind the
-  thrower, switched on at release, or a side-view height strip. Only `src/ui/render.js` changes: everything is drawn
-  through `X()`, `Y()` and a height offset.
+- 3D view: show each player's reach (a pale column?) and the eye icons as 3D markers; let the user orbit the camera.
 - Endurance over a series of cuts.
 - Save and share plays (URL state).
 
@@ -106,5 +99,7 @@ defenders, and the thrower throws its own best option the first time that option
 - Test a behaviour with a perfect thrower (`skill` 50) first: it separates accuracy from everything else. That is how
   the disc-reading bug and the trailing-defender problem showed up while calibrating hucks.
 - `batch.mjs 40` swings about ±6 points between settings on its own: confirm a drop with 120 reps before acting on it.
+- The local preview caches the ES modules: after editing, `fetch(file, {cache: 'reload'})` each changed file, then
+  reload, or the page runs the old code with no error.
 - A test that forces a throw at a fixed moment can force throws the thrower would never choose; let the thrower pick.
 - Mid-flight "picks" were an artifact of collision rules, not cutter behaviour: check where a stat comes from before tuning around it.

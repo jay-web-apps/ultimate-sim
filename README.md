@@ -41,6 +41,8 @@ Each stack player has a defender standing on their force side. They don't move, 
 ## Seeing height
 The disc is drawn larger and lifted off its shadow as it rises. During and after a throw, the **height strip** along the bottom of the field shows the flight from the side (height in feet against distance in yards), with a bar for each player at their distance along the throw: solid up to their standing reach, pale up to the top of a good jump, faded the further they are to the side of the disc's line. Turn it off under Show.
 
+**3D view** (Show → "3D view once the disc is thrown", off by default): when the disc is released the camera swings down from overhead to behind the thrower over 0.6 s. Players are drawn at true size for their distance, and the disc at its real height with its shadow, a dashed line down to the ground and the whole flight path in the air (flown part solid, the rest dashed). The next rep starts flat again, so dragging players and drawing routes work as before.
+
 ## Reading the disc
 Disc reading (0–100%, cutter and defender) is how well a player judges where a disc in the air will come down. A poor reader's guess is off in two ways: they partly extrapolate the disc's current flight in a straight line, missing its curve and the way it slows, and they misjudge it at random by an amount that grows with how far the disc still has to go. Both errors shrink to nothing as the disc comes down. AI players chase the path they believe in, so a misread shows up by itself: arriving late, overrunning, or having to jump or lay out. During the flight each AI player shows an eye in their colour where they think the disc will land, inside a circle as wide as they are unsure. A player you control shows none; you read it yourself.
 

@@ -764,7 +764,7 @@ function frame(now) {
     // Nothing new from the worker and nothing changed here: skip drawing.
     const c = $('field');
     const resized = c.clientWidth !== lastW || c.clientHeight !== lastH;
-    if (dirty || resized) {
+    if (dirty || resized || renderer.animating) {
       lastW = c.clientWidth;
       lastH = c.clientHeight;
       dirty = false;
@@ -779,6 +779,7 @@ function frame(now) {
           route: control().cutter === 'route' ? routeAbs() : null,
           reads: $('showReads').checked,
           heights: $('showHeights').checked,
+          view3d: $('view3d').checked,
           setup: atSetup(),
           aim,
         },
@@ -868,7 +869,7 @@ function restartSoon(ms) {
   clearTimeout(restartTimer);
   restartTimer = setTimeout(restart, ms);
 }
-const SHOW = ['showHeat', 'showPlan', 'showTrails', 'showStance', 'showReads', 'showHeights'];
+const SHOW = ['showHeat', 'showPlan', 'showTrails', 'showStance', 'showReads', 'showHeights', 'view3d'];
 for (const el of document.querySelectorAll('.panel input, .panel select')) {
   if (el.id === 'trials' || el.id === 'upside' || el.id === 'routeLib') continue;
   if (SHOW.includes(el.id)) {

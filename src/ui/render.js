@@ -16,6 +16,18 @@ const COL = {
 };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const LIFT = 0.55; // screen lift per metre of height, in field units (same as the disc)
+const TILT_MS = 600; // flat -> 3D camera move when the disc is thrown
+// 3D camera behind the thrower: eye EYE_BACK metres behind and EYE_UP above,
+// looking at the ground LOOK_AHEAD metres in front of the thrower.
+const EYE_BACK = 24;
+const EYE_UP = 13;
+const LOOK_AHEAD = 26;
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => {
+  const m = Math.hypot(a[0], a[1], a[2]) || 1;
+  return [a[0] / m, a[1] / m, a[2] / m];
+};
 
 export class Renderer {
   constructor(canvas) {
@@ -55,6 +67,17 @@ export class Renderer {
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, this.c.clientWidth, this.c.clientHeight);
+    // 3D: once the disc is thrown, tilt to a camera behind the thrower
+    if (opts.view3d && sim.disc && (sim.phase === 'flight' || sim.phase === 'done')) {
+      this.t3 ??= performance.now();
+      const k = clamp((performance.now() - this.t3) / TILT_MS, 0, 1);
+      this.animating = k < 1;
+      this.draw3d(sim, opts, k * k * (3 - 2 * k));
+      if (opts.heights && sim.discPath && sim.discPath.length > 1) this.heights(sim);
+      return;
+    }
+    this.t3 = null;
+    this.animating = false;
     this.field(sim);
     if (opts.heat && heat) this.heatmap(heat);
     if (opts.trails) this.trails(sim);
@@ -71,6 +94,215 @@ export class Renderer {
     this.discDraw(sim);
     if (sim.outcome?.at && sim.outcome.type !== 'pick') this.mark(sim.outcome.at, sim.outcome.type === 'complete' ? '#1f6f5c' : '#c8412f');
     if (opts.heights && sim.disc && sim.discPath && sim.discPath.length > 1) this.heights(sim);
+  }
+
+  // ---- 3D view ---------------------------------------------------------------
+  // A perspective camera. k = 0 is straight overhead (looks like the flat view),
+  // k = 1 is behind the thrower; in between it swings down. Returns P(x, y, z)
+  // -> {sx, sy, s (px per metre there), d (depth)}.
+  camera3d(sim, k) {
+    const w = this.c.clientWidth;
+    const h = this.c.clientHeight;
+    const T = sim.T;
+    const yLo = T.y - 7;
+    const yHi = FIELD.length;
+    const midY = (yLo + yHi) / 2;
+    const lerp = (a, b) => a + (b - a) * k;
+    const eye = [T.x, lerp(midY, T.y - EYE_BACK), lerp(400, EYE_UP)];
+    const look = [T.x, lerp(midY, T.y + LOOK_AHEAD), 0];
+    const f = norm(sub(look, eye));
+    const r = [1, 0, 0]; // the camera never turns left or right
+    const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    const raw = (x, y, z) => {
+      const v = sub([x, y, z], eye);
+      const d = Math.max(0.5, dot(v, f));
+      return [dot(v, r) / d, -dot(v, u) / d, d];
+    };
+    // fit the field (and some sky for high throws) to the canvas
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    // tilted, fit from the thrower's line on; the strip behind them may crop
+    // width fitted this far downfield: the sides nearer the camera crop (more on tall, narrow screens)
+    const yFit = lerp(yLo, T.y + (h > w ? 30 : 14), k);
+    for (const [x, y, z] of [[0, yFit, 0], [FIELD.width, yFit, 0], [T.x, lerp(yLo, T.y - 3, k), 0], [0, yHi, 0], [FIELD.width, yHi, 0], [T.x, yHi, 5 * k]]) {
+      const [a, b] = raw(x, y, z);
+      x0 = Math.min(x0, a);
+      x1 = Math.max(x1, a);
+      y0 = Math.min(y0, b);
+      y1 = Math.max(y1, b);
+    }
+    const pad = 18;
+    const F = Math.min((w - 2 * pad) / (x1 - x0), (h - 2 * pad) / (y1 - y0));
+    const ox = (w - (x1 - x0) * F) / 2 - x0 * F;
+    const oy = (h - (y1 - y0) * F) / 2 - y0 * F;
+    return (x, y, z = 0) => {
+      const [a, b, d] = raw(x, y, z);
+      return { sx: ox + a * F, sy: oy + b * F, s: F / d, d };
+    };
+  }
+
+  draw3d(sim, opts, k) {
+    const g = this.g;
+    const P = this.camera3d(sim, k);
+    const w = this.c.clientWidth;
+    const h = this.c.clientHeight;
+    const W = FIELD.width;
+    const yLo = sim.T.y - 7;
+    // sky behind the far end, once tilted
+    g.fillStyle = `rgba(214,228,240,${k})`;
+    g.fillRect(0, 0, w, h);
+    const poly = (pts, fill, stroke, lw = 1) => {
+      g.beginPath();
+      pts.forEach(([x, y, z], i) => {
+        const q = P(x, y, z || 0);
+        if (i) g.lineTo(q.sx, q.sy);
+        else g.moveTo(q.sx, q.sy);
+      });
+      g.closePath();
+      if (fill) {
+        g.fillStyle = fill;
+        g.fill();
+      }
+      if (stroke) {
+        g.strokeStyle = stroke;
+        g.lineWidth = lw;
+        g.stroke();
+      }
+    };
+    const line = (pts, stroke, lw = 1, dash = null) => {
+      g.beginPath();
+      pts.forEach(([x, y, z], i) => {
+        const q = P(x, y, z || 0);
+        if (i) g.lineTo(q.sx, q.sy);
+        else g.moveTo(q.sx, q.sy);
+      });
+      g.strokeStyle = stroke;
+      g.lineWidth = lw;
+      if (dash) g.setLineDash(dash);
+      g.stroke();
+      g.setLineDash([]);
+    };
+    const ring = (x, y, r, stroke, lw = 2, fill = null, dash = null) => {
+      const pts = [];
+      for (let i = 0; i <= 24; i++) pts.push([x + r * Math.cos((i / 24) * 2 * Math.PI), y + r * Math.sin((i / 24) * 2 * Math.PI), 0]);
+      if (fill) poly(pts, fill, null);
+      line(pts, stroke, lw, dash);
+    };
+
+    // field: grass in 5 yd bands, end zone, lines
+    const ez = FIELD.length - FIELD.endzone;
+    for (let y = Math.floor(yLo / (5 * YD)) * 5 * YD, i = 0; y < ez; y += 5 * YD, i++) {
+      poly([[0, Math.max(y, yLo)], [W, Math.max(y, yLo)], [W, Math.min(y + 5 * YD, ez)], [0, Math.min(y + 5 * YD, ez)]], Math.round(y / (5 * YD)) % 2 ? COL.grass : COL.grass2);
+    }
+    poly([[0, ez], [W, ez], [W, FIELD.length], [0, FIELD.length]], COL.endzone);
+    for (let yd = 5; yd * YD < FIELD.length; yd += 5) {
+      const y = yd * YD;
+      if (y < yLo) continue;
+      line([[0, y], [W, y]], COL.faint, 1);
+    }
+    line([[0, ez], [W, ez]], COL.line, 2);
+    poly([[0, yLo], [W, yLo], [W, FIELD.length], [0, FIELD.length]], null, COL.line, 2);
+    g.font = '11px system-ui, sans-serif';
+    g.textAlign = 'right';
+    g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(255,255,255,0.7)';
+    for (let yd = 10; yd * YD < FIELD.length; yd += 10) {
+      if (yd * YD < yLo) continue;
+      const q = P(0, yd * YD);
+      g.fillText(`${yd}`, q.sx - 4, q.sy);
+    }
+
+    // on the ground: trails, target, reads
+    if (opts.trails && sim.trail) {
+      for (const [who, col] of [['cut', COL.cut], ['def', COL.def]]) {
+        const tr = sim.trail[who];
+        if (tr && tr.length > 1) line(tr.map((q) => [q.x, q.y, 0]), col, 2);
+      }
+    }
+    if (sim.disc?.target) ring(sim.disc.target.x, sim.disc.target.y, 1.0, 'rgba(255,255,255,0.8)', 2);
+    if (opts.reads && sim.phase === 'flight' && sim.reads) {
+      for (const [who, col] of [['cut', COL.cut], ['def', COL.def]]) {
+        const r = sim.reads[who];
+        if (!r) continue;
+        ring(r.x, r.y, Math.max(0.4, r.r), col, 2, null, [5, 4]);
+        const q = P(r.x, r.y);
+        g.fillStyle = col;
+        g.beginPath();
+        g.ellipse(q.sx, q.sy, Math.max(3, 0.35 * q.s), Math.max(1.5, 0.15 * q.s), 0, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    if (sim.outcome?.at && sim.outcome.type !== 'pick') ring(sim.outcome.at.x, sim.outcome.at.y, 1.2, sim.outcome.type === 'complete' ? '#1f6f5c' : '#c8412f', 3);
+
+    // the flight: its shadow on the ground, then the path in the air
+    const path = sim.discPath || [];
+    const now = sim.discNow();
+    let kNow = path.length - 1;
+    if (now && !sim.outcome) {
+      let bd = Infinity;
+      path.forEach((q, i) => {
+        const dd = Math.hypot(q.x - now.x, q.y - now.y, q.z - now.z);
+        if (dd < bd) {
+          bd = dd;
+          kNow = i;
+        }
+      });
+    }
+    if (path.length > 1) {
+      line(path.map((q) => [q.x, q.y, 0]), 'rgba(0,0,0,0.18)', 2);
+      line(path.slice(kNow).map((q) => [q.x, q.y, q.z]), 'rgba(255,255,255,0.65)', 2, [6, 5]);
+      line(path.slice(0, kNow + 1).map((q) => [q.x, q.y, q.z]), 'rgba(255,255,255,0.95)', 2.5);
+    }
+
+    // people and the disc, farthest first
+    const items = this.peopleList(sim).map((p) => {
+      const q = P(p.x, p.y);
+      return { d: q.d, draw: () => this.figure({ ...p, at: { sx: q.sx, sy: q.sy, s: q.s, H: Math.max(7, 1.8 * q.s) } }) };
+    });
+    let d = now;
+    if (sim.outcome && sim.outcome.at && sim.outcome.type !== 'incomplete' && sim.outcome.type !== 'pick') d = { ...sim.outcome.at, z: now ? now.z : 1 };
+    if (d) {
+      const q = P(d.x, d.y, d.z);
+      items.push({
+        d: q.d - 0.3,
+        draw: () => {
+          const gq = P(d.x, d.y, 0);
+          // shadow, and a line down to it
+          g.fillStyle = 'rgba(0,0,0,0.3)';
+          g.beginPath();
+          g.ellipse(gq.sx, gq.sy, Math.max(3, 0.25 * gq.s), Math.max(1.5, 0.1 * gq.s), 0, 0, Math.PI * 2);
+          g.fill();
+          g.strokeStyle = 'rgba(255,255,255,0.75)';
+          g.lineWidth = 1.5;
+          g.setLineDash([3, 3]);
+          g.beginPath();
+          g.moveTo(gq.sx, gq.sy);
+          g.lineTo(q.sx, q.sy);
+          g.stroke();
+          g.setLineDash([]);
+          const r = Math.max(4, 0.3 * q.s);
+          g.fillStyle = COL.disc;
+          g.strokeStyle = '#222';
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.ellipse(q.sx, q.sy, r, r * 0.45, 0, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          g.fillStyle = '#fff';
+          g.font = 'bold 12px system-ui, sans-serif';
+          g.textAlign = 'left';
+          g.strokeStyle = 'rgba(0,0,0,0.55)';
+          g.lineWidth = 3;
+          const label = `${(d.z / 0.3048).toFixed(1)} ft`;
+          g.strokeText(label, q.sx + r + 5, q.sy - 6);
+          g.fillText(label, q.sx + r + 5, q.sy - 6);
+        },
+      });
+    }
+    items.sort((a, b) => b.d - a.d);
+    for (const it of items) it.draw();
   }
 
   // Side view of the throw along the bottom of the field: the disc's height
@@ -543,6 +775,13 @@ export class Renderer {
 
   // ---- people ----------------------------------------------------------------
   people(sim) {
+    const list = this.peopleList(sim);
+    // farther downfield first, so nearer figures overlap them
+    list.sort((a, b) => b.y - a.y);
+    for (const p of list) this.figure(p);
+  }
+
+  peopleList(sim) {
     const list = [];
     const t = sim.t;
     for (const o of sim.obstacles) list.push({ x: o.x, y: o.y, col: COL.stack, arms: 'ready', id: 'stack', t });
@@ -556,18 +795,18 @@ export class Renderer {
     const pc = sim.pose?.cut || {};
     list.push({ ...sim.def, ...pd, col: COL.def, arms: 'out', id: 'def', t });
     list.push({ ...sim.cut, ...pc, col: COL.cut, arms: 'run', id: 'cut', t });
-    // farther downfield first, so nearer figures overlap them
-    list.sort((a, b) => b.y - a.y);
-    for (const p of list) this.figure(p);
+    return list;
   }
 
   // A cartoon figure in the style of a restroom-sign person, standing on its
   // spot on the field. Runs, plants, stutters, jumps and lays out.
+  // p.at (3D view): {sx, sy} screen spot of the feet, s px per metre there, H height in px.
   figure(p) {
     const g = this.g;
-    const H = this.figH;
-    const gx = this.X(p.x);
-    const gy = this.Y(p.y);
+    const H = p.at ? p.at.H : this.figH;
+    const gx = p.at ? p.at.sx : this.X(p.x);
+    const gy = p.at ? p.at.sy : this.Y(p.y);
+    const S = p.at ? p.at.s : this.sc; // px per metre
     const vx = p.vx || 0;
     const vy = -(p.vy || 0); // screen y is down
     const s = Math.hypot(vx, vy);
@@ -579,7 +818,7 @@ export class Renderer {
     this.facing.set(p.id, face);
     const side = s > 0.3 ? Math.abs(vx) / s : 0; // 1 = running across the screen
     const run = clamp(s / 6, 0, 1);
-    const lift = (p.lift || 0) * LIFT * this.sc;
+    const lift = (p.lift || 0) * (p.at ? 1 : LIFT) * S; // true height in 3D
 
     // shadow on the ground
     g.fillStyle = `rgba(0,0,0,${0.28 - Math.min(0.14, lift / 120)})`;
@@ -612,7 +851,7 @@ export class Renderer {
       const len = (1 - ease) + ease * flatLen;
       axX = (axX / am) * len;
       axY = (axY / am) * len;
-      const air = age < 0.3 ? Math.sin((Math.PI * age) / 0.3) * 0.35 * this.sc : 0; // off the ground
+      const air = age < 0.3 ? Math.sin((Math.PI * age) / 0.3) * 0.35 * S : 0; // off the ground
       const up = air + ease * H * 0.08;
       // across the body, for spreading legs and arms
       const pxx = -axY / (Math.hypot(axX, axY) || 1);
