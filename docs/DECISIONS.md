@@ -7,6 +7,7 @@ during implementation that he hasn't reviewed yet. When he confirms or changes o
 
 | Date | Decision |
 |---|---|
+| 2026-12-19 | Huck targets: a 45 yd huck to a receiver with 4 yd of separation should be completed about 60% of the time by an average thrower, 70% good, 80% very good, 90% elite. (Not yet met: see PLAN, *In progress*.) |
 | 2026-12-19 | A route editor for cutters: predefine a cut with movements, and the receiver runs that route until the disc is in the air. |
 | 2026-12-19 | Disc reading is an important player attribute. Each player shows a circle in their colour (an eye icon) where they think the disc will land. |
 | 2026-12-18 | Record decisions, plans and tests in the repo as they happen, so work survives resets. Propose good practices as additions to the shared Jay web apps template, for his approval. |

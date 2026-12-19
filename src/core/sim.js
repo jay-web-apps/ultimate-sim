@@ -578,22 +578,27 @@ export class Sim {
   // Earliest point on the disc's path the player can get to in time.
   // allOut = willing to jump or lay out for it; otherwise a routine catch.
   // Returns {x, y, z, t (disc time there), slack}.
-  // The path is the one the player believes in: the true one shifted by their
-  // misread `off` ({ox, oy}, see readOf).
+  // The path is the one the player believes in: the true one bent toward their
+  // misread `off` ({ox, oy}, see readOf). They see where the disc is now, so the
+  // bend is nothing at the present and all of `off` at the landing: a misread is
+  // about where it is going, not where it is.
   intercept(p, A, allOut, extra = 0, off = null) {
     const s0 = this.disc.samples;
     const tf = this.t - this.disc.t0;
     const zMax = (allOut ? A.standZ + A.jump * approach(this.runIn(A)) - 0.03 : A.standZ) + extra;
     const ox = off ? off.ox : 0;
     const oy = off ? off.oy : 0;
+    const tL = s0[s0.length - 1].t;
+    const ahead = Math.max(1e-3, tL - tf);
     let best = null;
     let late = Infinity;
     for (let i = 0; i < s0.length; i += 2) {
       const s = s0[i];
       if (s.t < tf) continue;
       if (s.z > zMax || s.z < 0.15) continue;
-      const x = s.x + ox;
-      const y = s.y + oy;
+      const w = Math.min(1, (s.t - tf) / ahead);
+      const x = s.x + ox * w;
+      const y = s.y + oy * w;
       const hr = allOut ? reachFor(A, s.z - extra, this.runIn(A)) : A.reach;
       const tt = timeToReach(p, A, x, y, 0, hr * 0.8);
       const slack = s.t - tf - tt;

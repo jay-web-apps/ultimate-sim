@@ -10,10 +10,25 @@ to both Jay web app templates on 2026-12-19.
 **Last finished (2026-12-19):** route editor (pace, waits, built-in and saved cuts, routes move with the cutter)
 and disc reading (attribute, misread model, eye icons). See *Built*.
 
-**Not done yet / open:** see *Known limitations* and *Next ideas* below. Worth raising with Jason: hucks are judged
-almost hopeless, so deep routes are never thrown to (see limitations).
+**Not done yet / open:** see *In progress* (huck calibration) and *Known limitations*.
 
-**Next step that needs no approval:** none queued. Ask Jason what's next.
+**Next step:** waiting on Jason's answer about the trailing defender (see *In progress*).
+
+## In progress: huck calibration (Jason's targets, 2026-12-19)
+
+Target: 45 yd huck, receiver 4 yd clear of a trailing defender: average 60%, good 70%, very good 80%, elite 90%.
+Measure with `node tools/huck.mjs [reps]` (cutter already sprinting deep, defender 4 yd behind, no stack defenders,
+the thrower made to throw its best option once the cutter is 22 yd out).
+
+- [x] Built `tools/huck.mjs`.
+- [x] Found and fixed a disc-reading bug: a misread shifted the whole flight, including the part rising past the
+      player, so cutters braked for phantom catches. With a perfect throw, 70% readers went from 12/40 to 39/40.
+- [ ] Trailing defender: 38–47% at every accuracy, about half of reps blocked; a perfect thrower 9/40. Every huck the thrower can time to the cutter is a
+      flat throw (apex about 3.2 m), so the disc passes over the trailing defender within jumping reach; the cutter
+      sees the defender "beating" it there, stops its run and comes back to contest, and the defender blocks it.
+      Asked Jason: should a defender sprinting with their back to the thrower get a harder time timing a jump on a disc
+      coming over their shoulder, and should the cutter keep running when the catch ahead is clear?
+- [ ] Then tune throw error (`sigmaBase`/`sigmaPerM`/`sigmaPerM2`) and thrower presets (add "very good") to the targets.
 
 ## Built
 
@@ -42,9 +57,9 @@ almost hopeless, so deep routes are never thrown to (see limitations).
 - The thrower's read checks stack defenders against a straight line, so throws bent around them are judged a little harshly.
 - The bend the user draws is matched only approximately; strong bends come out shallower.
 - Upside-down throw physics are a guess.
-- Hucks look nearly hopeless to the thrower: a 45–50 yd throw to a cutter 4 yd clear of a trailing defender is read at
-  about 10%, so straight deep routes stall against every defense. Cause: throw error per axis is about 3.7 m at 45 m
-  (`sigmaPerM2`, an unreviewed choice). Needs Jason's view on real huck completion rates before changing.
+- Hucks look nearly hopeless to the thrower, so straight deep routes stall against every defense. Two causes: throw
+  error per axis is about 3.4 m at 41 m (`sigmaPerM2`), and the trailing defender gets too many plays on hucks (see
+  *In progress*).
 - The thrower assumes the cutter reads the disc perfectly, so it is overconfident with a poor reader.
 - Defender disc reading has no measurable effect yet (the AI thrower rarely gives the defender a play).
 - No endurance, one cutter, mark has no body.
@@ -67,4 +82,6 @@ almost hopeless, so deep routes are never thrown to (see limitations).
 - `tools/shots.mjs` must not pass a clip unless asked: a clip is in page coordinates, so on a scrolled phone page it
   captures blank space.
 - `innerText` of a hidden element still returns its old text: check `style.display` before trusting the banner.
+- Test a behaviour with a perfect thrower (`skill` 50) first: it separates accuracy from everything else. That is how
+  the disc-reading bug and the trailing-defender problem showed up while calibrating hucks.
 - Mid-flight "picks" were an artifact of collision rules, not cutter behaviour: check where a stat comes from before tuning around it.

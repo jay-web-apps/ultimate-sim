@@ -17,15 +17,19 @@ and update the baselines when they move (with the date and the reason).
 
 ## Baselines
 
-### Defenses (`batch.mjs 40`, default settings), 2026-12-19, after disc reading
+### Defenses (`batch.mjs 40`, default settings), 2026-12-19, after the misread fix
 
 | Defense | Completion | Under thrown | Value | Read → actual | Picks |
 |---|---|---|---|---|---|
-| Deny under | 83% | 98% | 0.571 | 93% → 83% | 0% |
+| Deny under | 85% | 98% | 0.605 | 93% → 85% | 0% |
 | Deny deep | 93% | 100% | 0.681 | 95% → 93% | 0% |
-| Deny both | 85% | 93% | 0.591 | 95% → 85% | 0% |
+| Deny both | 90% | 93% | 0.660 | 95% → 90% | 0% |
 
-Why it moved: players now misread the disc (default 70%), mostly showing as more misses (15% vs deny under). With
+Why it moved: a misread now bends only the part of the flight still to come, so players no longer brake for phantom
+catches. Now close to perfect reading (87 / 93 / 90%). Route cuts unchanged.
+
+Before that fix (same day, first disc-reading version): 83% / 93% / 85%, value 0.571 / 0.681 / 0.591.
+Why that moved: players now misread the disc (default 70%), mostly showing as more misses (15% vs deny under). With
 perfect reading (`cread=1 dread=1`, 30 reps) it is 87% / 93% / 90%; the rest of the gap to the old baseline is the
 random stream changing (each throw now draws reading errors). Cutter reading 30%: deny under 70%, deny both 77%.
 Defender reading 30% vs 70%: no difference.
@@ -46,7 +50,15 @@ Previous (2026-12-18 12:23Z, before stack defenders, 40 reps): deny under 89% (8
 
 ### Thrower calibration (`calibdepth.mjs`), 2026-12-19
 
-Under: estimated 95%, actual 92% (n 116; was 97% before disc reading). Deep: estimated 84%, actual 67% (n 3).
+Under: estimated 95%, actual 94% (n 116; 92% before the misread fix, 97% before disc reading). Deep: estimated 84%,
+actual 67% (n 3).
+
+### Hucks (`huck.mjs 60`), 2026-12-19, after the misread fix
+
+45 yd huck, receiver 4 yd clear. Target (Jason): 60 / 70 / 80 / 90% for average / good / very good / elite.
+Now (46 yd, 4.1 yd separation): average 38%, good 45%, very good 47%, elite 40%; the thrower expects 17–19%. About
+half of all reps are blocks by the trailing defender, whatever the accuracy. A perfect thrower (`skill` 50) picks a
+slightly longer throw and completes 9/40 (20 blocks). On a perfect 45 yd throw the defender couldn't reach (an earlier version of the test, seeds 9000+), a 70% reader catches 39/40 and a 30% reader 34/40.
 
 ### Smoke (`smoke.mjs`), 2026-12-19
 
@@ -60,5 +72,6 @@ Sim step average 10.9 ms, worst 97 ms (unchanged by disc reading).
 ## Debug tools
 
 `pickdbg.mjs` (where picks happen), `missdbg2.mjs` (why throws miss), `contest.mjs` (does the defender get plays),
+`huck.mjs` (45 yd huck by thrower level; its `huck()` takes a trace flag and a config tweak),
 `trace.mjs` / `onethrow.mjs` (one throw in detail), `cushion.mjs` (deny-deep cushion sweep), `calib.mjs`, `readdbg.mjs`,
 `gustfit.mjs`, `windchk.mjs`.
