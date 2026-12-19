@@ -35,7 +35,11 @@ Each stack player has a defender standing on their force side. They don't move, 
 - During the flight, whoever is nearer the landing spot holds their ground and the other cannot run through them.
 - A defender sprinting away from the thrower reacts to the release later than one who can see it.
 - The thrower's read considers short, long and wide misses separately, and assumes the defender keeps shadowing the cutter and can jump at a disc passing overhead.
-- Throw error grows with the square of distance, so hucks are far less reliable than short passes. Throw and hold are compared on the same net-value scale.
+- Throw error grows with distance, steeply past about 25 m, so hucks are far less reliable than short passes; it is fitted so a 45 yd huck to a receiver 4 yd clear is caught about 60 / 70 / 80 / 90% of the time for average / good / very good / elite throwers (`node tools/huck.mjs`). Throw and hold are compared on the same net-value scale.
+- A jump at a disc coming over the shoulder of a running player is much less sure, so a trailing defender rarely gets a hand on a well-led huck, and the cutter keeps running to a clear catch rather than coming back to contest it.
+
+## Seeing height
+The disc is drawn larger and lifted off its shadow as it rises. During and after a throw, the **height strip** along the bottom of the field shows the flight from the side (height in feet against distance in yards), with a bar for each player at their distance along the throw: solid up to their standing reach, pale up to the top of a good jump, faded the further they are to the side of the disc's line. Turn it off under Show.
 
 ## Reading the disc
 Disc reading (0–100%, cutter and defender) is how well a player judges where a disc in the air will come down. A poor reader's guess is off in two ways: they partly extrapolate the disc's current flight in a straight line, missing its curve and the way it slows, and they misjudge it at random by an amount that grows with how far the disc still has to go. Both errors shrink to nothing as the disc comes down. AI players chase the path they believe in, so a misread shows up by itself: arriving late, overrunning, or having to jump or lay out. During the flight each AI player shows an eye in their colour where they think the disc will land, inside a circle as wide as they are unsure. A player you control shows none; you read it yourself.

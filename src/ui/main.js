@@ -50,6 +50,7 @@ simWorker.onmessage = (e) => {
   if (m.type !== 'snap' || m.gen !== gen) return;
   if (m.heat) heat = m.heat;
   m.planPaths ??= sim && sim.gen === m.gen ? sim.planPaths : [];
+  if (m.disc) m.discPath ??= sim && sim.gen === m.gen ? sim.discPath : null;
   if (m.outcome && !(sim && sim.outcome)) {
     doneAt = performance.now();
     if (m.outcome.type === 'pick') onPick();
@@ -777,6 +778,7 @@ function frame(now) {
           stance: $('showStance').checked,
           route: control().cutter === 'route' ? routeAbs() : null,
           reads: $('showReads').checked,
+          heights: $('showHeights').checked,
           setup: atSetup(),
           aim,
         },
@@ -866,7 +868,7 @@ function restartSoon(ms) {
   clearTimeout(restartTimer);
   restartTimer = setTimeout(restart, ms);
 }
-const SHOW = ['showHeat', 'showPlan', 'showTrails', 'showStance', 'showReads'];
+const SHOW = ['showHeat', 'showPlan', 'showTrails', 'showStance', 'showReads', 'showHeights'];
 for (const el of document.querySelectorAll('.panel input, .panel select')) {
   if (el.id === 'trials' || el.id === 'upside' || el.id === 'routeLib') continue;
   if (SHOW.includes(el.id)) {

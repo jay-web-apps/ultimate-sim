@@ -7,6 +7,7 @@ import { evalCatchPoint, holdValue, throwerAccepts } from '../core/evaluate.js';
 import { timeToReach } from '../core/physics.js';
 import { stanceSpot } from '../core/agents.js';
 import { solveThrow } from '../core/aim.js';
+import { BLOCK_EXTRA } from '../core/contest.js';
 
 let sim = null;
 let gen = 0;
@@ -17,6 +18,7 @@ let acc = 0;
 let last = performance.now();
 let heatK = -99;
 let planStart = -1;
+let pathT0 = -1;
 let inputNow = { pad: [0, 0], jump: 0, dive: 0, stutter: 0 };
 
 // For every spot on the open side: if the cutter ran there right now and the
@@ -72,7 +74,17 @@ function post(force) {
     routeIdx: s.routeIdx,
     // where each AI player thinks the disc will come down
     reads: s.reads,
+    // how high each player can get a hand: standing, and at the top of a good jump
+    reach: {
+      cut: { stand: s.cutA.standZ, top: s.cutA.standZ + s.cutA.jump },
+      def: { stand: s.defA.standZ + BLOCK_EXTRA, top: s.defA.standZ + s.defA.jump + BLOCK_EXTRA },
+    },
   };
+  // The whole flight, once per throw (for the height strip).
+  if (s.disc && (force || s.disc.t0 !== pathT0)) {
+    pathT0 = s.disc.t0;
+    snap.discPath = s.disc.samples.filter((q, i) => i % 3 === 0).map((q) => ({ x: q.x, y: q.y, z: q.z, t: q.t }));
+  }
   // The bulky parts only go when they change.
   if (s.plan && (force || s.plan.start !== planStart)) {
     planStart = s.plan.start;
@@ -96,6 +108,7 @@ function restart(cfg, g) {
   acc = 0;
   heatK = -99;
   planStart = -1;
+  pathT0 = -1;
   post(true);
 }
 

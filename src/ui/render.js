@@ -70,6 +70,160 @@ export class Renderer {
     this.people(sim);
     this.discDraw(sim);
     if (sim.outcome?.at && sim.outcome.type !== 'pick') this.mark(sim.outcome.at, sim.outcome.type === 'complete' ? '#1f6f5c' : '#c8412f');
+    if (opts.heights && sim.disc && sim.discPath && sim.discPath.length > 1) this.heights(sim);
+  }
+
+  // Side view of the throw along the bottom of the field: the disc's height
+  // against distance, and a bar for each player showing how high they can get a
+  // hand (solid: standing; pale: at the top of a good jump), placed where they
+  // are along the throw and faded the further they are off its line.
+  heights(sim) {
+    const g = this.g;
+    const P = sim.discPath;
+    const w = this.c.clientWidth;
+    const h = this.c.clientHeight;
+    const narrow = w < 520;
+    const H = narrow ? 84 : clamp(h * 0.2, 96, 150);
+    const x0 = 8;
+    const x1 = w - 8;
+    const y0 = h - H - 8;
+    const padL = 34;
+    const padR = 14;
+    const padT = 18;
+    const padB = 18;
+    // distance travelled along the ground
+    const s = [0];
+    for (let i = 1; i < P.length; i++) s.push(s[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y));
+    const Send = Math.max(5, s[s.length - 1]);
+    const R = sim.reach || { cut: { stand: 2.3, top: 2.9 }, def: { stand: 2.4, top: 3.0 } };
+    // Where a point on the ground is along the throw (distance from the release,
+    // on the line from release to landing) and how far to the side of it.
+    const L = P[P.length - 1];
+    const cl = Math.hypot(L.x - P[0].x, L.y - P[0].y) || 1;
+    const ux = (L.x - P[0].x) / cl;
+    const uy = (L.y - P[0].y) / cl;
+    const k0 = Send / cl; // a curved path is a little longer than its chord
+    const along = (p) => {
+      const a = (p.x - P[0].x) * ux + (p.y - P[0].y) * uy;
+      return { s: Math.max(0, a) * k0, off: Math.abs((p.x - P[0].x) * uy - (p.y - P[0].y) * ux) };
+    };
+    // room for players beyond the landing spot
+    let S = Send;
+    for (const who of ['cut', 'def']) if (sim[who]) S = Math.max(S, along(sim[who]).s + 2);
+    let zMax = Math.max(3.6, R.cut.top + 0.4, R.def.top + 0.4);
+    for (const q of P) zMax = Math.max(zMax, q.z * 1.12);
+    const SX = (d) => x0 + padL + (d / S) * (x1 - x0 - padL - padR);
+    const base = y0 + H - padB;
+    const SZ = (z) => base - (z / zMax) * (H - padT - padB);
+
+    // panel
+    g.fillStyle = 'rgba(250,250,248,0.97)';
+    g.strokeStyle = 'rgba(0,0,0,0.25)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.roundRect(x0, y0, x1 - x0, H, 8);
+    g.fill();
+    g.stroke();
+    g.font = '11px system-ui, sans-serif';
+    g.textBaseline = 'middle';
+    // height lines every 5 ft
+    const FT = 0.3048;
+    for (let ft = 0; ft * FT <= zMax; ft += 5) {
+      const y = SZ(ft * FT);
+      g.strokeStyle = ft === 0 ? 'rgba(60,110,60,0.9)' : 'rgba(0,0,0,0.08)';
+      g.lineWidth = ft === 0 ? 2 : 1;
+      g.beginPath();
+      g.moveTo(SX(0), y);
+      g.lineTo(x1 - padR, y);
+      g.stroke();
+      g.fillStyle = '#666';
+      g.textAlign = 'right';
+      g.fillText(`${ft} ft`, x0 + padL - 5, y);
+    }
+    // distance marks every 10 yd
+    g.textAlign = 'center';
+    g.fillStyle = '#888';
+    for (let yd = 10; yd * YD < S; yd += 10) g.fillText(`${yd} yd`, SX(yd * YD), base + 10);
+    g.textAlign = 'left';
+    g.fillStyle = '#444';
+    g.fillText(narrow ? 'Side view' : 'Side view of the throw · height', SX(0), y0 + 10);
+
+    // players' reach bars
+    const pose = sim.pose || {};
+    const notes = [];
+    for (const [who, col, label] of [['def', COL.def, 'D'], ['cut', COL.cut, 'C']]) {
+      const p = sim[who];
+      if (!p) continue;
+      const a = along(p);
+      const x = SX(a.s);
+      const fade = a.off < 1.5 ? 1 : Math.max(0.2, 1 - (a.off - 1.5) / 6);
+      const r = R[who];
+      g.globalAlpha = fade;
+      g.fillStyle = col;
+      g.globalAlpha = fade * 0.3;
+      g.fillRect(x - 4, SZ(r.top), 8, SZ(r.stand) - SZ(r.top));
+      g.globalAlpha = fade * 0.85;
+      g.fillRect(x - 4, SZ(r.stand), 8, base - SZ(r.stand));
+      const lift = pose[who]?.lift || 0;
+      if (lift > 0.02) {
+        // hand height right now, in the air
+        g.fillRect(x - 7, SZ(r.stand + lift) - 1.5, 14, 3);
+      }
+      g.globalAlpha = Math.max(fade, 0.7);
+      g.font = 'bold 11px system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.fillText(label, x, SZ(r.top) - 8);
+      g.globalAlpha = 1;
+      notes.push(a.off >= 2 ? `${label} ${Math.round(a.off / YD)} yd ${narrow ? 'off' : 'to the side'}` : `${label} on the line`);
+    }
+    g.font = '10px system-ui, sans-serif';
+    g.fillStyle = '#666';
+    g.textAlign = 'right';
+    g.fillText(notes.reverse().join(' · '), x1 - padR, y0 + 10);
+
+    // the flight: still to come dashed, flown solid
+    const now = sim.discNow();
+    let k = 0;
+    if (now) {
+      let bd = Infinity;
+      for (let i = 0; i < P.length; i++) {
+        const dd = Math.hypot(P[i].x - now.x, P[i].y - now.y) + Math.abs(P[i].z - now.z);
+        if (dd < bd) {
+          bd = dd;
+          k = i;
+        }
+      }
+    }
+    if (sim.outcome) k = P.length - 1;
+    g.lineWidth = 2;
+    g.strokeStyle = 'rgba(0,0,0,0.3)';
+    g.setLineDash([4, 4]);
+    g.beginPath();
+    for (let i = k; i < P.length; i++) (i === k ? g.moveTo : g.lineTo).call(g, SX(s[i]), SZ(P[i].z));
+    g.stroke();
+    g.setLineDash([]);
+    g.strokeStyle = '#333';
+    g.beginPath();
+    for (let i = 0; i <= k; i++) (i === 0 ? g.moveTo : g.lineTo).call(g, SX(s[i]), SZ(P[i].z));
+    g.stroke();
+    // the disc now (or where the play ended)
+    let dx = s[k];
+    let dz = P[k].z;
+    if (sim.outcome?.at && sim.outcome.type !== 'incomplete') {
+      dx = along(sim.outcome.at).s;
+      dz = now ? now.z : dz;
+    }
+    g.fillStyle = COL.disc;
+    g.strokeStyle = '#222';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.ellipse(SX(dx), SZ(dz), 6, 3, 0, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#222';
+    g.textAlign = 'left';
+    g.font = '11px system-ui, sans-serif';
+    g.fillText(`${(dz / FT).toFixed(1)} ft`, SX(dx) + 9, SZ(dz) - 8);
   }
 
   field(sim) {

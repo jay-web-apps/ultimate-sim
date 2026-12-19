@@ -7,6 +7,7 @@ during implementation that he hasn't reviewed yet. When he confirms or changes o
 
 | Date | Decision |
 |---|---|
+| 2026-12-19 | Publish the height strip (side view of the throw), and build a 3D view as an option. |
 | 2026-12-19 | Approved: a defender sprinting with their back to the throw has a harder time jumping for a disc that comes over their shoulder; the cutter keeps running to a clear catch rather than coming back to contest a long shot by the defender. Then tune to the huck targets. |
 | 2026-12-19 | Huck targets: a 45 yd huck to a receiver with 4 yd of separation should be completed about 60% of the time by an average thrower, 70% good, 80% very good, 90% elite. (Met 2026-12-19: 59 / 71 / 81 / 89%.) |
 | 2026-12-19 | A route editor for cutters: predefine a cut with movements, and the receiver runs that route until the disc is in the air. |
@@ -36,6 +37,7 @@ during implementation that he hasn't reviewed yet. When he confirms or changes o
 
 | Date | Choice | Why |
 |---|---|---|
+| 2026-12-19 | The height strip is on by default, shows only once a throw is in the air, spans the canvas width along the bottom, and places players by their distance along the release-to-landing line, fading those more than 1.5 m off it. Reach bars show the most a player could reach (standing, top of a good jump), not whether they get there in time. | Answers "how high is it compared with them?" at a glance; time-to-reach would clutter it. |
 | 2026-12-19 | Over the shoulder: a jump at a disc travelling the way a player runs loses up to 70% of its quality, scaled by how directly it comes from behind and the share of top speed they are running at. Applies to both players. | Jason's rule; 70% is a guess that, with the rules below, takes trailing-defender blocks on a 45 yd huck from about half to about 1 in 10 for a good thrower. |
 | 2026-12-19 | The cutter gives up a clear catch to contest early only when it judges the defender's play at least 50% likely to work; among catch points it takes the earliest the defender can't reach before the disc (0.15 s margin), else the one where the defender is latest. | Jason's "keep running"; the sim has no boxing out, so being there first isn't enough. |
 | 2026-12-19 | The thrower picks the flight path allowing for the defender running on at their current speed until they react. | It was picking line drives that passed right over a trailing defender. |

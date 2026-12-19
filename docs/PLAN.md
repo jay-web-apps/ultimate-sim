@@ -9,8 +9,16 @@ The docs setup is done, and the template additions (1–9) were approved and pus
 **Last finished (2026-12-19):** huck calibration to Jason's targets (see *Huck calibration* below), on top of the
 route editor and disc reading.
 
-**Open:** a 3D tilted view during the flight (Jason asked whether it is easy; answer and options given 2026-12-19,
-waiting on his choice). See also *Known limitations*.
+**Open:** a 3D tilted view during the flight (Jason approved 2026-12-19, after the height strip shipped). See
+*In progress* and *Known limitations*.
+
+## In progress: 3D view during the throw (approved 2026-12-19)
+
+- [ ] `render.draw3d`: a perspective camera behind the thrower; field, lines, players (the same figures, sized by
+      distance), the disc at its true height with its shadow, a line down to the ground, and the whole flight path.
+- [ ] Tilts from the flat view over about 0.6 s when the disc is released; flat again for the next rep.
+- [ ] Option under Show, on by default? (decide: off by default, so the flat view stays the norm.)
+- [ ] Phone and desktop screenshots, docs, release.
 
 ## Huck calibration (Jason's targets, 2026-12-19): done
 
@@ -47,6 +55,7 @@ defenders, and the thrower throws its own best option the first time that option
 | Contest | Swept checks along the flight; stand / timed jump / layout; approach speed sets jump height; blocking reaches a little higher than catching; body position during flight; tips. Stack defenders block discs passing within reach. | `contest.js`, `sim.resolveDisc` |
 | Picks | Running into a stack player or stack defender before the throw: "Pick" box, rep resets. | `sim.step`, `main.js` |
 | Route editor | Built-in cuts plus saved ones (browser storage); points with pace (sprint/run/jog), wait or stutter; a table to edit them; routes relative to the cutter's start. The cutter runs it until the disc is thrown, then plays the disc. | `sim.routeLeg`, `main.js` (route editor), `render.route` |
+| Height strip | Side view of the throw along the bottom of the field during and after a throw: flight height against distance, each player's standing and jumping reach where they are along the throw. Show → "Height strip". | `render.heights`, `sim-worker` (sends the flight path once per throw, and reach) |
 | Disc reading | `read` attribute; a misread = straight-line extrapolation + random error, both shrinking as the disc comes down; AI players chase the believed path; eye icons show each guess. | `sim.readOf`, `sim.intercept`, `render.reads` |
 | Play it yourself | Cutter: AI, route, or thumbstick. Defender: AI or thumbstick. Thrower: click target, draw bend, upside-down option. Drag starts and the covering spot. Jump, dive (propels and animates in its direction), stutter. Phones go full screen. | `src/ui/main.js`, `index.html` |
 | Drawing | Restroom-sign figures with elbows, running arm pump, marking arms, jumps, dives; disc grows with height. | `src/ui/render.js` |
