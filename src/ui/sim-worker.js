@@ -70,6 +70,8 @@ function post(force) {
     // where the defender will try to stay once the cutter moves
     coverSpot: s.strat.cover ? stanceSpot(s.T, s.cfg.openSide, s.cut.x, s.cut.y, s.strat.cover) : null,
     routeIdx: s.routeIdx,
+    // where each AI player thinks the disc will come down
+    reads: s.reads,
   };
   // The bulky parts only go when they change.
   if (s.plan && (force || s.plan.start !== planStart)) {

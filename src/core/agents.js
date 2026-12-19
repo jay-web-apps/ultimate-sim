@@ -75,7 +75,8 @@ export const PLANS = (() => {
 export function cutterAccel(c, A, leg, env) {
   let ax;
   let ay;
-  const v = leg.stutter ? 0.35 * A.vmax : A.vmax;
+  // pace: share of top speed for this leg (a drawn route can jog a leg)
+  const v = leg.stutter ? 0.35 * A.vmax : (leg.pace ?? 1) * A.vmax;
   if (!leg.dir) [ax, ay] = steerVelocity(c, 0, 0);
   else [ax, ay] = steerVelocity(c, leg.dir[0] * v, leg.dir[1] * v);
   [ax, ay] = avoidObstacles(c, env.obstacles, ax, ay);

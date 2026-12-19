@@ -37,11 +37,15 @@ Each stack player has a defender standing on their force side. They don't move, 
 - The thrower's read considers short, long and wide misses separately, and assumes the defender keeps shadowing the cutter and can jump at a disc passing overhead.
 - Throw error grows with the square of distance, so hucks are far less reliable than short passes. Throw and hold are compared on the same net-value scale.
 
+## Reading the disc
+Disc reading (0–100%, cutter and defender) is how well a player judges where a disc in the air will come down. A poor reader's guess is off in two ways: they partly extrapolate the disc's current flight in a straight line, missing its curve and the way it slows, and they misjudge it at random by an amount that grows with how far the disc still has to go. Both errors shrink to nothing as the disc comes down. AI players chase the path they believe in, so a misread shows up by itself: arriving late, overrunning, or having to jump or lay out. During the flight each AI player shows an eye in their colour where they think the disc will land, inside a circle as wide as they are unsure. A player you control shows none; you read it yourself.
+
 Diagnostics: `tools/contest.mjs` (does the defender get plays on the disc), `tools/calibdepth.mjs` (thrower's read vs results), `tools/cushion.mjs` (deny-deep cushion sweep).
 
 ## Playing it yourself ("Who plays")
 - On a phone, choosing to play a player goes full screen with the field on top and the controls below; the Full screen button does the same anywhere.
-- Cutter: AI, a route you draw (click points, drag them, double-click for a stutter step, right-click to delete), or you on the control pad.
+- Cutter: AI, a route, or you on the control pad.
+- Routes: pick a built-in cut (under, deep, in-out, out-in, jog-stutter-deep, stand-then-explode-under) or click points on the field. Drag a point to move it, double-click for a stutter step, right-click to delete. The table under the menu sets each leg's pace (sprint, run, jog) and a wait at a point (the cutter slows into it and stands). The cutter runs the route until the disc is thrown, then plays the disc. Routes are kept relative to the cutter's start, so they move when you drag the cutter and mirror when the force flips. "Save as…" keeps a cut in this browser.
 - Defender: AI, or you on the control pad. The pad is a round thumbstick below the field (push it any way, further for faster), or arrows / WASD, Space jump, Shift dive, F stutter (cutter only). A dive goes the way the stick is pushed (or the way you're running, with the stick centred): the player launches off the ground for about 0.3 s, adding speed that way, then lands and slides to a stop, about 2.5–3 m from a run. Momentum the other way can't be turned in one push, so diving back against your run only gets you about half a metre. You're back up after 1.2 s. The AI lays out toward the disc the same way.
 - Thrower: AI, or you. Click the target, draw the path to bend it, optionally upside down (hammer / scoober), then Throw. The release is solved for that shape in the wind; the thrower's accuracy sets how close the spot and the bend come out.
 - Before Play, drag the cutter and defender to set their starts and the red × to set the covering spot.
@@ -53,4 +57,6 @@ Diagnostics: `tools/contest.mjs` (does the defender get plays on the disc), `too
 - The thrower's completion estimates are calibrated overall in calm air, but are overconfident on hucks against a deep-side defender. The plan is to fit the "accurate" belief to the simulation's own outcomes, and then make self-assessment an offset from it.
 - One cutter, an immobile stack and stack defenders, no mark body, no endurance.
 - The thrower's read checks the stack defenders against a straight line to the target; a throw curved around them is judged a little more harshly than it really is.
+- The thrower judges a pass as if the cutter reads the disc perfectly, so with a poor-reading cutter the thrower is overconfident. Disc reading barely matters for the defender yet, because the AI thrower rarely gives them a play.
+- Hucks are judged nearly hopeless (a 45–50 yd throw to a cutter 4 yd clear: about 10%), so a deep route is almost never thrown to. This comes from the throw-error setting for long throws, which hasn't been checked against real hucks.
 - The upside-down throw uses the right-way-up disc coefficients with the lift reversed. It goes up and comes down steeply as it should, but it isn't fitted to real hammer data.

@@ -25,6 +25,7 @@ export function defaultAttrs(role) {
     jump: 0.6, // vertical jump with a good approach, m (standing still gets ~70% of it)
     layout: 1.0, // extra horizontal reach when laying out, m
     timing: 0.7, // 0..1, how well jumps are timed to peak as the disc arrives
+    read: 0.7, // 0..1, disc reading: how well they judge where a disc in flight will come down
   };
   if (role === 'cutter') return { ...base, reaction: 0.12, catch: 0.98 };
   return {
@@ -75,7 +76,9 @@ export function defaultConfig() {
     // Who controls each player: 'ai', or for the cutter 'route' (runs cfg.route)
     // or 'pad', for the defender 'pad', for the thrower 'user'.
     control: { cutter: 'ai', defender: 'ai', thrower: 'ai' },
-    route: [], // [{x, y, stutter}] field coordinates, for control.cutter = 'route'
+    // For control.cutter = 'route': points in field coordinates, run in order.
+    // pace = share of top speed on the way there; wait = seconds to stand there; stutter = stutter step on arrival.
+    route: [], // [{x, y, stutter, pace, wait}]
     cutterReadsDefender: true,
     weather: { windSpeed: 0, windDir: 0, rain: 0, gust: 0.2 }, // windDir: deg, 0 = blowing downfield; gust = gust sd / wind speed
     planner: { horizon: 2.4, replanEvery: 0.2, evalEvery: 0.2 },

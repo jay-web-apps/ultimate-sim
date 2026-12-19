@@ -1,4 +1,4 @@
-import { defaultConfig, DEFENSE_PRESETS, YD, MPH } from '../core/config.js';
+import { defaultConfig, DEFENSE_PRESETS, YD, MPH, FIELD } from '../core/config.js';
 import { Renderer } from './render.js';
 import { VERSION } from '../version.js';
 
@@ -15,9 +15,26 @@ let dirty = true; // something changed that needs a redraw
 let doneAt = 0;
 
 // Things set by dragging on the field rather than by sliders.
-let route = []; // [{x, y, stutter}]
+// The cutter's route, relative to where the cutter starts: a = metres toward the open side, b = metres downfield.
+// So it moves with the cutter and mirrors when the force flips. pace = share of top speed on the way to the
+// point; wait = seconds to stand there; stutter = stutter step on arrival.
+let route = []; // [{a, b, pace, wait, stutter}]
 let cutStart = null; // {depth, lateral} in metres, or null for the default
 let aim = null; // the user's throw being set up: {target, pts, bend, preview}
+
+// Route points <-> field coordinates.
+function routeOrigin() {
+  const cs = cutStart || defaultConfig().cutterStart;
+  return { x: FIELD.width / 2 + cs.lateral * num('openSide'), y: FIELD.length / 2 + cs.depth, os: num('openSide') };
+}
+function routeAbs() {
+  const o = routeOrigin();
+  return route.map((p) => ({ x: o.x + p.a * o.os, y: o.y + p.b, stutter: !!p.stutter, pace: p.pace ?? 1, wait: p.wait || 0 }));
+}
+function toRel(f) {
+  const o = routeOrigin();
+  return { a: (f.x - o.x) * o.os, b: f.y - o.y };
+}
 
 // The simulation runs in a worker; this thread only draws.
 const simWorker = new Worker(new URL('./sim-worker.js', import.meta.url), { type: 'module' });
@@ -56,6 +73,7 @@ const fmt = {
   cCatch: (v) => `${Math.round(v * 100)}%`,
   cHigh: (v) => `${v} ft`, dHigh: (v) => `${v} ft`,
   cTiming: (v) => `${Math.round(v * 100)}%`, dTiming: (v) => `${Math.round(v * 100)}%`,
+  cRead: (v) => `${Math.round(v * 100)}%`, dRead: (v) => `${Math.round(v * 100)}%`,
   dBite: (v) => (v < 0.15 ? 'disciplined' : v > 0.7 ? `${Math.round(v * 100)}% (bites hard)` : `${Math.round(v * 100)}%`),
   dReact: (v) => `${v.toFixed(2)} s`, dAnt: (v) => `${Math.round(v * 100)}%`,
   tSkill: (v) => `${v.toFixed(2)}×`, tRelease: (v) => `${v.toFixed(2)} s`,
@@ -121,7 +139,7 @@ function readConfig() {
   };
   cfg.cutterReadsDefender = $('reads').checked;
   cfg.control = control();
-  cfg.route = route.map((p) => ({ ...p }));
+  cfg.route = routeAbs();
   if (cutStart) {
     cfg.cutterStart = { ...cutStart };
     cfg.exactStart = true;
@@ -133,6 +151,7 @@ function readConfig() {
   c.aBrake = c.aGrip = num('cCut');
   c.catch = num('cCatch');
   c.timing = num('cTiming');
+  c.read = num('cRead');
   // Catch height is the highest point a player can reach with a good jump.
   // Their standing reach is that less their jump.
   c.standZ = num('cHigh') * FT - c.jump;
@@ -144,6 +163,7 @@ function readConfig() {
   d.reaction = num('dReact');
   d.anticipation = num('dAnt');
   d.timing = num('dTiming');
+  d.read = num('dRead');
   d.bite = num('dBite');
   cfg.thrower.skill = num('tSkill');
   cfg.thrower.releaseDelay = num('tRelease');
@@ -185,12 +205,13 @@ function syncControl() {
   // On a phone, playing a player goes full screen: field above, controls below.
   if ((padWho || cc.thrower === 'user') && phone()) setFullscreen(true);
   $('bStutter').hidden = padWho !== 'cut';
-  $('clearRoute').hidden = cc.cutter !== 'route';
+  $('routeEd').hidden = cc.cutter !== 'route';
+  if (cc.cutter === 'route') renderRouteTable();
   $('upside').closest('label').style.display = cc.thrower === 'user' ? '' : 'none';
   const help = [
     'Before you press Play, drag the cutter or the defender to set where they start, and drag the red × to set where the defender covers from.',
   ];
-  if (cc.cutter === 'route') help.push('Route: click the field to add points for the cutter to run through; drag a point to move it, double-click it for a stutter step there (S), right-click to delete it.');
+  if (cc.cutter === 'route') help.push('Route: pick a cut below, or click the field to add points for the cutter to run through. Drag a point to move it, double-click it for a stutter step (S), right-click to delete it. In the table, set how fast each leg is run and whether the cutter stops and waits at a point. The cutter runs the route until the disc is thrown, then plays the disc. The route moves with the cutter when you drag them.');
   if (padWho) {
     help.push(`Control pad (below the field): drag the round stick any way, or use the arrow keys / WASD (up = downfield), <b>Space</b> to jump, <b>Shift</b> to dive${padWho === 'cut' ? ', <b>F</b> to stutter-step (slow down as if cutting, then go)' : ''}. Jumps are best timed so you peak as the disc arrives, with a few steps of run-up. Try ½× speed, or pause and Step.`);
   }
@@ -347,7 +368,10 @@ const near = (a, b, m) => a && b && Math.hypot(a.x - b.x, a.y - b.y) < m;
 function hitTest(f) {
   const tol = Math.max(1.0, 12 / renderer.sc);
   if (atSetup()) {
-    for (let i = route.length - 1; i >= 0; i--) if (near(f, route[i], tol)) return { kind: 'route', i };
+    if (control().cutter === 'route') {
+      const R = routeAbs();
+      for (let i = R.length - 1; i >= 0; i--) if (near(f, R[i], tol)) return { kind: 'route', i };
+    }
     const aiDef = sim.control?.defender === 'ai';
     if (aiDef && near(f, sim.coverSpot, tol)) return { kind: 'cover' };
     // figures stand above their spot, so the hit area reaches up a little
@@ -382,7 +406,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down.moved = true;
   if (drag && down.moved) {
     // move things locally for instant feedback; the rep restarts on release
-    if (drag.kind === 'route') route[drag.i] = { ...route[drag.i], x: f.x, y: f.y };
+    if (drag.kind === 'route') route[drag.i] = { ...route[drag.i], ...toRel(f) };
     else if (drag.kind === 'cut') {
       const dx = f.x - sim.cut.x;
       const dy = f.y - sim.cut.y;
@@ -409,6 +433,7 @@ canvas.addEventListener('pointerup', (e) => {
     if (!was.moved) return;
     const os = cfgNow.openSide;
     if (d.kind === 'cut') cutStart = { depth: sim.cut.y - sim.T.y, lateral: (sim.cut.x - sim.T.x) * os };
+    else if (d.kind === 'route') routeEdited();
     else if (d.kind === 'def') {
       setStance('defUnder', sim.cut.y - sim.def.y);
       setStance('defOpen', (sim.def.x - sim.cut.x) * os);
@@ -429,8 +454,10 @@ canvas.addEventListener('pointerup', (e) => {
   if (was.moved) return;
   // a plain click
   if (routeEditing()) {
-    route.push({ x: f.x, y: f.y, stutter: false });
-    restart();
+    // a new point is run at the same pace as the one before it
+    const prev = route[route.length - 1];
+    route.push({ ...toRel(f), pace: prev ? prev.pace : 1, wait: 0, stutter: false });
+    routeEdited();
   } else if (aimAllowed()) startAim(f);
 });
 canvas.addEventListener('dblclick', (e) => {
@@ -438,27 +465,154 @@ canvas.addEventListener('dblclick', (e) => {
   const f = fieldAt(e);
   const tol = Math.max(1.0, 12 / renderer.sc);
   // the first click of the double-click added a point; take it back off
-  const last = route[route.length - 1];
-  if (last && near(last, f, 0.01)) route.pop();
-  for (const p of route) {
-    if (near(f, p, tol)) {
-      p.stutter = !p.stutter;
-      break;
-    }
+  let R = routeAbs();
+  if (R.length && near(R[R.length - 1], f, 0.01)) route.pop();
+  R = routeAbs();
+  const i = R.findIndex((p) => near(f, p, tol));
+  if (i >= 0) {
+    route[i].stutter = !route[i].stutter;
+    if (route[i].stutter) route[i].wait = 0;
   }
-  restart();
+  routeEdited();
 });
 canvas.addEventListener('contextmenu', (e) => {
   if (!routeEditing()) return;
   const f = fieldAt(e);
   const tol = Math.max(1.0, 12 / renderer.sc);
-  const i = route.findIndex((p) => near(f, p, tol));
+  const i = routeAbs().findIndex((p) => near(f, p, tol));
   if (i >= 0) {
     e.preventDefault();
     route.splice(i, 1);
-    restart();
+    routeEdited();
   }
 });
+
+// ---- the route editor: a table of the points, and a library of cuts ---------------
+// Built-in cuts, in yards: a = toward the open side, b = downfield, from the cutter's start (behind the stack).
+const CUTS = {
+  under: { name: 'Under: straight in', pts: [{ a: 4, b: -4 }, { a: 9, b: -12 }] },
+  deep: { name: 'Deep: go', pts: [{ a: 3, b: 5 }, { a: 8, b: 20 }] },
+  inOut: { name: 'In-out: fake under, go deep', pts: [{ a: 5, b: -5 }, { a: 9, b: 12 }] },
+  outIn: { name: 'Out-in: fake deep, come under', pts: [{ a: 3, b: 6 }, { a: 9, b: -8 }] },
+  stutterDeep: { name: 'Jog in, stutter, go deep', pts: [{ a: 2, b: -3, pace: 0.45 }, { a: 3, b: -4, pace: 0.45, stutter: true }, { a: 8, b: 15 }] },
+  holdUnder: { name: 'Stand, then explode under', pts: [{ a: 1, b: 1, pace: 0.45, wait: 1 }, { a: 9, b: -10 }] },
+};
+const PACES = [[1, 'Sprint'], [0.75, 'Run'], [0.45, 'Jog']];
+const WAITS = [0, 0.5, 1, 1.5, 2];
+const SAVED_KEY = 'ultimate-sim.routes';
+const loadSaved = () => {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED_KEY) || '{}');
+  } catch {
+    return {};
+  }
+};
+const storeSaved = (s) => {
+  try {
+    localStorage.setItem(SAVED_KEY, JSON.stringify(s));
+  } catch {
+    // private mode or full: the route still works, it just isn't kept
+  }
+};
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+function fillRouteLib(sel = '') {
+  const saved = loadSaved();
+  let h = '<option value="">Drawn on the field</option><optgroup label="Built-in cuts">';
+  for (const [k, c] of Object.entries(CUTS)) h += `<option value="b:${k}">${esc(c.name)}</option>`;
+  h += '</optgroup>';
+  const names = Object.keys(saved).sort();
+  if (names.length) h += `<optgroup label="Saved">${names.map((n) => `<option value="s:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>`;
+  $('routeLib').innerHTML = h;
+  $('routeLib').value = sel;
+  $('routeDel').hidden = !sel.startsWith('s:');
+}
+
+function loadCut(key) {
+  let pts = null;
+  if (key.startsWith('b:')) pts = CUTS[key.slice(2)]?.pts.map((p) => ({ ...p, a: p.a * YD, b: p.b * YD }));
+  else if (key.startsWith('s:')) pts = loadSaved()[key.slice(2)];
+  if (!pts) return;
+  route = pts.map((p) => ({ a: p.a, b: p.b, pace: p.pace ?? 1, wait: p.wait || 0, stutter: !!p.stutter }));
+  $('routeDel').hidden = !key.startsWith('s:');
+  renderRouteTable();
+  restart();
+}
+
+// Any change to the route by hand: it is no longer the cut picked from the list.
+function routeEdited() {
+  if ($('routeLib').value) $('routeLib').value = '';
+  $('routeDel').hidden = true;
+  renderRouteTable();
+  restart();
+}
+
+function renderRouteTable() {
+  const t = $('routeTable');
+  if (!route.length) {
+    t.innerHTML = '<tr><td class="note">No points yet: pick a cut above, or click the field.</td></tr>';
+    return;
+  }
+  const opts = (list, v, f) => list.map((x) => `<option value="${x}"${Math.abs(x - v) < 1e-6 ? ' selected' : ''}>${f(x)}</option>`).join('');
+  t.innerHTML =
+    '<thead><tr><th>#</th><th>Where</th><th>Pace there</th><th>Wait</th><th>Stutter</th><th></th></tr></thead><tbody>' +
+    route
+      .map((p, i) => {
+        const where = `${Math.abs(Math.round(p.b / YD))} yd ${p.b < 0 ? 'in' : 'out'}, ${Math.abs(Math.round(p.a / YD))} yd ${p.a < 0 ? 'break' : 'open'}`;
+        return `<tr data-i="${i}"><td>${i + 1}</td><td>${where}</td>
+          <td><select data-k="pace">${PACES.map(([v, n]) => `<option value="${v}"${Math.abs(v - (p.pace ?? 1)) < 1e-6 ? ' selected' : ''}>${n}</option>`).join('')}</select></td>
+          <td><select data-k="wait">${opts(WAITS, p.wait || 0, (w) => (w ? `${w} s` : '–'))}</select></td>
+          <td><input type="checkbox" data-k="stutter"${p.stutter ? ' checked' : ''} aria-label="Stutter step at point ${i + 1}" /></td>
+          <td><button type="button" data-k="del" aria-label="Delete point ${i + 1}">✕</button></td></tr>`;
+      })
+      .join('') +
+    '</tbody>';
+}
+
+$('routeTable').addEventListener('change', (e) => {
+  const tr = e.target.closest('tr[data-i]');
+  if (!tr) return;
+  const p = route[Number(tr.dataset.i)];
+  const k = e.target.dataset.k;
+  if (k === 'pace') p.pace = Number(e.target.value);
+  else if (k === 'wait') {
+    p.wait = Number(e.target.value);
+    if (p.wait) p.stutter = false;
+  } else if (k === 'stutter') {
+    p.stutter = e.target.checked;
+    if (p.stutter) p.wait = 0;
+  }
+  routeEdited();
+});
+$('routeTable').addEventListener('click', (e) => {
+  if (e.target.dataset.k !== 'del') return;
+  route.splice(Number(e.target.closest('tr').dataset.i), 1);
+  routeEdited();
+});
+$('routeLib').addEventListener('change', () => {
+  const v = $('routeLib').value;
+  if (v) loadCut(v);
+  else $('routeDel').hidden = true;
+});
+$('routeSave').onclick = () => {
+  if (!route.length) return;
+  const cur = $('routeLib').value;
+  const name = (prompt('Name this cut:', cur.startsWith('s:') ? cur.slice(2) : '') || '').trim().slice(0, 40);
+  if (!name) return;
+  const saved = loadSaved();
+  saved[name] = route.map((p) => ({ ...p }));
+  storeSaved(saved);
+  fillRouteLib(`s:${name}`);
+};
+$('routeDel').onclick = () => {
+  const cur = $('routeLib').value;
+  if (!cur.startsWith('s:')) return;
+  const saved = loadSaved();
+  delete saved[cur.slice(2)];
+  storeSaved(saved);
+  fillRouteLib('');
+};
+fillRouteLib();
 
 function routeEditing() {
   return atSetup() && control().cutter === 'route';
@@ -620,7 +774,8 @@ function frame(now) {
           plan: $('showPlan').checked && control().cutter === 'ai',
           trails: $('showTrails').checked,
           stance: $('showStance').checked,
-          route: control().cutter === 'route' ? route : null,
+          route: control().cutter === 'route' ? routeAbs() : null,
+          reads: $('showReads').checked,
           setup: atSetup(),
           aim,
         },
@@ -710,9 +865,9 @@ function restartSoon(ms) {
   clearTimeout(restartTimer);
   restartTimer = setTimeout(restart, ms);
 }
-const SHOW = ['showHeat', 'showPlan', 'showTrails', 'showStance'];
+const SHOW = ['showHeat', 'showPlan', 'showTrails', 'showStance', 'showReads'];
 for (const el of document.querySelectorAll('.panel input, .panel select')) {
-  if (el.id === 'trials' || el.id === 'upside') continue;
+  if (el.id === 'trials' || el.id === 'upside' || el.id === 'routeLib') continue;
   if (SHOW.includes(el.id)) {
     el.addEventListener('input', () => {
       dirty = true;
@@ -753,7 +908,7 @@ $('next').onclick = () => {
 };
 $('clearRoute').onclick = () => {
   route = [];
-  restart();
+  routeEdited();
 };
 $('resetSetup').onclick = () => {
   cutStart = null;

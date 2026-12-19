@@ -27,8 +27,8 @@ for (const sc of scenes) {
   if (sc.js) { const v = await ev(sc.js); if (v !== undefined) console.log(sc.name, 'js ->', typeof v === 'string' ? v.slice(0, 300) : v); }
   await sleep(sc.wait || 0);
   if (sc.shot) {
-    const clip = sc.clip || (process.env.MOBILE ? { x: 0, y: 0, width: 390, height: 844 } : { x: 0, y: 0, width: 1500, height: 1000 });
-    const r = await send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: sc.scale || 1 } });
+    // no clip: what's on screen now, wherever the page is scrolled (a clip is in page coordinates)
+    const r = await send('Page.captureScreenshot', sc.clip ? { format: 'png', clip: { ...sc.clip, scale: sc.scale || 1 } } : { format: 'png' });
     writeFileSync(`${outdir}/${sc.name}.png`, Buffer.from(r.result.data, 'base64'));
     console.log('shot', sc.name);
   }

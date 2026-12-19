@@ -22,6 +22,8 @@ if (opts.gust) base.weather.gust = Number(opts.gust);
 if (opts.reads) base.cutterReadsDefender = opts.reads !== '0';
 if (opts.react) base.defender.reaction = Number(opts.react);
 if (opts.defspeed) base.defender.vmax = Number(opts.defspeed);
+if (opts.cread) base.cutter.read = Number(opts.cread); // disc reading, 0..1
+if (opts.dread) base.defender.read = Number(opts.dread);
 
 t0 = performance.now();
 const one = runTrial(base, null);

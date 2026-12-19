@@ -49,7 +49,7 @@ export class Renderer {
   // how big a figure is, in field metres of screen height
   get figH() { return clamp(1.5 * this.sc, 22, 46); }
 
-  // opts: {heat, plan, trails, stance, route, aim, setup}
+  // opts: {heat, plan, trails, stance, route, aim, setup, reads}
   draw(sim, opts, heat) {
     this.layout(sim);
     const g = this.g;
@@ -66,6 +66,7 @@ export class Renderer {
     if (sim.disc) this.target(sim.disc.target);
     else if (sim.pending) this.target({ x: sim.pending.Cx, y: sim.pending.Cy });
     if (opts.aim) this.aim(sim, opts.aim);
+    if (opts.reads && sim.phase === 'flight') this.reads(sim);
     this.people(sim);
     this.discDraw(sim);
     if (sim.outcome?.at && sim.outcome.type !== 'pick') this.mark(sim.outcome.at, sim.outcome.type === 'complete' ? '#1f6f5c' : '#c8412f');
@@ -196,22 +197,41 @@ export class Renderer {
     g.setLineDash([]);
   }
 
-  // The drawn route: numbered points, S marks a stutter step.
+  // The drawn route: numbered points, S marks a stutter step, a ring and a time
+  // mark a wait. Each leg's line shows its pace: thick for a sprint, thin dots for a jog.
   route(sim, pts, editing) {
     const g = this.g;
     const done = editing ? 0 : sim.routeIdx || 0;
-    g.lineWidth = 2.5;
-    g.setLineDash([7, 5]);
-    g.strokeStyle = editing ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.55)';
-    g.beginPath();
-    const start = editing ? sim.cut : pts[0];
-    g.moveTo(this.X(start.x), this.Y(start.y));
-    for (const p of pts) g.lineTo(this.X(p.x), this.Y(p.y));
-    g.stroke();
+    const a = editing ? 0.95 : 0.6;
+    let prev = editing || !sim.trail?.cut?.length ? sim.cut : sim.trail.cut[0];
+    pts.forEach((p) => {
+      const pace = p.pace ?? 1;
+      g.lineWidth = pace > 0.9 ? 3 : pace > 0.6 ? 2 : 1.5;
+      g.setLineDash(pace > 0.9 ? [8, 5] : pace > 0.6 ? [5, 5] : [2, 4]);
+      g.strokeStyle = `rgba(255,255,255,${a})`;
+      g.beginPath();
+      g.moveTo(this.X(prev.x), this.Y(prev.y));
+      g.lineTo(this.X(p.x), this.Y(p.y));
+      g.stroke();
+      prev = p;
+    });
     g.setLineDash([]);
     pts.forEach((p, i) => {
       const x = this.X(p.x);
       const y = this.Y(p.y);
+      if (p.wait > 0) {
+        g.beginPath();
+        g.arc(x, y, 12, 0, Math.PI * 2);
+        g.strokeStyle = `rgba(255,211,77,${a})`;
+        g.lineWidth = 2;
+        g.stroke();
+        g.fillStyle = 'rgba(255,255,255,0.9)';
+        g.font = '600 10px system-ui';
+        // left of the point: "covers here" sits to the right of the cutter
+        g.textAlign = 'right';
+        g.textBaseline = 'middle';
+        g.fillText(`wait ${p.wait} s`, x - 15, y);
+      }
       g.beginPath();
       g.arc(x, y, 8, 0, Math.PI * 2);
       g.fillStyle = i < done ? 'rgba(255,255,255,0.4)' : p.stutter ? '#ffd34d' : '#ffffff';
@@ -225,6 +245,45 @@ export class Renderer {
       g.textBaseline = 'middle';
       g.fillText(p.stutter ? 'S' : `${i + 1}`, x, y + 0.5);
     });
+  }
+
+  // Disc reads: a circle in the player's colour where they think the disc will
+  // come down, as big as they are unsure, with an eye in the middle.
+  reads(sim) {
+    const g = this.g;
+    for (const [who, col] of [['cut', COL.cut], ['def', COL.def]]) {
+      const r = sim.reads?.[who];
+      if (!r) continue;
+      const x = this.X(r.x);
+      const y = this.Y(r.y);
+      const R = Math.max(7, r.r * this.sc);
+      g.beginPath();
+      g.arc(x, y, R, 0, Math.PI * 2);
+      g.fillStyle = col + '22';
+      g.fill();
+      g.setLineDash([4, 3]);
+      g.strokeStyle = col;
+      g.lineWidth = 2;
+      g.stroke();
+      g.setLineDash([]);
+      // the eye: an almond with a pupil
+      const w = 9;
+      const h = 5.5;
+      g.beginPath();
+      g.moveTo(x - w, y);
+      g.quadraticCurveTo(x, y - 2 * h, x + w, y);
+      g.quadraticCurveTo(x, y + 2 * h, x - w, y);
+      g.closePath();
+      g.fillStyle = '#ffffff';
+      g.fill();
+      g.strokeStyle = col;
+      g.lineWidth = 1.8;
+      g.stroke();
+      g.beginPath();
+      g.arc(x, y, 3, 0, Math.PI * 2);
+      g.fillStyle = col;
+      g.fill();
+    }
   }
 
   // Covering spot, shown (and draggable) before the play starts.

@@ -7,6 +7,8 @@ during implementation that he hasn't reviewed yet. When he confirms or changes o
 
 | Date | Decision |
 |---|---|
+| 2026-12-19 | A route editor for cutters: predefine a cut with movements, and the receiver runs that route until the disc is in the air. |
+| 2026-12-19 | Disc reading is an important player attribute. Each player shows a circle in their colour (an eye icon) where they think the disc will land. |
 | 2026-12-18 | Record decisions, plans and tests in the repo as they happen, so work survives resets. Propose good practices as additions to the shared Jay web apps template, for his approval. |
 | 2026-12-18 | A dive shows an animation in the direction of movement and propels the player that way. |
 | 2026-12-18 | Control pad is a continuous round thumbstick. Controls sit below the field, not on it. On a phone, controlling a player goes full screen. |
@@ -32,6 +34,11 @@ during implementation that he hasn't reviewed yet. When he confirms or changes o
 
 | Date | Choice | Why |
 |---|---|---|
+| 2026-12-19 | Route points carry a pace (sprint 100%, run 75%, jog 45% of top speed) and an optional wait (0.5–2 s, the cutter slows into it and stands). A point is either a wait or a stutter, not both. | Lets a cut be set up as jog, plant, explode; covers the moves the request named. |
+| 2026-12-19 | Routes are stored relative to the cutter's start and mirror with the force side. | Dragging the cutter shouldn't leave the route behind. |
+| 2026-12-19 | Six built-in cuts: under, deep, in-out, out-in, jog-stutter-deep, stand-then-explode-under. Saved cuts live in this browser only. | A starting library; sharing cuts would need a server or URL state. |
+| 2026-12-19 | Disc-reading error = (1 − read) × (half the gap between a straight-line extrapolation of the disc's current velocity and the true landing spot + random error with sd 0.08 m per metre the disc still has to go). Default read 70% for both players. | Misreads come from the physics a person misjudges (curve, slowdown, distance), and shrink as the disc comes down. At 70% a cutter loses about 4 points of completion against deny under compared with perfect reading; at 30%, about 17. |
+| 2026-12-19 | The eye shows only during the flight, for AI players, once they have reacted to the throw. Circle radius 0.4 m + 2 × (1 − read) × the random sd. | Shows when the player is actually reading the disc; a person playing reads it themselves. |
 | 2026-12-18 | A dive adds speed along the dive (to about 3 m/s more than the speed already going that way, capped at top speed + 2 m/s), keeps 30% of momentum in other directions, spends 0.3 s in the air, then slides to a stop at 9 m/s². A person playing is back up after 1.2 s. | Gives 2.5–3 m from a run; diving back against your run barely moves you. |
 | 2026-12-18 | With the stick centred, a dive goes the way the player is running (downfield from a standstill). | Keyboard players often dive without steering. |
 | 2026-12-18 | Picks count only before the throw. Once the disc is in the air, running into someone just costs time. | Mid-flight collisions with the new stack defenders were ending 37% of deny-under reps as picks. |

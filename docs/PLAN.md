@@ -2,14 +2,16 @@
 
 Read this first after any reset. Update it as work lands, not at the end.
 
-## Where things stand (2026-12-18)
+## Where things stand (2026-12-19)
 
-Live version 2026-12-18 13:21Z. Working tree clean after each push.
+Live version 2026-12-18 13:21Z. The docs setup is done, and the template additions (1–9) were approved and pushed
+to both Jay web app templates on 2026-12-19.
 
-**In progress:** setting up these docs (DECISIONS, PLAN, TESTING, CLAUDE.md) and proposing additions to the shared
-Jay web apps template. Template changes wait for Jason's approval; nothing in the templates has been edited.
+**Last finished (2026-12-19):** route editor (pace, waits, built-in and saved cuts, routes move with the cutter)
+and disc reading (attribute, misread model, eye icons). See *Built*.
 
-**Not done yet / open:** see *Known limitations* and *Next ideas* below.
+**Not done yet / open:** see *Known limitations* and *Next ideas* below. Worth raising with Jason: hucks are judged
+almost hopeless, so deep routes are never thrown to (see limitations).
 
 **Next step that needs no approval:** none queued. Ask Jason what's next.
 
@@ -25,7 +27,9 @@ Jay web apps template. Template changes wait for Jason's approval; nothing in th
 | Disc | Hummel lift/drag, roll curves the disc, wind and gusts, rain; upside-down throws (hammer/scoober) not fitted to real data. | `flight.js`, `aim.js` |
 | Contest | Swept checks along the flight; stand / timed jump / layout; approach speed sets jump height; blocking reaches a little higher than catching; body position during flight; tips. Stack defenders block discs passing within reach. | `contest.js`, `sim.resolveDisc` |
 | Picks | Running into a stack player or stack defender before the throw: "Pick" box, rep resets. | `sim.step`, `main.js` |
-| Play it yourself | Cutter: AI, drawn route (with stutter points), or thumbstick. Defender: AI or thumbstick. Thrower: click target, draw bend, upside-down option. Drag starts and the covering spot. Jump, dive (propels and animates in its direction), stutter. Phones go full screen. | `src/ui/main.js`, `index.html` |
+| Route editor | Built-in cuts plus saved ones (browser storage); points with pace (sprint/run/jog), wait or stutter; a table to edit them; routes relative to the cutter's start. The cutter runs it until the disc is thrown, then plays the disc. | `sim.routeLeg`, `main.js` (route editor), `render.route` |
+| Disc reading | `read` attribute; a misread = straight-line extrapolation + random error, both shrinking as the disc comes down; AI players chase the believed path; eye icons show each guess. | `sim.readOf`, `sim.intercept`, `render.reads` |
+| Play it yourself | Cutter: AI, route, or thumbstick. Defender: AI or thumbstick. Thrower: click target, draw bend, upside-down option. Drag starts and the covering spot. Jump, dive (propels and animates in its direction), stutter. Phones go full screen. | `src/ui/main.js`, `index.html` |
 | Drawing | Restroom-sign figures with elbows, running arm pump, marking arms, jumps, dives; disc grows with height. | `src/ui/render.js` |
 | Batch | Many reps per defense in a worker, summary and insights. | `batch.js`, `batch-worker.js` |
 | Release | Version stamp and refresh banner. | `tools/stamp.mjs` |
@@ -38,6 +42,11 @@ Jay web apps template. Template changes wait for Jason's approval; nothing in th
 - The thrower's read checks stack defenders against a straight line, so throws bent around them are judged a little harshly.
 - The bend the user draws is matched only approximately; strong bends come out shallower.
 - Upside-down throw physics are a guess.
+- Hucks look nearly hopeless to the thrower: a 45–50 yd throw to a cutter 4 yd clear of a trailing defender is read at
+  about 10%, so straight deep routes stall against every defense. Cause: throw error per axis is about 3.7 m at 45 m
+  (`sigmaPerM2`, an unreviewed choice). Needs Jason's view on real huck completion rates before changing.
+- The thrower assumes the cutter reads the disc perfectly, so it is overconfident with a poor reader.
+- Defender disc reading has no measurable effect yet (the AI thrower rarely gives the defender a play).
 - No endurance, one cutter, mark has no body.
 - Slowest sim step about 97 ms (was 70 ms before stack defenders).
 
@@ -55,4 +64,7 @@ Jay web apps template. Template changes wait for Jason's approval; nothing in th
 - Synthetic pointer events throw on `setPointerCapture`: wrap it in try/catch.
 - Controls use delegated listeners: a scripted `change` event needs `bubbles: true`.
 - The canvas's own pixel height can push the control strip off-screen: the stage needs `min-height: 0` and the canvas `flex: 1 1 0`.
+- `tools/shots.mjs` must not pass a clip unless asked: a clip is in page coordinates, so on a scrolled phone page it
+  captures blank space.
+- `innerText` of a hidden element still returns its old text: check `style.display` before trusting the banner.
 - Mid-flight "picks" were an artifact of collision rules, not cutter behaviour: check where a stat comes from before tuning around it.

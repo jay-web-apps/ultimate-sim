@@ -150,3 +150,13 @@ body.fs .hud { font-size: 12px; padding: 6px 9px; max-width: 60%; }
 .app { grid-template-rows: minmax(0, 1fr); }
 .stage { min-height: 0; overflow: hidden; }
 canvas#field { height: 0; flex: 1 1 0; }
+
+/* Route editor */
+.routeEd { margin: 8px 0; }
+.routeEd .batchbar { flex-wrap: wrap; align-items: center; }
+.routeEd select { max-width: 230px; }
+table.routeTable { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+table.routeTable th, table.routeTable td { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+table.routeTable th { font-weight: 600; color: var(--muted); font-size: 11px; }
+table.routeTable select { padding: 1px 4px; font-size: 12px; }
+table.routeTable button { padding: 1px 7px; }

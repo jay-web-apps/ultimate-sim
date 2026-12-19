@@ -11,7 +11,12 @@ const WHO = ['cut', 'def'];
 const PICK_R = 0.66;
 const DIVE_AIR = 0.3; // a dive's time off the ground, s
 const SLIDE = 9; // how fast a diver slows sliding along the ground, m/s^2
-const STACK_REACT = 0.12; // stack defenders face the thrower and react fast, s // a defender this close to a stack player's centre has run into them
+const STACK_REACT = 0.12; // stack defenders face the thrower and react fast, s
+// Disc reading. A player's guess at where the disc comes down is off by (1 - read) times: part straight-line
+// extrapolation of the disc's current velocity (missing its curve and slowdown), plus a random misjudgement
+// that grows with how far the disc still has to go. Both shrink to nothing as it comes down.
+const READ_NAIVE = 0.5;
+const READ_SD = 0.08; // misjudgement sd per metre still to go, for read = 0
 
 export class Sim {
   constructor(cfg, tables) {
@@ -80,6 +85,9 @@ export class Sim {
     this.stutterDir = null;
     this.routeIdx = 0;
     this.routeDir = null;
+    this.routePace = 1;
+    this.waitUntil = -1;
+    this.reads = { cut: null, def: null };
     // Input from a person playing one of the players (see setInput).
     this.input = { pad: [0, 0], jump: 0, dive: 0, stutter: 0 };
     this.seen = { jump: 0, dive: 0, stutter: 0 };
@@ -209,20 +217,28 @@ export class Sim {
     return false;
   }
 
-  // Next leg of a drawn route: run to each point in turn; a stutter point gets a
-  // stutter step on arrival. After the last point, carry on the same way.
+  // Next leg of a drawn route: run to each point in turn at that point's pace.
+  // A wait point: slow down into it and stand there; a stutter point: stutter
+  // step on arrival. After the last point, carry on the same way.
   routeLeg() {
     const R = this.cfg.route || [];
     const c = this.cut;
+    const A = this.cutA;
     if (this.t < this.stutterUntil) return { dir: this.stutterDir, stutter: true };
+    if (this.t < this.waitUntil) return { dir: null };
     while (this.routeIdx < R.length) {
       const w = R[this.routeIdx];
       const dx = w.x - c.x;
       const dy = w.y - c.y;
       const d = Math.hypot(dx, dy);
-      const passed = d < 3 && c.vx * dx + c.vy * dy < 0; // overshot it on a sharp turn
-      if (d < 1.2 || passed) {
+      const wait = w.wait > 0;
+      const passed = d < (wait ? 1.5 : 3) && c.vx * dx + c.vy * dy < 0; // overshot it on a sharp turn
+      if (d < (wait ? 0.5 : 1.2) || passed) {
         this.routeIdx++;
+        if (wait) {
+          this.waitUntil = this.t + w.wait;
+          return { dir: null };
+        }
         if (w.stutter) {
           const s = Math.hypot(c.vx, c.vy);
           this.stutterDir = s > 0.5 ? [c.vx / s, c.vy / s] : this.routeDir;
@@ -232,9 +248,13 @@ export class Sim {
         continue;
       }
       this.routeDir = [dx / d, dy / d];
-      return { dir: this.routeDir };
+      this.routePace = w.pace ?? 1;
+      let pace = this.routePace;
+      // coming into a wait point: no faster than lets them stop on it
+      if (wait) pace = Math.min(pace, Math.max(0.15, Math.sqrt(2 * A.aBrake * 0.7 * Math.max(0, d - 0.3)) / A.vmax));
+      return { dir: this.routeDir, pace };
     }
-    return { dir: this.routeDir };
+    return { dir: this.routeDir, pace: this.routePace };
   }
 
   // A person steering with the pad.
@@ -521,6 +541,9 @@ export class Sim {
     this.stackTried = this.stackDefs.map(() => false);
     // How well each player times a jump: take-off early (+) or late (-), s.
     this.jumpErr = { cut: rng.gauss() * (1 - this.cutA.timing) * 0.15, def: rng.gauss() * (1 - this.defA.timing) * 0.15 };
+    // Each player's misjudgement of this throw (see readOf).
+    this.readErr = { cut: [rng.gauss(), rng.gauss()], def: [rng.gauss(), rng.gauss()] };
+    this.reads = { cut: null, def: null };
     this.tipped = false;
     this.cutTarget = null;
     this.defIc = null;
@@ -555,27 +578,50 @@ export class Sim {
   // Earliest point on the disc's path the player can get to in time.
   // allOut = willing to jump or lay out for it; otherwise a routine catch.
   // Returns {x, y, z, t (disc time there), slack}.
-  intercept(p, A, allOut, extra = 0) {
+  // The path is the one the player believes in: the true one shifted by their
+  // misread `off` ({ox, oy}, see readOf).
+  intercept(p, A, allOut, extra = 0, off = null) {
     const s0 = this.disc.samples;
     const tf = this.t - this.disc.t0;
     const zMax = (allOut ? A.standZ + A.jump * approach(this.runIn(A)) - 0.03 : A.standZ) + extra;
+    const ox = off ? off.ox : 0;
+    const oy = off ? off.oy : 0;
     let best = null;
     let late = Infinity;
     for (let i = 0; i < s0.length; i += 2) {
       const s = s0[i];
       if (s.t < tf) continue;
       if (s.z > zMax || s.z < 0.15) continue;
+      const x = s.x + ox;
+      const y = s.y + oy;
       const hr = allOut ? reachFor(A, s.z - extra, this.runIn(A)) : A.reach;
-      const tt = timeToReach(p, A, s.x, s.y, 0, hr * 0.8);
+      const tt = timeToReach(p, A, x, y, 0, hr * 0.8);
       const slack = s.t - tf - tt;
-      if (slack >= 0) return { x: s.x, y: s.y, z: s.z, t: s.t, slack };
+      if (slack >= 0) return { x, y, z: s.z, t: s.t, slack };
       if (-slack < late) {
         late = -slack;
-        best = { x: s.x, y: s.y, z: s.z, t: s.t, slack };
+        best = { x, y, z: s.z, t: s.t, slack };
       }
     }
     const L = s0[s0.length - 1];
-    return best || { x: L.x, y: L.y, z: 0, t: L.t, slack: -1 };
+    return best || { x: L.x + ox, y: L.y + oy, z: 0, t: L.t, slack: -1 };
+  }
+
+  // Where a player thinks the disc will come down, right now: {x, y} of the
+  // guess, {ox, oy} its error, r how unsure they are (m). See READ_NAIVE.
+  readOf(who) {
+    const A = this.attrs(who);
+    const S = this.disc.samples;
+    const L = S[S.length - 1];
+    const tf = Math.min(this.t - this.disc.t0, L.t);
+    const rem = L.t - tf;
+    const s = sampleAt(S, tf);
+    const poor = 1 - Math.min(1, Math.max(0, A.read ?? 1));
+    const sd = READ_SD * Math.hypot(L.x - s.x, L.y - s.y);
+    const e = this.readErr[who];
+    const ox = poor * (READ_NAIVE * (s.x + s.vx * rem - L.x) + e[0] * sd);
+    const oy = poor * (READ_NAIVE * (s.y + s.vy * rem - L.y) + e[1] * sd);
+    return { x: L.x + ox, y: L.y + oy, ox, oy, r: 0.4 + 2 * poor * sd };
   }
 
   // Get to the disc: run through the catch point at full speed unless there's
@@ -626,11 +672,17 @@ export class Sim {
 
   flightMove() {
     const since = this.t - this.disc.t0;
+    // Each AI player's current read of the disc, once they've reacted to the throw.
+    // A person playing reads the disc for themselves.
+    this.reads = {
+      cut: !this.isPad('cut') && since >= this.cutA.reaction ? this.readOf('cut') : null,
+      def: !this.isPad('def') && since >= this.defReact ? this.readOf('def') : null,
+    };
     // defender first: the cutter reacts to whether the defender will get there first
     if (!this.bodyBusy('def')) {
       if (this.isPad('def')) this.padMove('def');
       else if (since >= this.defReact) {
-        const ic = this.intercept(this.def, this.defA, true, BLOCK_EXTRA);
+        const ic = this.intercept(this.def, this.defA, true, BLOCK_EXTRA, this.reads.def);
         this.defIc = ic;
         this.defTarget = ic;
         this.goFor('def', ic);
@@ -646,11 +698,12 @@ export class Sim {
     }
     // cutter: take the routine catch if there is one, unless the defender will
     // get there first; otherwise attack the disc at its earliest point
-    let ic = this.intercept(this.cut, this.cutA, false);
+    const off = this.reads.cut;
+    let ic = this.intercept(this.cut, this.cutA, false, 0, off);
     const dIc = this.defIc;
     const beaten = dIc && !this.attempted.def && !this.down.def && dIc.slack >= -0.05 && dIc.t < ic.t - 0.05;
     this.cutMustBid = ic.slack < 0 || beaten;
-    if (this.cutMustBid) ic = this.intercept(this.cut, this.cutA, true);
+    if (this.cutMustBid) ic = this.intercept(this.cut, this.cutA, true, 0, off);
     this.cutTarget = ic;
     this.goFor('cut', ic);
   }
