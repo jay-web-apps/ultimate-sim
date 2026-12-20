@@ -25,3 +25,5 @@ run('pad cutter deep', (c) => { c.control.cutter = 'pad'; }, (s) => s.setInput({
 run('pad def into stack', (c) => { c.control.defender = 'pad'; }, (s) => s.setInput({ pad: [-0.12, -1] }));
 run('user thrower', (c) => { c.control.thrower = 'user'; }, (s) => { if (s.t > 1.5 && s.phase === 'cut') s.userThrow({ x: s.cut.x + 3, y: s.cut.y + 8, bend: 2 }); });
 run('user hammer', (c) => { c.control.thrower = 'user'; }, (s) => { if (s.t > 1.5 && s.phase === 'cut') s.userThrow({ x: s.cut.x + 3, y: s.cut.y + 8, bend: 0, inverted: true }); });
+run('user forehand, tilt', (c) => { c.control.thrower = 'user'; }, (s) => { if (s.t > 1.5 && s.phase === 'cut') s.userThrow({ x: s.cut.x + 3, y: s.cut.y + 8, tilt: 10, type: 'fh' }); });
+run('AI, huck appetite 100%', (c) => { c.thrower.huck = 1; }, () => {});

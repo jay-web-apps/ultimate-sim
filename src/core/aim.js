@@ -1,6 +1,7 @@
-// A throw the user shapes: a target spot, a bend (how far the path bows to one
-// side of the straight line), and right way up or upside down (hammer /
-// scoober). Finds the release that best gives that flight in the expected wind.
+// A throw the user shapes: a target spot, the throw (backhand, forehand or upside
+// down: hammer / scoober), and either a bend (how far the path bows to one side
+// of the straight line) or the release tilt. Finds the release that best gives
+// that flight in the expected wind.
 import { simulateDisc, RELEASE_Z } from './flight.js';
 
 const DEG = Math.PI / 180;
@@ -39,16 +40,17 @@ function arrival(traj, C, inverted) {
 }
 
 // Aim one release shape (elevation, pitch, roll) at C: adjust heading and speed.
-function aimShape(T, C, elev, pitch, roll, inverted, wind) {
+function aimShape(T, C, elev, pitch, roll, inverted, spin, wind, power) {
   const d = Math.hypot(C.x - T.x, C.y - T.y);
   let ax = C.x;
   let ay = C.y;
   let speed = inverted ? 9 + 0.32 * d : 8 + 0.42 * d;
-  const vMax = inverted ? 24 : 32;
+  const vMax = inverted ? 0.85 * power : power;
+  speed = Math.min(speed, vMax);
   let out = null;
   for (let it = 0; it < 6; it++) {
     const hd = Math.hypot(ax - T.x, ay - T.y) || 1;
-    const rel = { x: T.x, y: T.y, z: RELEASE_Z, speed, hx: (ax - T.x) / hd, hy: (ay - T.y) / hd, elev, pitch, roll, inverted };
+    const rel = { x: T.x, y: T.y, z: RELEASE_Z, speed, hx: (ax - T.x) / hd, hy: (ay - T.y) / hd, elev, pitch, roll, inverted, spin };
     const traj = simulateDisc(rel, wind);
     const a = arrival(traj, C, inverted);
     if (!a) {
@@ -67,21 +69,37 @@ function aimShape(T, C, elev, pitch, roll, inverted, wind) {
   return out;
 }
 
-export function solveThrow(T, C, bend, inverted, wind) {
+// Spin of each throw, right-handed: +1 clockwise from above (backhand), -1 forehand.
+export const SPIN = { bh: 1, fh: -1, inv: 0 };
+// Release roll for a tilt in degrees: + = hyzer (outside edge down, curves
+// toward the throwing arm's outside), - = inside-out.
+export const rollForTilt = (type, deg) => -(SPIN[type] || 0) * deg * DEG;
+export const tiltForRoll = (type, roll) => (SPIN[type] ? (-roll / DEG) * SPIN[type] : 0);
+
+// shape: {type: 'bh' | 'fh' | 'inv', bend (m) or tilt (deg, used when not null)}.
+export function solveThrow(T, C, shape, wind, power = 30) {
+  const type = shape.type || 'bh';
+  const inverted = type === 'inv';
+  const spin = SPIN[type] || 0;
   // Upside-down throws go up steeply and come down fast; right-way-up throws
   // are flatter. Roll is what bends the flight.
   const shapes = inverted ? [50, 58, 66].map((e) => [e * DEG, e * DEG]) : [4, 8, 12].map((e) => [e * DEG, (e + 3) * DEG]);
-  const rolls = [];
-  const rMax = inverted ? 0.4 : 0.8;
-  for (let r = -rMax; r <= rMax + 1e-9; r += 0.1) rolls.push(Math.round(r * 10) / 10);
+  let rolls = [];
+  if (shape.tilt != null && !inverted) rolls = [rollForTilt(type, shape.tilt)];
+  else {
+    const rMax = inverted ? 0.4 : 0.8;
+    for (let r = -rMax; r <= rMax + 1e-9; r += 0.1) rolls.push(Math.round(r * 10) / 10);
+  }
+  const bend = shape.bend || 0;
+  const byTilt = rolls.length === 1;
   let best = null;
   for (const [elev, pitch] of shapes) {
     for (const roll of rolls) {
-      const f = aimShape(T, C, elev, pitch, roll, inverted, wind);
+      const f = aimShape(T, C, elev, pitch, roll, inverted, spin, wind, power);
       if (!f) continue;
       const b = bulgeOf(f.traj, T, C, f.tArrive);
-      const score = Math.abs(b - bend) + 3 * f.miss + 0.02 * f.tArrive;
-      if (!best || score < best.score) best = { ...f, bulge: b, roll, score };
+      const score = (byTilt ? 0 : Math.abs(b - bend)) + 3 * f.miss + 0.02 * f.tArrive;
+      if (!best || score < best.score) best = { ...f, bulge: b, roll, score, type };
     }
   }
   return best;

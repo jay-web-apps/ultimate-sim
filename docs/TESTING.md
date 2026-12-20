@@ -17,6 +17,23 @@ and update the baselines when they move (with the date and the reason).
 
 ## Baselines
 
+### 2026-12-19, after tilt physics, arm power and huck appetite
+
+`batch.mjs 40`: deny under 87% (value 0.627, read 94% → 87%, picks 3%), deny deep 90% (0.643, 95% → 90%), deny
+both 83% (0.552, 96% → 83%). Why it moved: discs now roll in flight (forehand for the AI with the open side right),
+default arm 30 m/s, AI release prefers catchable height. Misses vs deny under 13% (was 23%); vs deny both 15% (was 10%).
+
+`calibdepth`: under estimated 95%, actual 91% (n 109); deep estimated 92%, actual 80% (n 10).
+
+`huck.mjs 100` (each preset with its arm): 63 / 69 / 81 / 92% (targets 60 / 70 / 80 / 90; thrower expects 37 / 61 /
+71 / 85%). Perfect thrower (skill 50) at 32 m/s: 38/40.
+
+`huckappetite.mjs 30`, completion and share of throws 25+ yd at appetite 0 / 50 / 100%: deny under 80 / 86 / 70%
+(0 / 45 / 93% long); deny deep 90 / 90 / 73% (0 / 0 / 100%); deny both 83 / 87 / 77% (0 / 10 / 53%).
+
+`smoke`: as before plus user forehand with tilt and AI at huck appetite 100% reach outcomes. `routes.mjs 12`
+unchanged. `perf`: step 7.4 ms average, 75 ms worst; tables 0.42 s first, 0.92 s for a crosswind (was about 0.1 s).
+
 ### Defenses (`batch.mjs 40`, default settings), 2026-12-19, after the huck fit
 
 | Defense | Completion | Under thrown | Value | Read → actual | Picks |
@@ -84,6 +101,7 @@ Sim step average 6.4 ms, worst 74 ms (2026-12-19, after the huck fit; was 10.9 /
 ## Debug tools
 
 `pickdbg.mjs` (where picks happen), `missdbg2.mjs` (why throws miss), `contest.mjs` (does the defender get plays),
-`huck.mjs` (45 yd huck by thrower level; its `huck()` takes a trace flag and a config tweak),
+`huck.mjs` (45 yd huck by thrower level; its `huck()` takes a trace flag, a config tweak and an arm),
+`huckappetite.mjs` (what huck appetite changes),
 `trace.mjs` / `onethrow.mjs` (one throw in detail), `cushion.mjs` (deny-deep cushion sweep), `calib.mjs`, `readdbg.mjs`,
 `gustfit.mjs`, `windchk.mjs`.

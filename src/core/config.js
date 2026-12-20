@@ -1,6 +1,8 @@
 // Units: metres, seconds, radians internally. The UI shows yards and mph.
 export const YD = 0.9144;
 export const MPH = 0.44704;
+// A good thrower's top release speed (m/s): see thrower.power.
+export const DEFAULT_POWER = 30;
 export const FIELD = { width: 40 * YD, length: 110 * YD, endzone: 20 * YD };
 
 // Defender stances. `under` = distance toward the thrower (negative = deep side),
@@ -62,7 +64,15 @@ export function defaultConfig() {
       sigmaPerM: 0.025,
       sigmaPerM2: 0.0012,
       sigmaPerM4: 3.9e-7,
-      maxRange: 60 * YD,
+      // Arm: top release speed, m/s. It sets how far they can throw (about 57 m at
+      // 30 m/s in calm air) and how flat and fast a long throw can be: a weaker
+      // arm has to float a huck, giving the defence time. Separate from accuracy.
+      power: DEFAULT_POWER,
+      // Huck appetite, 0..1. 0.5 judges long throws purely on value; higher
+      // values put extra worth on throws over about 20 yd and accept them at
+      // lower odds, lower values the reverse.
+      huck: 0.5,
+      maxRange: 80 * YD,
       margin: 0.02, // how much better than holding a throw must be, early in the stall
       pMin: 0.6, // minimum completion estimate early in the stall
       // Self-assessment: how the thrower judges their own accuracy. 1 = accurate;

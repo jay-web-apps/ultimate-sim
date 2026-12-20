@@ -6,7 +6,7 @@ import { Sim } from '../core/sim.js';
 import { evalCatchPoint, holdValue, throwerAccepts } from '../core/evaluate.js';
 import { timeToReach } from '../core/physics.js';
 import { stanceSpot } from '../core/agents.js';
-import { solveThrow } from '../core/aim.js';
+import { solveThrow, tiltForRoll } from '../core/aim.js';
 import { BLOCK_EXTRA } from '../core/contest.js';
 
 let sim = null;
@@ -39,7 +39,7 @@ function computeHeat() {
       const hd = Math.hypot(hx, hy) || 1;
       const r = evalCatchPoint(env, x, y, Lc, sim.def, { ux: hx / hd, uy: hy / hd, s: 0.8 * sim.cutA.vmax, sep, x: sim.cut.x, y: sim.cut.y });
       if (!r) continue;
-      cells.push({ x, y, p: r.p, accept: r.ev >= hv && throwerAccepts(env, r, sim.t) });
+      cells.push({ x, y, p: r.p, accept: (r.pref ?? r.ev) >= hv && throwerAccepts(env, r, sim.t) });
     }
   }
   return { cell, cells };
@@ -99,7 +99,7 @@ function post(force) {
 
 function restart(cfg, g) {
   gen = g;
-  sim = new Sim(cfg, tableFor(cfg.weather, cfg.openSide));
+  sim = new Sim(cfg, tableFor(cfg.weather, cfg.openSide, cfg.thrower.power));
   sim.recordPlans = true;
   // carry the pad over, but not presses made before this rep
   sim.setInput({ ...inputNow });
@@ -132,9 +132,9 @@ self.onmessage = (e) => {
     if (sim.userThrow(m.aim)) post(false);
   } else if (m.type === 'preview' && sim && m.gen === gen) {
     // The flight the thrower is going for, in the wind they expect.
-    const sol = solveThrow(sim.T, { x: m.aim.x, y: m.aim.y }, m.aim.bend, m.aim.inverted, sim.wind);
+    const sol = solveThrow(sim.T, { x: m.aim.x, y: m.aim.y }, { type: m.aim.type || (m.aim.inverted ? 'inv' : 'bh'), bend: m.aim.bend, tilt: m.aim.tilt }, sim.wind, sim.cfg.thrower.power);
     const path = sol ? sol.traj.filter((q, i) => i % 3 === 0 && q.t <= sol.tArrive + 0.3).map((q) => ({ x: q.x, y: q.y, z: q.z })) : [];
-    self.postMessage({ type: 'preview', gen, id: m.id, path, at: sol ? { x: sol.at.x, y: sol.at.y } : null, tArrive: sol ? sol.tArrive : null });
+    self.postMessage({ type: 'preview', gen, id: m.id, path, at: sol ? { x: sol.at.x, y: sol.at.y } : null, tArrive: sol ? sol.tArrive : null, roll: sol ? sol.roll : 0, tilt: sol ? tiltForRoll(sol.type, sol.roll) : 0, bulge: sol ? sol.bulge : 0, speed: sol ? sol.rel.speed : 0 });
   }
 };
 

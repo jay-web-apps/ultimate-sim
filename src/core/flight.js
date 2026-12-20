@@ -1,3 +1,5 @@
+import { DEFAULT_POWER } from './config.js';
+
 // Disc flight: point-mass model with lift and drag from Hummel & Hubbard's
 // frisbee coefficients (Ultra-Star class disc). The disc's attitude is held
 // fixed during flight (gyroscopic stability); roll tilts the lift vector, which
@@ -23,17 +25,35 @@ export function discNormal(hx, hy, pitch, roll) {
   return [cp * sr * sx - sp * hx, cp * sr * sy - sp * hy, cp * cr];
 }
 
+// Pitching moment (Hummel & Hubbard, Ultra-Star): CM = CM0 + CMA * alpha. It is
+// nose-down at low angles of attack and nose-up above about 11 degrees. The
+// spin turns it into a roll (gyroscopic precession) instead of a pitch, at a
+// rate of moment / spin. The moment grows with airspeed squared; spin grows with
+// release speed (a harder throw is spun harder), so
+//   roll rate = ROLL_K * airspeed^2 / releaseSpeed * CM.
+// A headwind raises the airspeed but not the spin, so it turns a throw over
+// much more; a tailwind hardly at all. ROLL_K is fitted so a calm, flat 25 m/s
+// throw rolls about 5 degrees a second early on (Hummel's measured flights roll
+// 10-30 degrees in all).
+export const MOMENT = { CM0: -0.08, CMA: 0.43 };
+export const ROLL_K = 0.0625;
+let lastAlpha = 0;
+let lastS2 = 0;
+
 function discAccel(vx, vy, vz, n, wx, wy) {
   const rx = vx - wx;
   const ry = vy - wy;
   const rz = vz;
   const s = Math.hypot(rx, ry, rz);
+  lastS2 = s * s;
+  lastAlpha = 0;
   if (s < 1e-6) return [0, 0, -G];
   const ux = rx / s;
   const uy = ry / s;
   const uz = rz / s;
   const nd = n[0] * ux + n[1] * uy + n[2] * uz;
   const alpha = -Math.asin(clamp(nd, -1, 1));
+  lastAlpha = alpha;
   const CL = clamp(DISC.CL0 + DISC.CLA * alpha, -0.8, 1.4);
   const da = alpha - DISC.A0;
   const CD = DISC.CD0 + DISC.CDA * da * da;
@@ -60,21 +80,32 @@ export function simulateDisc(rel, wind, tmax = 8) {
   let vx = rel.hx * ce * rel.speed;
   let vy = rel.hy * ce * rel.speed;
   let vz = se * rel.speed;
-  const n = discNormal(rel.hx, rel.hy, rel.pitch, rel.roll);
+  let roll = rel.roll;
+  let n = discNormal(rel.hx, rel.hy, rel.pitch, roll);
   // Upside down (hammer, scoober): the cambered side faces the ground, so the
-  // lift pushes the disc down instead of holding it up.
+  // lift pushes the disc down instead of holding it up. Its attitude is held
+  // fixed (the moment model is for a right-way-up disc).
   if (rel.inverted) {
     n[0] = -n[0];
     n[1] = -n[1];
     n[2] = -n[2];
   }
+  // spin: +1 = clockwise seen from above (right-handed backhand), -1 = forehand.
+  // A nose-up moment rolls a clockwise disc to the left (the late fade of a
+  // backhand); nose-down rolls it right (turning over).
+  const spin = rel.inverted ? 0 : rel.spin || 0;
   const wx = wind.x;
   const wy = wind.y;
-  const out = [{ t: 0, x, y, z, vx, vy, vz }];
+  const out = [{ t: 0, x, y, z, vx, vy, vz, roll }];
   let t = 0;
   let k = 0;
   while (t < tmax) {
     const a1 = discAccel(vx, vy, vz, n, wx, wy);
+    if (spin) {
+      roll -= ((spin * ROLL_K * lastS2) / rel.speed) * (MOMENT.CM0 + MOMENT.CMA * lastAlpha) * dt;
+      roll = clamp(roll, -1.2, 1.2);
+      n = discNormal(rel.hx, rel.hy, rel.pitch, roll);
+    }
     const mx = vx + (a1[0] * dt) / 2;
     const my = vy + (a1[1] * dt) / 2;
     const mz = vz + (a1[2] * dt) / 2;
@@ -90,10 +121,10 @@ export function simulateDisc(rel, wind, tmax = 8) {
     k++;
     if (z <= 0) {
       const f = pz / (pz - z);
-      out.push({ t: t - dt + f * dt, x: x - mx * dt * (1 - f), y: y - my * dt * (1 - f), z: 0, vx, vy, vz });
+      out.push({ t: t - dt + f * dt, x: x - mx * dt * (1 - f), y: y - my * dt * (1 - f), z: 0, vx, vy, vz, roll });
       break;
     }
-    if (k % 2 === 0) out.push({ t, x, y, z, vx, vy, vz });
+    if (k % 2 === 0) out.push({ t, x, y, z, vx, vy, vz, roll });
   }
   return out;
 }
@@ -127,50 +158,68 @@ export function sampleAt(samples, t) {
 // Precomputed table of flat (no roll, no wind) throws: for every distance, which
 // releases put the disc at catchable height there, and how long they take.
 // The thrower uses it to answer "can I get it there in time, and how?".
-export function buildThrowTable({ maxD = 70, zLo = 0.4, zHi = 2.2, windY = 0 } = {}) {
+// Release rolls in the table (radians, clockwise spin: negative leans against the turn).
+const TABLE_ROLLS = [0, -0.12, -0.24];
+export function buildThrowTable({ maxD = 80, zLo = 0.4, zHi = 2.2, windY = 0, vMax = 36 } = {}) {
   const sims = [];
   const byD = Array.from({ length: maxD + 1 }, () => []);
   const dt = 0.02;
-  for (let v = 6; v <= 30; v++) {
+  for (let v = 6; v <= vMax + 1e-9; v++) {
     for (let el = -6; el <= 26; el += 2) {
       for (const aoa of [-6, -3, 0, 3, 6, 10]) {
+       for (const roll0 of TABLE_ROLLS) {
         const elev = el * DEG;
         const pitch = (el + aoa) * DEG;
-        const n = [0, -Math.sin(pitch), Math.cos(pitch)];
+        // The spin's roll drift is included (for a clockwise spin; the other
+        // mirrors it), so the table knows the lift a throw loses as it rolls,
+        // and releases tilted against the drift (roll0 < 0) are offered too.
+        // Distance is measured over the ground, whichever way it drifts.
+        let roll = roll0;
+        let n = discNormal(0, 1, pitch, roll);
         const tAt = new Float32Array(maxD + 1).fill(NaN);
         const zAt = new Float32Array(maxD + 1).fill(NaN);
+        let x = 0;
         let y = 0;
         let z = RELEASE_Z;
+        let vx = 0;
         let vy = v * Math.cos(elev);
         let vz = v * Math.sin(elev);
         let t = 0;
         let nextD = 1;
+        let r = 0;
         while (t < 8 && z > 0 && nextD <= maxD) {
-          const a1 = discAccel(0, vy, vz, n, 0, windY);
+          const a1 = discAccel(vx, vy, vz, n, 0, windY);
+          roll -= ((ROLL_K * lastS2) / v) * (MOMENT.CM0 + MOMENT.CMA * lastAlpha) * dt;
+          n = discNormal(0, 1, pitch, clamp(roll, -1.2, 1.2));
+          const mx = vx + (a1[0] * dt) / 2;
           const my = vy + (a1[1] * dt) / 2;
           const mz = vz + (a1[2] * dt) / 2;
-          const a2 = discAccel(0, my, mz, n, 0, windY);
-          const py = y;
+          const a2 = discAccel(mx, my, mz, n, 0, windY);
+          const pr = r;
           const pz = z;
+          x += mx * dt;
           y += my * dt;
           z += mz * dt;
+          vx += a2[0] * dt;
           vy += a2[1] * dt;
           vz += a2[2] * dt;
           t += dt;
-          while (nextD <= maxD && y >= nextD) {
-            const f = (nextD - py) / (y - py);
+          r = Math.hypot(x, y);
+          while (nextD <= maxD && r >= nextD) {
+            const f = (nextD - pr) / (r - pr);
             tAt[nextD] = t - dt + f * dt;
             zAt[nextD] = pz + f * (z - pz);
             nextD++;
           }
-          if (my <= 0) break;
+          if (r <= pr) break;
         }
         const idx = sims.length;
-        sims.push({ v, elev, pitch, tAt, zAt });
+        sims.push({ v, elev, pitch, roll: roll0, tAt, zAt });
         for (let d = 2; d <= maxD; d++) {
           const zz = zAt[d];
           if (zz >= zLo && zz <= zHi) byD[d].push({ sim: idx, t: tAt[d], z: zz });
         }
+       }
       }
     }
   }
@@ -234,19 +283,23 @@ export function buildThrowTable({ maxD = 70, zLo = 0.4, zHi = 2.2, windY = 0 } =
 // toward the open side) using the wind component along that line. Crosswind
 // is handled when the throw is aimed at release.
 const cache = new Map();
-function tableAlong(windAlong) {
-  const key = Math.round(windAlong * 4) / 4;
-  if (!cache.has(key)) cache.set(key, buildThrowTable({ windY: key }));
+function tableAlong(windAlong, vMax) {
+  const w = Math.round(windAlong * 4) / 4;
+  const key = `${w}|${vMax}`;
+  if (!cache.has(key)) cache.set(key, buildThrowTable({ windY: w, vMax }));
   return cache.get(key);
 }
 const ANGLES = [0, 20, 40, 60].map((a) => (a * Math.PI) / 180);
-export function tableFor(weather, openSide = 1) {
+// power: the thrower's top release speed (m/s); releases faster than it are left out.
+export function tableFor(weather, openSide = 1, power = DEFAULT_POWER) {
+  const vMax = Math.floor(power);
   const a = (weather.windDir * Math.PI) / 180;
   const wx = Math.sin(a) * weather.windSpeed;
   const wy = Math.cos(a) * weather.windSpeed;
-  const tables = ANGLES.map((th) => tableAlong(wx * openSide * Math.sin(th) + wy * Math.cos(th)));
+  const tables = ANGLES.map((th) => tableAlong(wx * openSide * Math.sin(th) + wy * Math.cos(th), vMax));
   return {
     maxD: tables[0].maxD,
+    power,
     // Table for a throw heading (hx, hy).
     forDir(hx, hy) {
       const th = Math.atan2(Math.abs(hx), hy);

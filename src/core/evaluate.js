@@ -16,6 +16,12 @@ const MISSES = [
   [0, -1.6, 0.15],
   [0, 1.6, 0.15],
 ];
+// How much of a huck a throw is: 0 under about 20 yd, 1 from about 38 yd.
+const hucky = (d) => smooth(d, 18, 35);
+// Huck appetite at 0 or 1 shifts a long throw's worth by this much (net
+// possession value), and its minimum completion estimate by HUCK_PMIN.
+const HUCK_BONUS = 0.4;
+const HUCK_PMIN = 0.5;
 const sigmoid = (x) => 1 / (1 + Math.exp(-x));
 const smooth = (x, a, b) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -155,7 +161,12 @@ export function evalCatchPoint(ctx, Cx, Cy, Lc, def, run) {
   const p = (1 - pB) * pOpen * pCatch;
   // Expected net value: what the catch is worth, less what a turnover there gives away.
   const ev = p * netValue(cfg, Cy) - (1 - p) * opponentValue(cfg, Cy);
-  return { Cx, Cy, Lc, d, Tf, sim: e.sim, tab: table, p, ev, gain: dy, pB, pAcc, pCatch };
+  // The thrower's taste for hucks: extra (or less) worth on long throws, on top
+  // of their value. `pref` is what the thrower chooses and triggers by; `ev`
+  // stays the honest value.
+  const lean = ((th.huck ?? 0.5) - 0.5) * hucky(d);
+  const pref = ev + HUCK_BONUS * lean;
+  return { Cx, Cy, Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref, lean, gain: dy, pB, pAcc, pCatch };
 }
 
 const LEADS = [];
@@ -183,7 +194,7 @@ export function bestThrow(ctx, cut, def) {
     }
     if (blocked) break; // every longer lead on this line is blocked too
     const r = evalCatchPoint(ctx, cut.x + ux * dd, cut.y + uy * dd, L, def, run);
-    if (r && (!best || r.ev > best.ev)) best = r;
+    if (r && (!best || r.pref > best.pref)) best = r;
   }
   return best;
 }
@@ -199,6 +210,6 @@ export function throwerAccepts(ctx, best, stall) {
   if (!best) return false;
   const s = Math.min(1, stall / ctx.cfg.stallMax);
   const th = ctx.cfg.thrower;
-  const pMin = th.pMin - (th.pMin - 0.35) * smooth(s, 0.6, 0.95);
-  return best.p >= pMin && best.ev >= holdValue(ctx, stall);
+  const pMin = th.pMin - (th.pMin - 0.35) * smooth(s, 0.6, 0.95) - HUCK_PMIN * (best.lean || 0);
+  return best.p >= pMin && (best.pref ?? best.ev) >= holdValue(ctx, stall);
 }

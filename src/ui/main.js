@@ -1,5 +1,6 @@
 import { defaultConfig, DEFENSE_PRESETS, YD, MPH, FIELD } from '../core/config.js';
 import { Renderer } from './render.js';
+import { simulateDisc } from '../core/flight.js';
 import { VERSION } from '../version.js';
 
 const $ = (id) => document.getElementById(id);
@@ -43,6 +44,8 @@ simWorker.onmessage = (e) => {
   if (m.type === 'preview') {
     if (aim && m.gen === gen && m.id === aim.id) {
       aim.preview = m.path;
+      aim.sol = { bulge: m.bulge, speed: m.speed, tilt: m.tilt };
+      showAimBar();
       dirty = true;
     }
     return;
@@ -78,12 +81,31 @@ const fmt = {
   dBite: (v) => (v < 0.15 ? 'disciplined' : v > 0.7 ? `${Math.round(v * 100)}% (bites hard)` : `${Math.round(v * 100)}%`),
   dReact: (v) => `${v.toFixed(2)} s`, dAnt: (v) => `${Math.round(v * 100)}%`,
   tSkill: (v) => `${v.toFixed(2)}×`, tRelease: (v) => `${v.toFixed(2)} s`,
+  tPower: (v) => `${Math.round(v / MPH)} mph · about ${rangeYd(v)} yd max`,
+  tHuck: (v) => (Math.abs(v - 0.5) < 0.01 ? '50% (by value alone)' : v > 0.5 ? `${Math.round(v * 100)}% (loves the long ball)` : `${Math.round(v * 100)}% (keeps it short)`),
+  throwTilt: (v) => (v === 0 ? 'flat' : v > 0 ? `${v}° hyzer` : `${-v}° inside-out`),
   bSkill: (v) => (Math.abs(v - 1) < 0.01 ? 'accurately' : v > 1 ? `${v.toFixed(2)}× (overrates)` : `${v.toFixed(2)}× (underrates)`),
   bWind: (v) => (Math.abs(v - 1) < 0.01 ? 'accurately' : v < 1 ? `${Math.round(v * 100)}% (too little)` : `${Math.round(v * 100)}% (too much)`),
   bRain: (v) => (Math.abs(v - 1) < 0.01 ? 'accurately' : v < 1 ? `${Math.round(v * 100)}% (too little)` : `${Math.round(v * 100)}% (too much)`),
   wind: (v) => `${v} mph`, gust: (v) => `±${Math.round(v * 100)}%`, rain: (v) => (v === 0 ? 'dry' : `${Math.round(v * 100)}%`),
 };
 const num = (id) => Number($(id).value);
+// Farthest a release at this speed reaches catch height on the way down, in
+// calm air (yards), for the arm slider's label.
+const rangeMemo = new Map();
+function rangeYd(v) {
+  if (!rangeMemo.has(v)) {
+    let best = 0;
+    for (let el = 0; el <= 30; el += 2) {
+      for (const roll of [0, -0.12, -0.24]) {
+        const tr = simulateDisc({ x: 0, y: 0, z: 1, speed: v, hx: 0, hy: 1, elev: (el * Math.PI) / 180, pitch: ((el + 3) * Math.PI) / 180, roll, spin: 1 }, { x: 0, y: 0 });
+        for (const q of tr) if (q.vz < 0 && q.z <= 1) { best = Math.max(best, Math.hypot(q.x, q.y)); break; }
+      }
+    }
+    rangeMemo.set(v, Math.round(best / YD / 5) * 5);
+  }
+  return rangeMemo.get(v);
+}
 const FT = 0.3048;
 const STANCE = ['defUnder', 'defOpen', 'covUnder', 'covOpen'];
 
@@ -106,7 +128,13 @@ const PRESETS = {
   c: { avg: { cSpeed: 15, cAccel: 7, cCut: 6.5 }, fast: { cSpeed: 18, cAccel: 8.5, cCut: 8 }, vfast: { cSpeed: 20.5, cAccel: 10, cCut: 9.5 } },
   d: { avg: { dSpeed: 15, dAccel: 7, dCut: 6.5 }, fast: { dSpeed: 18, dAccel: 8.5, dCut: 8 }, vfast: { dSpeed: 20.5, dAccel: 10, dCut: 9.5 } },
   // Fitted to Jason's huck targets: 45 yd to a receiver 4 yd clear, 60 / 70 / 80 / 90%.
-  t: { avg: { tSkill: 0.7, tRelease: 0.3 }, good: { tSkill: 1, tRelease: 0.2 }, vgood: { tSkill: 1.5, tRelease: 0.17 }, elite: { tSkill: 2.5, tRelease: 0.15 } },
+  // Arm (top release speed, m/s) is part of each preset: see tools/huck.mjs.
+  t: {
+    avg: { tSkill: 0.7, tRelease: 0.3, tPower: 26 },
+    good: { tSkill: 1, tRelease: 0.2, tPower: 30 },
+    vgood: { tSkill: 1.5, tRelease: 0.17, tPower: 30 },
+    elite: { tSkill: 2.5, tRelease: 0.15, tPower: 32 },
+  },
 };
 
 function showPresets() {
@@ -169,6 +197,8 @@ function readConfig() {
   d.bite = num('dBite');
   cfg.thrower.skill = num('tSkill');
   cfg.thrower.releaseDelay = num('tRelease');
+  cfg.thrower.power = num('tPower');
+  cfg.thrower.huck = num('tHuck');
   cfg.thrower.belief = { skill: num('bSkill'), wind: num('bWind'), rain: num('bRain') };
   cfg.weather = { windSpeed: num('wind') * MPH, windDir: num('windDir'), rain: num('rain'), gust: num('gust') };
   return cfg;
@@ -209,7 +239,7 @@ function syncControl() {
   $('bStutter').hidden = padWho !== 'cut';
   $('routeEd').hidden = cc.cutter !== 'route';
   if (cc.cutter === 'route') renderRouteTable();
-  $('upside').closest('label').style.display = cc.thrower === 'user' ? '' : 'none';
+  syncThrowOpts();
   const help = [
     'Before you press Play, drag the cutter or the defender to set where they start, and drag the red × to set where the defender covers from.',
   ];
@@ -217,7 +247,7 @@ function syncControl() {
   if (padWho) {
     help.push(`Control pad (below the field): drag the round stick any way, or use the arrow keys / WASD (up = downfield), <b>Space</b> to jump, <b>Shift</b> to dive${padWho === 'cut' ? ', <b>F</b> to stutter-step (slow down as if cutting, then go)' : ''}. Jumps are best timed so you peak as the disc arrives, with a few steps of run-up. Try ½× speed, or pause and Step.`);
   }
-  if (cc.thrower === 'user') help.push('Throw: during the play, click where the disc should go, then draw its path from the thrower to that spot to bend it, then press Throw (or Enter). Better throwers hit the spot and the bend more closely.');
+  if (cc.thrower === 'user') help.push('Throw: during the play, click where the disc should go. Then either draw its path from the thrower to that spot to bend it, or (Shape it by: tilt) set the tilt at release: hyzer (outside edge down) curves it away from your body (left for a right-handed backhand, right for a forehand), inside-out the other way. Press Throw (or Enter). The dashed line shows the flight in the wind as you expect it. Into a headwind the disc turns over much more, so it needs more hyzer; downwind it hardly turns. Better throwers hit the spot and the shape more closely.');
   $('ctlHelp').innerHTML = help.map((h) => `<li>${h}</li>`).join('');
   if (padWho && num('speed') === 1) {
     $('speed').value = '0.5';
@@ -396,7 +426,7 @@ canvas.addEventListener('pointerdown', (e) => {
   drag = hitTest(f);
   if (drag) return;
   // drawing the path of a throw
-  if (aim && aim.target) aim.drawing = [sim.T, f];
+  if (aim && aim.target && !byTilt()) aim.drawing = [sim.T, f];
 });
 canvas.addEventListener('pointermove', (e) => {
   if (!sim) return;
@@ -657,21 +687,42 @@ function finishDrawing() {
 }
 function requestPreview() {
   aim.preview = null;
-  simWorker.postMessage({ type: 'preview', gen, id: aim.id, aim: { x: aim.target.x, y: aim.target.y, bend: aim.bend, inverted: $('upside').checked } });
+  simWorker.postMessage({ type: 'preview', gen, id: aim.id, aim: aimMsg() });
   dirty = true;
 }
+const byTilt = () => $('throwShape').value === 'tilt' && $('throwType').value !== 'inv';
+function aimMsg() {
+  return { x: aim.target.x, y: aim.target.y, bend: aim.bend, tilt: byTilt() ? num('throwTilt') : null, type: $('throwType').value };
+}
+const TYPE_NAME = { bh: 'backhand', fh: 'forehand', inv: 'upside down' };
 function showAimBar() {
   const yd = Math.round((aim.target.y - sim.T.y) / YD);
   const b = Math.round(Math.abs(aim.bend) / YD);
-  $('aimText').innerHTML = aim.pts
-    ? `${yd} yd, bending ${b ? `${b} yd ${aim.bend > 0 ? 'right' : 'left'}` : 'straight'}${$('upside').checked ? ', upside down' : ''}. Draw again to reshape.`
-    : `Target set (${yd} yd). Now draw the disc's path from the thrower to the spot, or throw it straight.`;
+  const type = $('throwType').value;
+  // what the release needs: the tilt (drawn path) or how it bends (set tilt)
+  const sol = aim.sol;
+  let need = '';
+  if (sol && type !== 'inv') {
+    if (byTilt()) {
+      const bb = Math.round(Math.abs(sol.bulge) / YD);
+      need = ` It will bend ${bb ? `${bb} yd ${sol.bulge > 0 ? 'right' : 'left'}` : 'hardly at all'}.`;
+    } else if (aim.pts) {
+      const t = Math.round(sol.tilt);
+      need = ` Release: ${t === 0 ? 'flat' : t > 0 ? `${t}° hyzer` : `${-t}° inside-out`}.`;
+    }
+  }
+  if (sol) need += ` ${Math.round(sol.speed / MPH)} mph.`;
+  $('aimText').innerHTML = byTilt()
+    ? `${yd} yd ${TYPE_NAME[type]}, ${fmt.throwTilt(num('throwTilt'))}.${need} Change the tilt, or click another spot.`
+    : aim.pts
+      ? `${yd} yd ${TYPE_NAME[type]}, bending ${b ? `${b} yd ${aim.bend > 0 ? 'right' : 'left'}` : 'straight'}.${need} Draw again to reshape.`
+      : `Target set (${yd} yd ${TYPE_NAME[type]}). Now draw the disc's path from the thrower to the spot, or throw it straight.${need}`;
   $('aimbar').hidden = false;
   updateDock();
 }
 function doThrow() {
   if (!aim || !sim || sim.phase !== 'cut') return;
-  simWorker.postMessage({ type: 'throw', gen, aim: { x: aim.target.x, y: aim.target.y, bend: aim.bend, inverted: $('upside').checked } });
+  simWorker.postMessage({ type: 'throw', gen, aim: aimMsg() });
   clearAim();
   setPlaying(true);
 }
@@ -688,12 +739,22 @@ function clearAim() {
 }
 $('bThrow').onclick = doThrow;
 $('bCancel').onclick = cancelAim;
-$('upside').addEventListener('input', () => {
-  if (aim) {
-    requestPreview();
-    showAimBar();
-  }
-});
+function syncThrowOpts() {
+  const user = control().thrower === 'user';
+  for (const el of document.querySelectorAll('.userThrow')) el.style.display = user ? '' : 'none';
+  $('tiltRow').style.display = user && byTilt() ? '' : 'none';
+}
+for (const id of ['throwType', 'throwShape', 'throwTilt']) {
+  $(id).addEventListener('input', () => {
+    showOutputs();
+    syncThrowOpts();
+    if (aim) {
+      aim.id = ++aimId;
+      requestPreview();
+      showAimBar();
+    }
+  });
+}
 
 // ---- picks ------------------------------------------------------------------------
 let pickTimer = 0;
@@ -739,7 +800,7 @@ function hud() {
   const o = sim.gen === gen ? sim.outcome : null; // ignore a snapshot from before a restart
   if (!o && $('banner').style.display !== 'none') $('banner').style.display = 'none';
   if (o && o.type !== 'pick') {
-    const read = o.user ? `your ${o.inverted ? 'upside-down ' : ''}throw` : `thrower's read ${pct(o.pEst)}`;
+    const read = o.user ? `your ${TYPE_NAME[o.throwType] || (o.inverted ? 'upside-down' : '')} throw` : `thrower's read ${pct(o.pEst)}`;
     const sub = o.thrown
       ? `${o.depth === 'under' ? 'Under' : 'Deep'} throw at stall ${Math.floor(o.tThrow)} · ${read}${o.type === 'complete' ? ` · +${Math.round(o.gain / YD)} yd` : ''}${o.turn > 90 ? ' · after a set-up move' : ''}`
       : 'No throw was made';
@@ -871,7 +932,7 @@ function restartSoon(ms) {
 }
 const SHOW = ['showHeat', 'showPlan', 'showTrails', 'showStance', 'showReads', 'showHeights', 'view3d'];
 for (const el of document.querySelectorAll('.panel input, .panel select')) {
-  if (el.id === 'trials' || el.id === 'upside' || el.id === 'routeLib') continue;
+  if (['trials', 'routeLib', 'throwType', 'throwShape', 'throwTilt'].includes(el.id)) continue;
   if (SHOW.includes(el.id)) {
     el.addEventListener('input', () => {
       dirty = true;

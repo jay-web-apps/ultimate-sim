@@ -9,8 +9,31 @@ The docs setup is done, and the template additions (1–9) were approved and pus
 **Last finished (2026-12-19):** huck calibration to Jason's targets (see *Huck calibration* below), on top of the
 route editor and disc reading.
 
-**Also finished (2026-12-19):** the height strip and an optional 3D view during the throw. Nothing in progress;
-ask Jason what's next. See *Known limitations*.
+**Also finished (2026-12-19):** the height strip and an optional 3D view during the throw.
+
+## Tilt, arm power, huck appetite (Jason, 2026-12-19): done
+
+- [x] Tilt that matters in wind: the spin turns the pitching moment (Hummel's Ultra-Star CM0 -0.08, CMA 0.43) into a
+      roll during the flight: turning over early (nose-down at low angle of attack), fading late. Rate =
+      `ROLL_K` · airspeed² / release speed · CM, so a headwind (more airspeed, same spin) turns a throw over much
+      more and a tailwind hardly at all. 30 yd backhand, straight: 6° hyzer in calm, about 29° into 15 mph, 0°
+      downwind. Upside-down throws keep a fixed attitude.
+- [x] Throw tables include the drift, and releases tilted against it (`TABLE_ROLLS`), so the AI knows the lift a
+      rolling disc loses. Without the counter-tilt, range fell from 66 m to 55 m at 36 m/s.
+- [x] User throw: backhand / forehand / upside down (replaces the checkbox); shape by drawing the path (the bar
+      says the release tilt it needs) or by setting the tilt (the bar says how it will bend). Preview in the
+      expected wind.
+- [x] AI throws: right-handed, the open side's throw (open right = forehand, left = backhand).
+- [x] Arm power = top release speed (slider in mph, with the range it gives). Tables use releases up to it; aiming
+      capped at it. Table speeds 6–36 m/s, distances to 80 m. Presets: average 26, good 30, very good 30, elite 32.
+- [x] AI release choice: penalises a flight that reaches the target above 1.9 m (cutter would have to jump).
+      AI cutter: doesn't jump for a disc passing high if it can take it lower within 0.6 s, running on, with no
+      defender within 2.5 m.
+- [x] Huck appetite (0–100%, 50% = by value alone): long throws (from about 20 yd, fully from about 38 yd) get up
+      to ±0.2 net value and ±0.25 on the minimum completion estimate. The cutter's planner scores runs by the same
+      preference, so a huck-happy thrower's cutter goes deep. `tools/huckappetite.mjs` compares.
+- [x] Checks: huck 63 / 69 / 81 / 92%; batch, calibdepth, smoke, perf, routes (see TESTING).
+- [x] Docs, release.
 
 ## Huck calibration (Jason's targets, 2026-12-19): done
 
@@ -48,6 +71,7 @@ defenders, and the thrower throws its own best option the first time that option
 | Picks | Running into a stack player or stack defender before the throw: "Pick" box, rep resets. | `sim.step`, `main.js` |
 | Route editor | Built-in cuts plus saved ones (browser storage); points with pace (sprint/run/jog), wait or stutter; a table to edit them; routes relative to the cutter's start. The cutter runs it until the disc is thrown, then plays the disc. | `sim.routeLeg`, `main.js` (route editor), `render.route` |
 | Height strip | Side view of the throw along the bottom of the field during and after a throw: flight height against distance, each player's standing and jumping reach where they are along the throw. Show → "Height strip". | `render.heights`, `sim-worker` (sends the flight path once per throw, and reach) |
+| Throwing | Backhand / forehand / upside down; spin rolls the disc during flight (turnover, fade), much more into a headwind; tilt or drawn path; arm power (top release speed) separate from accuracy; huck appetite. | `flight.js` (`ROLL_K`, `MOMENT`, tables), `aim.js`, `sim.release`, `evaluate.js` (`pref`) |
 | 3D view | Optional (Show, off by default): from release, a perspective camera swings from overhead to behind the thrower; field, trails, target, reads, players at true size in depth order, the disc at its real height with shadow, drop line and flight path. Flat again next rep. | `render.draw3d`, `render.camera3d`, `figure(p.at)` |
 | Disc reading | `read` attribute; a misread = straight-line extrapolation + random error, both shrinking as the disc comes down; AI players chase the believed path; eye icons show each guess. | `sim.readOf`, `sim.intercept`, `render.reads` |
 | Play it yourself | Cutter: AI, route, or thumbstick. Defender: AI or thumbstick. Thrower: click target, draw bend, upside-down option. Drag starts and the covering spot. Jump, dive (propels and animates in its direction), stutter. Phones go full screen. | `src/ui/main.js`, `index.html` |
@@ -74,6 +98,11 @@ defenders, and the thrower throws its own best option the first time that option
 - The thrower assumes the cutter reads the disc perfectly, so it is overconfident with a poor reader.
 - Defender disc reading has no measurable effect yet (the AI thrower rarely gives the defender a play).
 - No endurance, one cutter, mark has no body.
+- Huck results near the edge of a thrower's range jump with arm power (good thrower, 45 yd: 50 / 59 / 36 / 69% at
+  27 / 28 / 29 / 30 m/s). At its limit the thrower can only choose flat, max-effort flights, and those interact
+  with the cutter's disc reading; the thrower's estimate doesn't see it (it thinks 56–61% throughout).
+- The AI thrower is always right-handed and throws the open side's throw; no break throws, no lefties.
+- Throw tables take about 0.4 s to build (0.9 s with a crosswind) in the worker, when wind or arm changes.
 - 3D view: no heat map, cutter's options, stance spot or aiming (those are before the throw, in the flat view); the
   result box covers part of the field as in the flat view; dragging on the field isn't mapped through the 3D camera.
 - Slowest sim step about 97 ms (was 70 ms before stack defenders).
@@ -99,6 +128,8 @@ defenders, and the thrower throws its own best option the first time that option
 - Test a behaviour with a perfect thrower (`skill` 50) first: it separates accuracy from everything else. That is how
   the disc-reading bug and the trailing-defender problem showed up while calibrating hucks.
 - `batch.mjs 40` swings about ±6 points between settings on its own: confirm a drop with 120 reps before acting on it.
+- A new flight effect has to go into the throw tables too, or the AI plans throws that physics then spoils (here:
+  the roll drift cost lift the tables didn't know about, and hucks fell short).
 - The local preview caches the ES modules: after editing, `fetch(file, {cache: 'reload'})` each changed file, then
   reload, or the page runs the old code with no error.
 - A test that forces a throw at a fixed moment can force throws the thrower would never choose; let the thrower pick.

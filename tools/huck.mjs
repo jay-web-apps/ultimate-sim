@@ -9,17 +9,19 @@ import { Sim } from '../src/core/sim.js';
 
 const N = Number(process.argv[2] || 60);
 const huckYd = Number(process.argv[3] || 45);
-const levels = [['average', 0.7], ['good', 1], ['very good', 1.5], ['elite', 2.5]]; // the thrower presets in main.js
+// the thrower presets in main.js: [name, accuracy, arm (top release speed, m/s)]
+const levels = [['average', 0.7, 26], ['good', 1, 30], ['very good', 1.5, 30], ['elite', 2.5, 32]];
 
-export function huck(skill, seed, yards = huckYd, sepYd = 4, trace = false, tweak = null) {
+export function huck(skill, seed, yards = huckYd, sepYd = 4, trace = false, tweak = null, power = null) {
   const cfg = defaultConfig();
   if (tweak) tweak(cfg);
   cfg.seed = seed;
   cfg.thrower.skill = skill;
+  if (power) cfg.thrower.power = power;
   cfg.control = { cutter: 'route', defender: 'ai', thrower: 'user' }; // 'user' so the AI thrower waits
   cfg.defense = { preset: 'denyUnder' };
   cfg.stack.defenders = false; // a clear lane: this is about accuracy, not the stack
-  const sim = new Sim(cfg, tableFor(cfg.weather, cfg.openSide));
+  const sim = new Sim(cfg, tableFor(cfg.weather, cfg.openSide, cfg.thrower.power));
   const v = cfg.cutter.vmax;
   const x = sim.T.x + 6 * YD;
   const y = sim.T.y + 14 * YD;
@@ -52,9 +54,9 @@ export function huck(skill, seed, yards = huckYd, sepYd = 4, trace = false, twea
 }
 
 if (import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {
-  for (const [name, skill] of levels) {
+  for (const [name, skill, power] of levels) {
     const rs = [];
-    for (let i = 0; i < N; i++) { const r = huck(skill, 9000 + i); if (r) rs.push(r); }
+    for (let i = 0; i < N; i++) { const r = huck(skill, 9000 + i, huckYd, 4, false, null, power); if (r) rs.push(r); }
     const k = rs.length || 1;
     const how = {};
     for (const r of rs) how[r.type] = (how[r.type] || 0) + 1;

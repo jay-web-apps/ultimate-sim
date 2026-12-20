@@ -21,6 +21,11 @@ const READ_SD = 0.08; // misjudgement sd per metre still to go, for read = 0
 // huck's landing spreads about as much in distance as across (it was 0.6, which
 // made hucks fail far too rarely: the cutter runs down sideways misses).
 const SPEED_ERR = 1.0;
+// Choosing among releases, the AI thrower counts each metre the disc arrives
+// above HIGH_Z (where the cutter would have to jump) as this many seconds of
+// margin over the defender lost.
+const HIGH_Z = 1.9;
+const HIGH_PEN = 1.0;
 
 export class Sim {
   constructor(cfg, tables) {
@@ -76,6 +81,9 @@ export class Sim {
     this.runDirs = [];
     this.defTarget = s0;
     this.wind = windVector(cfg.weather);
+    // The AI thrower is right-handed and throws the open side's throw: a
+    // forehand (spin -1) when the open side is to the right, else a backhand.
+    this.aiSpin = cfg.openSide > 0 ? -1 : 1;
     // Body state: in the air after a jump, on the ground after a layout.
     this.air = { cut: null, def: null };
     this.down = { cut: false, def: false };
@@ -160,11 +168,13 @@ export class Sim {
       if (k % every === 0 && score === null) {
         const best = bestThrow(env, cut, def);
         if (best) {
+          // The cutter plays to the thrower's taste (huck appetite), so it
+          // scores a run by the thrower's preference, not only its value.
           if (throwerAccepts(env, best, this.t + t)) {
-            score = best.ev - 0.02 * t;
+            score = best.pref - 0.02 * t;
             if (!record) break;
           }
-          if (best.ev > maxEv) maxEv = best.ev;
+          if (best.pref > maxEv) maxEv = best.pref;
         }
       }
     }
@@ -429,13 +439,17 @@ export class Sim {
   }
 
   // ---- a throw the user shapes ------------------------------------------------
-  // target {x, y}, bend (m, + = path bows right), inverted = hammer / scoober.
-  userThrow({ x, y, bend = 0, inverted = false }) {
+  // target {x, y}; type 'bh' | 'fh' | 'inv' (hammer / scoober; `inverted: true`
+  // also means that); then either bend (m, + = path bows right) or tilt
+  // (degrees of hyzer, - = inside-out; used when given).
+  userThrow({ x, y, bend = 0, tilt = null, type = null, inverted = false }) {
     if (this.phase !== 'cut' || this.outcome) return false;
-    const sol = solveThrow(this.T, { x, y }, bend, inverted, this.wind);
+    type = type || (inverted ? 'inv' : 'bh');
+    inverted = type === 'inv';
+    const sol = solveThrow(this.T, { x, y }, { type, bend, tilt }, this.wind, this.cfg.thrower.power);
     if (!sol) return false;
     const d = Math.hypot(x - this.T.x, y - this.T.y);
-    this.pending = { Cx: x, Cy: y, d, user: true, sol, inverted, bend, p: null, gain: y - this.T.y, Tf: sol.tArrive, Lc: 0, decidedAt: this.t, turn: this.turnSoFar() };
+    this.pending = { Cx: x, Cy: y, d, user: true, sol, inverted, type, bend, tilt, p: null, gain: y - this.T.y, Tf: sol.tArrive, Lc: 0, decidedAt: this.t, turn: this.turnSoFar() };
     this.releaseAt = this.t + this.cfg.thrower.releaseDelay;
     this.phase = 'windup';
     return true;
@@ -455,7 +469,7 @@ export class Sim {
     const d0 = Math.hypot(Cx - T.x, Cy - T.y);
     for (let it = 0; it < 5; it++) {
       const hd = Math.hypot(ax - T.x, ay - T.y);
-      const rel = { x: T.x, y: T.y, z: RELEASE_Z, speed, hx: (ax - T.x) / hd, hy: (ay - T.y) / hd, elev: S.elev, pitch: S.pitch, roll };
+      const rel = { x: T.x, y: T.y, z: RELEASE_Z, speed, hx: (ax - T.x) / hd, hy: (ay - T.y) / hd, elev: S.elev, pitch: S.pitch, roll, spin: this.aiSpin };
       traj = simulateDisc(rel, wind);
       traj.rel = rel;
       let bi = -1;
@@ -478,7 +492,7 @@ export class Sim {
       ax -= s.x - Cx;
       ay -= s.y - Cy;
       speed *= Math.min(1.15, Math.max(0.87, Math.pow(d0 / Math.max(1, reached), 0.35)));
-      speed = Math.min(Math.max(speed, S.v * 0.7), S.v * 1.4, 32);
+      speed = Math.min(Math.max(speed, S.v * 0.7), S.v * 1.4, this.cfg.thrower.power);
     }
     traj.miss = miss;
     traj.tClose = tClose;
@@ -503,7 +517,10 @@ export class Sim {
       // has the worst shot at.
       for (const S0 of o.tab.candidates(o.d, o.Tf, 8)) {
         const S = o.tab.sims[S0.sim];
-        for (const roll of [-0.2, 0, 0.2]) {
+        // the table's release roll is for a clockwise spin; mirror it for a forehand
+        const r0 = (S.roll || 0) * this.aiSpin;
+        for (const dr of [-0.2, 0, 0.2]) {
+          const roll = r0 + dr;
           const traj = this.aimedFlight(S, o.Cx, o.Cy, roll, this.wind, o.Tf);
           if (!traj.rel) continue;
           let worst = -Infinity;
@@ -520,7 +537,9 @@ export class Sim {
             worst = Math.max(worst, s.t - td);
           }
           const late = Math.max(0, o.Lc - th.releaseDelay - traj.tClose); // disc beats the cutter
-          const score = -worst - 0.05 * Math.abs(roll) - 2 * Math.max(0, traj.miss - 0.5) - 2 * late - 4 * this.stackThreat(traj, tEnd);
+          // Put it where the cutter can catch it without jumping.
+          const zc = sampleAt(traj, traj.tClose).z;
+          const score = -HIGH_PEN * Math.max(0, zc - HIGH_Z) - worst - 0.05 * Math.abs(dr) - 2 * Math.max(0, traj.miss - 0.5) - 2 * late - 4 * this.stackThreat(traj, tEnd);
           if (!best || score > best.score) best = { roll, rel: traj.rel, score };
         }
       }
@@ -757,6 +776,19 @@ export class Sim {
   // Who can make a play on the disc. The disc covers up to a metre per step, so
   // its path since the last step is checked in slices; otherwise it would skip
   // straight past a player's reach.
+  // Can a player at (px, py) moving at p's velocity reach the disc below their
+  // standing reach within the next 0.6 s, without slowing down?
+  laterCatch(ts, px, py, p, A) {
+    const samples = this.disc.samples;
+    for (let dtA = 0.1; dtA <= 0.6 + 1e-9; dtA += 0.05) {
+      const q = sampleAt(samples, ts + dtA);
+      if (q.t < ts + dtA - 1e-6) return false; // landed
+      if (q.z > A.standZ - 0.1 || q.z < 0.3) continue;
+      if (Math.hypot(q.x - (px + p.vx * dtA), q.y - (py + p.vy * dtA)) <= 0.8 * A.reach) return true;
+    }
+    return false;
+  }
+
   resolveDisc() {
     const dt = this.cfg.dt;
     const samples = this.disc.samples;
@@ -813,6 +845,9 @@ export class Sim {
           const threat = defDist < 1.8 && s.z <= maxReachZ(this.defA) + BLOCK_EXTRA && !this.down.def && !this.attempted.def;
           if (!threat) continue;
         }
+        // Nor does it jump for a disc passing high if, running on as it is, it
+        // can take it lower a moment later with no defender near.
+        if (who === 'cut' && !pad && e.kind === 'jump' && !this.cutMustBid && defDist > 2.5 && this.laterCatch(ts, px, py, p, A)) continue;
         tries.push({ who, A, p, e, sp, pri: e.q * (1.2 - h / (A.reach + A.layout)) });
       }
       if (!tries.length) continue;
@@ -889,6 +924,7 @@ export class Sim {
       thrown: !!o,
       user: !!(o && o.user),
       inverted: !!(o && o.inverted),
+      throwType: o && o.user ? o.type : null, // the user's throw: bh / fh / inv
       tThrow: o ? o.releasedAt : null,
       depth: o ? (o.Cy < this.T.y + this.cfg.cutterStart.depth ? 'under' : 'deep') : null,
       target: o ? { x: o.Cx, y: o.Cy } : null,

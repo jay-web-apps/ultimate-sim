@@ -77,7 +77,22 @@
               <option value="user">You: aim and shape it</option>
             </select>
           </label>
-          <label class="check"><input type="checkbox" id="upside" /> Throw upside down (hammer / scoober)</label>
+          <label class="userThrow">Your throw
+            <select id="throwType">
+              <option value="bh">Backhand</option>
+              <option value="fh">Forehand</option>
+              <option value="inv">Upside down (hammer / scoober)</option>
+            </select>
+          </label>
+          <label class="userThrow">Shape it by
+            <select id="throwShape">
+              <option value="path">Drawing its path</option>
+              <option value="tilt">Setting the tilt</option>
+            </select>
+          </label>
+          <label class="userThrow wide" id="tiltRow">Tilt at release <output id="throwTiltOut"></output>
+            <input type="range" id="throwTilt" min="-30" max="30" step="1" value="0" list="ticksTilt" />
+          </label>
         </div>
         <ul class="note help" id="ctlHelp"></ul>
         <div class="routeEd" id="routeEd" hidden>
@@ -176,6 +191,8 @@
         <div class="grid">
           <label>Accuracy <output id="tSkillOut"></output><input type="range" id="tSkill" min="0.5" max="3" step="0.05" value="1" list="ticksSkill" /></label>
           <label>Release time <output id="tReleaseOut"></output><input type="range" id="tRelease" min="0.1" max="0.5" step="0.01" value="0.2" /></label>
+          <label>Arm (top release speed) <output id="tPowerOut"></output><input type="range" id="tPower" min="20" max="36" step="1" value="30" list="ticksPower" /></label>
+          <label>Huck appetite <output id="tHuckOut"></output><input type="range" id="tHuck" min="0" max="1" step="0.05" value="0.5" list="ticksHuck" /></label>
         </div>
         <h3>Thrower's self-assessment</h3>
         <p class="note">What the thrower <i>believes</i> about their own throws, which decides what they attempt. Actual accuracy comes from the settings above.</p>
@@ -238,6 +255,9 @@
   <datalist id="ticksSpeed"><option value="15"></option><option value="18"></option><option value="20.5"></option></datalist>
   <datalist id="ticksAccel"><option value="7"></option><option value="8.5"></option><option value="10"></option></datalist>
   <datalist id="ticksCut"><option value="6.5"></option><option value="8"></option><option value="9.5"></option></datalist>
+  <datalist id="ticksPower"><option value="26"></option><option value="30"></option><option value="32"></option></datalist>
+  <datalist id="ticksHuck"><option value="0.5"></option></datalist>
+  <datalist id="ticksTilt"><option value="0"></option></datalist>
   <datalist id="ticksSkill"><option value="0.7"></option><option value="1"></option><option value="1.5"></option><option value="2.5"></option></datalist>
   <script type="module" src="src/ui/main.js"></script>
 </body>

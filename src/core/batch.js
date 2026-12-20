@@ -3,7 +3,7 @@ import { YD } from './config.js';
 import { tableFor } from './flight.js';
 
 export function runTrial(cfg, table, maxT = 20) {
-  const sim = new Sim(cfg, table ?? tableFor(cfg.weather, cfg.openSide));
+  const sim = new Sim(cfg, table ?? tableFor(cfg.weather, cfg.openSide, cfg.thrower.power));
   while (!sim.outcome && sim.t < maxT) sim.step();
   return sim.outcome || { type: 'timeout' };
 }
@@ -13,7 +13,7 @@ export function runTrial(cfg, table, maxT = 20) {
 export function runBatch(cfg, table, N, seedBase = 1000, onProgress) {
   const out = [];
   for (let i = 0; i < N; i++) {
-    out.push(runTrial({ ...cfg, seed: seedBase + i }, table ?? tableFor(cfg.weather, cfg.openSide)));
+    out.push(runTrial({ ...cfg, seed: seedBase + i }, table ?? tableFor(cfg.weather, cfg.openSide, cfg.thrower.power)));
     if (onProgress) onProgress(i + 1, N);
   }
   return summarize(out, cfg);
