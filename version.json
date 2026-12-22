@@ -1,9 +1,10 @@
 {
-  "version": "2026-12-22 05:53Z",
+  "version": "2026-12-22 10:11Z",
   "files": [
     "./",
     "index.html",
     "game.html",
+    "break.html",
     "css/game.css",
     "css/style.css",
     "src/core/agents.js",
@@ -16,6 +17,7 @@
     "src/core/physics.js",
     "src/core/rng.js",
     "src/core/sim.js",
+    "src/game/breakdrill.js",
     "src/game/defense.js",
     "src/game/discplay.js",
     "src/game/game.js",
@@ -25,6 +27,7 @@
     "src/game/rules.js",
     "src/game/sets.js",
     "src/game/throwing.js",
+    "src/gameui/breakmain.js",
     "src/gameui/main.js",
     "src/gameui/render.js",
     "src/gameui/worker.js",

@@ -38,7 +38,7 @@ for (const fs of document.querySelectorAll('.teamset')) {
   const t = S.teams[Number(fs.dataset.team)];
   fs.querySelector('[data-k="name"]').value = t.name;
   fill(fs.querySelector('[data-k="set"]'), OFFENSE_SETS, t.offense.set);
-  fs.querySelector('[data-k="set"]').insertAdjacentHTML('beforeend', '<option disabled>Horizontal stack (stage 2)</option>');
+  fs.querySelector('[data-k="set"]').insertAdjacentHTML('beforeend', '<option disabled>Horizontal stack (stage 4)</option>');
   fill(fs.querySelector('[data-k="force"]'), FORCES, t.defense.force);
   fill(fs.querySelector('[data-k="stance"]'), MAN_STANCES, t.defense.stance);
   fill(fs.querySelector('[data-k="mark"]'), MARK_STANCES, t.defense.mark);
@@ -181,6 +181,7 @@ function stats(s) {
     row('Long throws (33 yd+)', (t) => `${t.huckCompletions}/${t.hucks}`) +
     row('Breaks: inside-out', (t) => `${t.breakCompletions.io}/${t.breaks.io}`) +
     row('Breaks: around', (t) => `${t.breakCompletions.around}/${t.breaks.around}`) +
+    row('Thrown off a pivot', (t) => `${t.pivotCompletions}/${t.pivotThrows}`) +
     row('Possessions', (t) => t.possessions) +
     row('Goals per possession', (t) => pct(t.goals, t.possessions)) +
     row('Turnovers', (t) => turns(t)) +
@@ -206,6 +207,7 @@ function blended(now) {
   return {
     ...b,
     disc: { x: mix(a.disc.x, b.disc.x), y: mix(a.disc.y, b.disc.y), z: mix(a.disc.z, b.disc.z) },
+    piv: a.piv && b.piv && a.holder === b.holder ? { x: mix(a.piv.x, b.piv.x), y: mix(a.piv.y, b.piv.y) } : b.piv,
     players: b.players.map((p, i) => ({ ...p, x: mix(a.players[i].x, p.x), y: mix(a.players[i].y, p.y) })),
   };
 }

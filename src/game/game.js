@@ -15,7 +15,7 @@ import { sampleAt } from '../core/flight.js';
 import { W, L, EZ, PER_TEAM, STALL_MAX, MARK_DIST, OUT_MARGIN, BODY, clamp, playerAttrs, throwerAttrs, inBounds } from './rules.js';
 import { setSpots, assignRoles, offenseTick } from './offense.js';
 import { defenseTick, coverSpot } from './defense.js';
-import { markSpot, markCone, releasePoint } from './mark.js';
+import { markSpot, markCone, showFor, stepOf, pivotSpeedOf, markReactOf, NEUTRAL } from './mark.js';
 import { makePull } from './pull.js';
 import { MAN_STANCES, fillTeam } from './sets.js';
 import { bestOption, accepts, release, holdValue } from './throwing.js';
@@ -26,8 +26,10 @@ const SLIDE = 9; // how fast a diver slows on the ground, m/s^2
 const GET_UP = 1.2; // on the ground this long after a layout, s
 const HUCK = 30; // a throw this long counts as a huck in the stats, m
 const HIST = 12; // steps of each player's past kept for defenders' delayed view
+const DWELL = 0.12; // the thrower holds the disc where they have lined it up at least this long before moving it, s
+const OFF_PIVOT = 1; // a throw this soon after the disc changed sides came off a pivot, s
 
-const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
+const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, pivots: 0, pivotThrows: 0, pivotCompletions: 0, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
 
 export class Game {
   constructor(cfg, tables) {
@@ -133,6 +135,10 @@ export class Game {
     this.pulling = null;
     this.lastBest = null;
     this.lastThrow = null;
+    this.pivFor = null;
+    this.piv = null;
+    this.show = null;
+    this.seen = null;
     this.off = [{ cutter: null, nextCutAt: 0 }, { cutter: null, nextCutAt: 0 }];
     for (const p of this.players) {
       Object.assign(p, { vx: 0, vy: 0, air: null, down: false, downAt: 0, dive: null, stride: 0, acc: [0, 0], attempted: false, busy: false, arms: 'run', role: 'stack', slot: 0, oc: { state: 'hold' }, lastCut: -1e9, hist: [] });
@@ -376,8 +382,8 @@ export class Game {
       }
     } else {
       if (this.phase === 'flight') flightMove(this, skip);
-      offenseTick(this, skip);
-      defenseTick(this, skip);
+      this.moveOffense(skip);
+      this.moveDefense(skip);
     }
     this.separate();
     for (const p of this.players) {
@@ -404,26 +410,114 @@ export class Game {
     else if (this.phase === 'flight') resolveDisc(this);
   }
 
-  // The thrower has the disc: count the stall, decide, wind up, release.
+  // The team AIs, as methods so a drill can script its own.
+  moveOffense(skip) {
+    offenseTick(this, skip);
+  }
+
+  moveDefense(skip) {
+    defenseTick(this, skip);
+  }
+
+  // ---- the thrower's pivot -----------------------------------------------------
+  // What the thrower has lined up (this.show) and where the disc is relative to
+  // the pivot foot (this.piv). See mark.js.
+  newPivot(h) {
+    this.pivFor = h.id;
+    this.piv = { x: NEUTRAL * this.openX(h.team), y: 0 };
+    this.show = null;
+    this.seen = null; // what the marker has taken in of it
+    this.showAt = this.t;
+    this.showJit = 1;
+    this.lookTo = null;
+    this.lastSwitch = -1e9;
+    this.switches = 0;
+  }
+
+  // Line up a throw {ux, uy, side} (or nothing). Unless it is the throw itself
+  // (`now`), the thrower stays on what they had for a moment first.
+  setShow(s, now) {
+    const cur = this.show;
+    if (!s) {
+      if (cur && (now || this.t >= cur.until)) {
+        this.show = null;
+        this.showAt = this.t;
+        this.showJit = 0.7 + 0.6 * this.rng();
+      }
+      return;
+    }
+    if (cur && cur.side === s.side && cur.ux * s.ux + cur.uy * s.uy > 0.94) {
+      cur.ux = s.ux; // the same throw, following the receiver
+      cur.uy = s.uy;
+      cur.fake = !!s.fake;
+      return;
+    }
+    if (cur && !now && this.t < cur.until) return;
+    if (cur && cur.side !== s.side) {
+      this.stats[this.players[this.holder].team].pivots++;
+      this.lastSwitch = this.t;
+      this.switches++;
+    }
+    // it has to get there and be seen before they move it again
+    const h = this.players[this.holder];
+    const step = stepOf(h.th);
+    const far = Math.hypot(s.side * s.uy * step - this.piv.x, -s.side * s.ux * step - this.piv.y);
+    this.show = { ux: s.ux, uy: s.uy, side: s.side, fake: !!s.fake, t: this.t, until: this.t + far / pivotSpeedOf(h.th) + DWELL * (0.5 + 2.5 * this.rng()) };
+    this.showAt = this.t;
+    this.showJit = 0.7 + 0.6 * this.rng(); // the marker picks some things up sooner than others
+  }
+
+  // Move the disc toward the release point of what is lined up, and keep what
+  // was shown when, for the marker's late view of it.
+  pivot(h) {
+    const step = stepOf(h.th);
+    const s = this.show;
+    const tx = s ? s.side * s.uy * step : NEUTRAL * this.openX(h.team);
+    const ty = s ? -s.side * s.ux * step : 0;
+    const dx = tx - this.piv.x;
+    const dy = ty - this.piv.y;
+    const d = Math.hypot(dx, dy);
+    const mv = pivotSpeedOf(h.th) * this.cfg.dt;
+    if (d <= mv) this.piv = { x: tx, y: ty };
+    else this.piv = { x: this.piv.x + (dx / d) * mv, y: this.piv.y + (dy / d) * mv };
+  }
+
+  // What marker q sees the thrower lining up: a change takes them a reaction
+  // time to pick up; after that they follow it.
+  shownTo(q) {
+    if (this.t - this.showAt >= markReactOf(q.A) * this.showJit) this.seen = this.show;
+    return this.seen;
+  }
+
+  // The thrower has the disc: count the stall, look, pivot, decide, release.
   live() {
     const h = this.players[this.holder];
+    if (this.pivFor !== h.id) this.newPivot(h);
     if (!this.ready && Math.hypot(h.vx, h.vy) < 1 && this.t >= this.heldSince + 0.3) this.ready = true;
     if (this.stallStart == null) {
       const m = this.players[h.man];
       if ((!m.down && Math.hypot(m.x - h.x, m.y - h.y) <= MARK_DIST) || this.t - this.heldSince > 3) this.stallStart = this.t;
     }
     if (this.pending) {
+      this.pivot(h);
       if (this.t >= this.releaseAt - 1e-9) this.throwIt();
       return;
     }
     if (this.stall >= STALL_MAX) return this.turnover('stall', h, null, null);
-    if (!this.ready) return;
-    const best = bestOption(this);
+    if (!this.ready) return this.pivot(h);
+    const { best, look } = bestOption(this);
     this.lastBest = best;
-    if (accepts(this, best, this.stall)) {
+    if (!this.noThrow && accepts(this, best, this.stall)) {
+      // the throw: pivot to its release point and let go
       this.pending = { ...best, from: h.id, decidedAt: this.t, stall: this.stall };
-      this.releaseAt = this.t + h.th.releaseDelay;
+      this.releaseAt = this.t + best.tRel;
+      this.setShow({ ux: (best.Cx - h.x) / best.d, uy: (best.Cy - h.y) / best.d, side: best.side }, true);
+    } else {
+      // line up the throw they would like, or a fake that would open it
+      this.lookTo = look ? look.to : null;
+      this.setShow(look ? showFor(this, h, look.Cx, look.Cy) : null, false);
     }
+    this.pivot(h);
   }
 
   throwIt() {
@@ -438,7 +532,10 @@ export class Game {
     const huck = o.d >= HUCK;
     if (huck) st.hucks++;
     if (o.brk) st.breaks[o.brk]++;
-    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, side: o.side, x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.role === 'stack' ? (r.oc.state === 'cut' ? r.oc.kind : r.oc.state) : r.role };
+    const piv = this.t - this.lastSwitch < OFF_PIVOT; // the disc changed sides just before
+    if (piv) st.pivotThrows++;
+    this.pivFor = null;
+    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, side: o.side, piv, switches: this.switches, held: this.t - this.heldSince, at: this.t, ang: Math.round((Math.atan2(-(o.Cx - h.x) * this.openX(h.team), this.dir[h.team] * (o.Cy - h.y)) * 180) / Math.PI), x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.role === 'stack' ? (r.oc.state === 'cut' ? r.oc.kind : r.oc.state) : r.role };
     if (!out || out.blocked) return this.turnover('block', { x: h.x, y: h.y }, out ? out.blocked : null, 'mark');
     const rng = this.rng;
     const F = { samples: out.samples, t0: this.t, target: { x: o.Cx, y: o.Cy }, thrower: h.id, receiver: r.id, team: h.team, roll: out.roll, tipped: false, mustBid: false, defReact: {}, jumpErr: {} };
@@ -478,6 +575,7 @@ export class Game {
     st.completions++;
     if (T.huck) st.huckCompletions++;
     if (T.brk) st.breakCompletions[T.brk]++;
+    if (T.piv) st.pivotCompletions++;
     const from = this.players[T.from];
     const yd = Math.round((this.dir[p.team] * (s.y - T.y0)) / YD);
     this.flight = null;
@@ -530,6 +628,7 @@ export class Game {
     this.flight = null;
     this.pending = null;
     this.holder = null;
+    this.pivFor = null;
     this.stallStart = null;
     this.lastBest = null;
     this.off[this.offense] = { cutter: null, nextCutAt: this.t + 0.5 };
@@ -554,13 +653,9 @@ export class Game {
     if (this.flight) return sampleAt(this.flight.samples, this.t - this.flight.t0);
     if (this.holder != null) {
       const h = this.players[this.holder];
-      if (this.pending) {
-        // wound up on the side it will be released from
-        const o = this.pending;
-        const [x, y] = releasePoint(h, (o.Cx - h.x) / o.d, (o.Cy - h.y) / o.d, o.side, 0.6);
-        return { x, y, z: 1.0 };
-      }
-      return { x: h.x + 0.35 * this.openX(h.team), y: h.y, z: 1.0 };
+      // where the pivot has it
+      if (this.piv && this.pivFor === h.id) return { x: h.x + this.piv.x, y: h.y + this.piv.y, z: 1.0 };
+      return { x: h.x + NEUTRAL * this.openX(h.team), y: h.y, z: 1.0 };
     }
     if (this.pulling) {
       const p = this.players[this.pulling.puller];
@@ -587,12 +682,16 @@ export class Game {
       pull: this.pulling ? this.pulling.puller : this.flight && this.flight.pull ? this.flight.thrower : null,
       // how open each direction is past the mark (see mark.js)
       cone: this.holder != null && this.phase === 'live' ? markCone(this, this.players[this.holder]) : null,
+      // the thrower's pivot: where the disc is from the pivot foot, and what is lined up
+      piv: this.holder != null && this.phase === 'live' && this.piv && this.pivFor === this.holder ? { x: this.piv.x, y: this.piv.y } : null,
+      show: this.holder != null && this.phase === 'live' && this.show ? { ux: this.show.ux, uy: this.show.uy, side: this.show.side, fake: this.show.fake && !this.pending } : null,
       target: this.flight ? this.flight.target : this.pending ? { x: this.pending.Cx, y: this.pending.Cy } : null,
       receiver: this.flight ? this.flight.receiver : this.pending ? this.pending.to : null,
       look: this.lastBest && this.phase === 'live' && !this.pending ? { to: this.lastBest.to, p: this.lastBest.p, x: this.lastBest.Cx, y: this.lastBest.Cy } : null,
       hold: this.holder != null && this.phase === 'live' ? holdValue(this, this.players[this.holder], this.stall) : null,
       players: this.players.map((p) => ({
         id: p.id,
+        off: !!p.off,
         team: p.team,
         n: p.n,
         x: p.x,

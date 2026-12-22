@@ -4,6 +4,8 @@
 // only ever sees commands in and snapshots out.
 import { tableFor } from '../core/flight.js';
 import { Game } from '../game/game.js';
+import { BreakDrill, runBreakReps } from '../game/breakdrill.js';
+import { MARK_STANCES } from '../game/mark.js';
 
 let G = null;
 let gen = 0;
@@ -26,10 +28,20 @@ self.onmessage = (e) => {
     // calm air for now, one arm strength: one throw table
     tables ??= tableFor({ windSpeed: 0, windDir: 0 }, 1, 30);
     gen = m.gen;
-    G = new Game(m.cfg, tables);
+    G = m.kind === 'break' ? new BreakDrill(m.cfg, tables) : new Game(m.cfg, tables);
     sent = 0;
     acc = 0;
     post();
+  } else if (m.type === 'batch') {
+    // the break-mark drill, many reps for each marking stance (blocks this worker for a moment)
+    tables ??= tableFor({ windSpeed: 0, windDir: 0 }, 1, 30);
+    const rows = Object.entries(MARK_STANCES).map(([k, v]) => {
+      const cfg = JSON.parse(JSON.stringify(m.cfg));
+      cfg.teams[1].defense.mark = k;
+      return { mark: k, label: v.label, s: runBreakReps(cfg, tables, m.reps) };
+    });
+    self.postMessage({ type: 'batch', id: m.id, reps: m.reps, rows });
+    last = performance.now();
   } else if (m.type === 'play') {
     playing = m.playing;
     last = performance.now();

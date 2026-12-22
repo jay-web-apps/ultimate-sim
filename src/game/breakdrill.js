@@ -1,0 +1,230 @@
+// The break-mark drill: a thrower with a marker on, and one cutter coming in
+// on the break side of the field. Early in the cut the throw that is there is
+// the inside-out; as the cutter gets nearer and wider it becomes the around.
+// The same thrower, marker and disc as the 7-on-7 game (it extends Game), with
+// a scripted cut instead of the team offense, one rep after another.
+//
+// Team 0 is the offense (player 0 throws, player 1 cuts); team 1 defends
+// (player 7 marks, player 8 covers the cutter if the drill has them covered).
+// Everyone else is parked off the field.
+import { YD } from '../core/config.js';
+import { steerArrive, steerVelocity, applyControl } from '../core/physics.js';
+import { Game } from './game.js';
+import { W, L, EZ, clamp, inBounds } from './rules.js';
+import { markSpot } from './mark.js';
+import { coverSpot } from './defense.js';
+import { MAN_STANCES, defaultTeam } from './sets.js';
+
+const PAUSE = 1.1; // between reps, s
+const SIT = 1.3; // the cutter waits this long at the end of the cut, s
+
+export function defaultBreakConfig() {
+  return {
+    seed: 1,
+    dt: 0.05,
+    gameTo: 1e9,
+    start: 'pull',
+    teams: [defaultTeam('Offense'), defaultTeam('Defense')],
+    // covered: a defender on the cutter. takes: the thrower throws a pass they rate at least this likely.
+    drill: { covered: false, takes: 0.8 },
+  };
+}
+
+export class BreakDrill extends Game {
+  teamPlayers(team) {
+    return super.teamPlayers(team).filter((p) => !p.off);
+  }
+
+  bodyBusy(p) {
+    return p.off ? true : super.bodyBusy(p);
+  }
+
+  // Set up one rep (the game calls this where it would line up for a pull).
+  lineUp() {
+    this.reps ??= [];
+    const d = this.dir[0];
+    const ox = this.openX(0);
+    const rng = this.rng;
+    const [T, C] = [this.players[0], this.players[1]];
+    const [M, D] = [this.players[7], this.players[8]];
+    const covered = !!(this.cfg.drill && this.cfg.drill.covered);
+    for (const p of this.players) {
+      p.off = !(p === T || p === C || p === M || (covered && p === D));
+      if (p.off) {
+        p.x = -60 - 3 * p.id;
+        p.y = 0;
+      }
+    }
+    // the thrower a little to the open side of the middle, so the break side has room
+    const at = { x: W / 2 + ox * 3, y: EZ + 25 * YD };
+    T.x = at.x;
+    T.y = at.y;
+    T.role = 'thrower';
+    T.th.pMin = (this.cfg.drill && this.cfg.drill.takes) || 0.8;
+    T.th.margin = -9; // in the drill the job is the break: no weighing it against keeping the disc
+    C.x = at.x - ox * (6 + 2 * rng());
+    C.y = at.y + d * (19 + 3 * rng());
+    C.role = 'stack';
+    this.at = at;
+    this.holder = T.id;
+    this.disc = { x: at.x, y: at.y };
+    const s = markSpot(this, T, 1);
+    M.x = s.x;
+    M.y = s.y;
+    if (covered) {
+      const stance = MAN_STANCES[this.cfg.teams[1].defense.stance] || MAN_STANCES.level;
+      const c = coverSpot(this, C.x, C.y, at, stance);
+      D.x = c.x;
+      D.y = c.y;
+    }
+    this.pulling = null;
+    this.liveAt = this.t + 0.8;
+    // The cut: a step away, then in toward a spot wide on the break side, a
+    // wait there, back out, and again.
+    const spot = () => ({ x: clamp(at.x - ox * (8 + 2 * rng()), 3, W - 3), y: at.y + d * (2.5 + 1.5 * rng()) });
+    const out = () => ({ x: at.x - ox * (6 + 2 * rng()), y: at.y + d * (19 + 3 * rng()) });
+    const legs = [{ wait: this.liveAt + 0.3 + 0.9 * rng() }];
+    for (let i = 0; i < 4; i++) {
+      legs.push({ dir: [ox * 0.4, d * 0.92], pace: 0.8, time: 0.35 + 0.25 * rng() });
+      legs.push({ to: spot(), pace: 1, sit: SIT });
+      legs.push({ to: out(), pace: 0.85 });
+    }
+    C.oc = { state: 'cut', kind: 'in', legs, i: 0, t0: null };
+  }
+
+  moveOffense(skip) {
+    const dt = this.cfg.dt;
+    const [T, C] = [this.players[0], this.players[1]];
+    if (!T.busy && !skip.has(T.id)) {
+      const a = steerVelocity(T, 0, 0);
+      applyControl(T, a[0], a[1], T.A, dt);
+    }
+    if (C.busy || skip.has(C.id)) return;
+    const A = C.A;
+    let a = steerVelocity(C, 0, 0);
+    if (this.pending && this.pending.to === C.id) {
+      // thrown to: keep running the line the throw is led to
+      const c = this.pending.commit;
+      if (c) a = steerVelocity(C, c[0] * A.vmax, c[1] * A.vmax);
+    } else if (this.phase === 'live') {
+      const oc = C.oc;
+      while (oc.i < oc.legs.length) {
+        const leg = oc.legs[oc.i];
+        if (leg.wait != null) {
+          if (this.t < leg.wait) break;
+        } else if (leg.dir) {
+          oc.t0 ??= this.t;
+          if (this.t - oc.t0 < leg.time) {
+            a = steerVelocity(C, leg.dir[0] * leg.pace * A.vmax, leg.dir[1] * leg.pace * A.vmax);
+            break;
+          }
+        } else {
+          const dx = leg.to.x - C.x;
+          const dy = leg.to.y - C.y;
+          const dist = Math.hypot(dx, dy);
+          if (leg.sit) {
+            if (dist < 0.8) oc.t0 ??= this.t; // there: wait for the throw
+            if (oc.t0 == null || this.t - oc.t0 < leg.sit) {
+              a = dist < 5 ? steerArrive(C, leg.to.x, leg.to.y, A) : steerVelocity(C, (dx / dist) * A.vmax, (dy / dist) * A.vmax);
+              break;
+            }
+          } else if (dist > 1.5) {
+            a = steerVelocity(C, (dx / dist) * leg.pace * A.vmax, (dy / dist) * leg.pace * A.vmax);
+            break;
+          }
+        }
+        oc.i++;
+        oc.t0 = null;
+      }
+    }
+    applyControl(C, a[0], a[1], A, dt);
+  }
+
+  // The thrower waits for the cut: they look, and may pivot, but nothing is
+  // thrown (and the clock that times the throw doesn't start) until the cutter
+  // has turned in.
+  live() {
+    const C = this.players[1];
+    this.noThrow = !this.pending && (C.oc.i < 2 || (C.oc.i === 2 && Math.hypot(C.vx, C.vy) < 2.5));
+    if (this.noThrow) this.cutAt = this.t;
+    super.live();
+  }
+
+  // ---- a rep ends ---------------------------------------------------------------
+  complete(p, s, how) {
+    if (!inBounds(s.x, s.y)) return this.turnover('out', s, p, how);
+    const T = this.lastThrow;
+    const st = this.stats[0];
+    st.completions++;
+    if (T.brk) st.breakCompletions[T.brk]++;
+    if (T.piv) st.pivotCompletions++;
+    this.holder = p.id;
+    this.pivFor = null;
+    this.endRep('complete', T);
+  }
+
+  turnover(type, at, by, how) {
+    const key = type === 'block' ? (how === 'mark' ? 'markBlock' : 'block') : type === 'incomplete' ? 'throwaway' : type;
+    this.stats[0].turnovers[key]++;
+    this.disc = { x: clamp(at.x, 0.5, W - 0.5), y: clamp(at.y, 0.5, L - 0.5) };
+    this.holder = null;
+    this.endRep(key, type === 'stall' ? null : this.lastThrow);
+  }
+
+  endRep(result, T) {
+    const rep = { result, ang: T ? T.ang : null, lead: T ? T.lead : null, d: T ? T.d : null, brk: T ? T.brk : null, piv: T ? T.piv : false, switches: T ? T.switches : this.switches || 0, held: (T ? T.at : this.t) - (this.cutAt ?? this.t), p: T ? T.p : null };
+    this.reps.push(rep);
+    const what = { io: 'Inside-out', around: 'Around' }[rep.brk] || 'Throw';
+    const res = { complete: 'complete', markBlock: 'hand-blocked by the mark', block: 'blocked by the defender', drop: 'dropped', throwaway: 'thrown away', out: 'caught out of bounds', stall: 'stalled' }[result];
+    const text = result === 'stall' ? 'No throw: stalled' : `${what}${rep.piv ? ' off a pivot' : ''}, ${rep.held.toFixed(1)} s: ${res}`;
+    this.log(result === 'complete' ? 'pass' : 'turnover', `${this.reps.length}. ${text}`, { team: 0, kind: result });
+    this.flight = null;
+    this.pending = null;
+    this.stallStart = null;
+    this.lastBest = null;
+    this.phase = 'score';
+    this.resumeAt = this.t + PAUSE;
+  }
+
+  afterGoal() {
+    this.startPoint(0);
+  }
+
+  summary() {
+    const R = this.reps || [];
+    const n = R.length;
+    const count = (f) => R.filter(f).length;
+    const thrown = R.filter((r) => r.result !== 'stall');
+    const kind = (k) => [count((r) => r.brk === k), count((r) => r.brk === k && r.result === 'complete')];
+    const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+    return {
+      reps: n,
+      complete: count((r) => r.result === 'complete'),
+      io: kind('io'),
+      around: kind('around'),
+      other: [count((r) => r.result !== 'stall' && !r.brk), count((r) => !r.brk && r.result === 'complete')],
+      pivot: [count((r) => r.piv), count((r) => r.piv && r.result === 'complete')],
+      straight: [count((r) => r.result !== 'stall' && !r.piv), count((r) => r.result === 'complete' && !r.piv)],
+      handBlock: count((r) => r.result === 'markBlock'),
+      block: count((r) => r.result === 'block'),
+      drop: count((r) => r.result === 'drop'),
+      throwaway: count((r) => r.result === 'throwaway' || r.result === 'out'),
+      stall: count((r) => r.result === 'stall'),
+      held: mean(thrown.map((r) => r.held)),
+      switches: mean(R.map((r) => r.switches)),
+      expected: mean(thrown.map((r) => r.p)),
+    };
+  }
+
+  snapshot() {
+    return { ...super.snapshot(), drill: this.summary(), at: this.at };
+  }
+}
+
+// Run n reps headless and return the summary.
+export function runBreakReps(cfg, tables, n) {
+  const G = new BreakDrill(cfg, tables);
+  const limit = n * 400;
+  for (let k = 0; G.reps.length < n && k < limit; k++) G.step();
+  return G.summary();
+}

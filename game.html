@@ -50,10 +50,11 @@
     </section>
 
     <aside class="panel">
-      <h1>Ultimate game lab <small>7 on 7, every player an AI · stage 2 of the plan · <a href="./">the cutting drill</a></small></h1>
+      <h1>Ultimate game lab <small>7 on 7, every player an AI · stage 3 of the plan · <a href="./">the cutting drill</a> · <a href="break.html">break the mark</a></small></h1>
       <p class="lede">Two teams play a full game: vertical stack against person-to-person defense. The players use the drill's
         physics and disc flight; their decisions are deliberately simple. Change a team's defense or its mark while it plays and
-        watch what the offense does about it. The red fan at the thrower is what the mark is taking away right now.</p>
+        watch what the offense does about it. The red fan at the thrower is what the mark is taking away right now; the thrower
+        pivots to line up a throw and the marker moves to stop it.</p>
 
       <details open>
         <summary>Teams</summary>
@@ -93,7 +94,7 @@
         </div>
         <div class="checks">
           <label><input type="checkbox" id="oNumbers" checked /> Player numbers</label>
-          <label><input type="checkbox" id="oLook" checked /> Thrower's best look</label>
+          <label><input type="checkbox" id="oLook" checked /> Thrower's look and pivot</label>
           <label><input type="checkbox" id="oTarget" checked /> Where the throw is going</label>
           <label><input type="checkbox" id="oOpen" checked /> Shade the open side</label>
           <label><input type="checkbox" id="oCone" checked /> What the mark takes away</label>
@@ -121,7 +122,9 @@
           <li>Cutters follow a script: one or two go at a time, fake, then break under or deep, away from the side their defender
             is on. Whether the cut gets open, and whether the thrower throws it, is not scripted.</li>
           <li>The mark is a body with a reach: a throw is released a step to one side of the thrower, and is stopped if it passes
-            within the marker's reach of where they stand. The marker does not react to fakes or pivots yet.</li>
+            within the marker's reach of where they stand. The thrower pivots to line up the throw they would like; the marker sees
+            it a moment late and shuffles to stop it. A fake is showing one release to open the other. Height isn't modelled.
+            The <a href="break.html">break the mark drill</a> shows this close up.</li>
           <li>No fouls, picks, travels, time-outs, substitutions, tiredness or wind. All fourteen players are identical.</li>
           <li>Nobody misreads a disc in the air (the drill's players do).</li>
         </ul>

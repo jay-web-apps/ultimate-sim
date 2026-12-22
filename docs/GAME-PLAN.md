@@ -34,6 +34,9 @@ or the AIs run everything. The AIs can be simple. If the game page crashes and b
 | Throw choice and release | `src/game/throwing.js` | The thrower's estimate for every teammate against every defender; picks, aims, adds error. |
 | Disc in the air | `src/game/discplay.js` | Who goes for it, jumps, layouts, catch or block. Generalised from the drill's two-player version. |
 | Sets | `src/game/sets.js` | Offensive formations and defensive setups as data. |
+| The mark and the pivot | `src/game/mark.js` | Where the marker stands and moves, what they take away, the thrower's release points and pivot, fakes. |
+| The pull | `src/game/pull.js` | One long hanging throw to start a point. |
+| Break-mark drill | `src/game/breakdrill.js`, `break.html`, `src/gameui/breakmain.js`, `tools/breakdrill.mjs` | Extends `Game` with a scripted cut and reps. Same worker and renderer as the game. |
 | Reused from the drill | `src/core/physics.js`, `flight.js`, `contest.js`, `config.js`, `rng.js` | Player movement, disc flight and throw tables, reach / jump / layout rules, attributes, value of field position. |
 | Page | `game.html`, `css/game.css`, `src/gameui/main.js`, `render.js`, `worker.js` | Renderer extends the drill's (reuses the figure drawing). Worker runs the game; page draws snapshots. |
 | Checks | `tools/game.mjs` | Headless games: completion, turnovers by kind, holds, throws per point, stuck-play watchdog. |
@@ -87,7 +90,7 @@ point, the offense scores 65% of points. That is a loose pickup game, not club u
 result already emerges: against the *under* stance teams huck twice as much (7% of throws, 67% completed) and
 points take 5.6 throws; against the *deep* stance they almost never huck (1%) and need 9.3 throws.
 
-### G2. The mark, the pull, the link (Jason, 2026-12-22). Built 2026-12-22, waiting on Jason's checkpoint
+### G2. The mark, the pull, the link (Jason, 2026-12-22). Done 2026-12-22
 - [x] The mark as a body (`src/game/mark.js`): where the marker actually stands decides what is covered. A throw
       is released a step out to one side of the pivot (0.75–1.25 m, longer with the thrower's *break* skill); the
       marker stops what passes within their cover of where they stand (1.15–1.85 m, wider with their *mark* skill).
@@ -102,43 +105,76 @@ points take 5.6 throws; against the *deep* stance they almost never huck (1%) an
       and as hanging as the puller's arm allows, the nearest receiver catches it; out of bounds = brick mark.
 - [x] Link from the drill page to the game.
 - [x] `tools/game.mjs` options (`mark=`, `markskill=`, `break=`, `start=`) and baselines; drill checks unchanged; docs.
-- [ ] **Checkpoint with Jason**, with Q7–Q11 for the playbook.
+- [x] **Checkpoint with Jason** (2026-12-22): answered Q7–Q11 and asked for the pivot and a break-mark drill (G3).
 
 What the numbers say (`docs/TESTING.md` → Game): the stance decides which break is thrown, without any rule saying
 so. Against a mark out to the side, 78% of break throws are inside-out; against a mark squarer in front, 4%.
 Strong markers cut break throws from 78%/73% complete to 60%/63% and cost the offense half a turnover more a point.
 
-### G3. Offense playbook and the set workshop (Jason: first, before zones and poaches)
+### G3. The pivot, the mark that reacts, and the break-mark drill (Jason, 2026-12-22). Built 2026-12-22, waiting on Jason's checkpoint
+Jason: throwers pivot to line up the throw they are looking at; that opens the window there until the mark shifts to
+cover it. A break-mark drill to see whether the dynamics are right: a cut in on the break side, the inside-out early,
+the around later, fakes to set them up. Fake pivots also set up throw-and-go (stage G4).
+- [x] The thrower's disc has a place: it moves from one release point to another at a pivot speed (faster with the
+      *break* skill). A throw leaves when the disc gets to its release point, so a throw from the other side of the
+      body takes longer than one already lined up.
+- [x] The thrower lines up the throw they would most like (the look), whether or not the mark has it covered. If the
+      mark has both releases, they show the one that would leave the marker farther from the other (a fake).
+- [x] The marker sees what is being lined up a reaction time late (shorter with the *mark* skill) and shuffles, up to
+      0.6 m from where the team's stance puts them, to get their body to that throw if it is going to the break side.
+      "Cover" is now arms and a lunge only; the shuffle is real movement.
+- [x] The thrower's estimate uses where the marker will be when the disc leaves, not where they are now. A throw
+      from the other side is on when the pivot beats the marker's recovery.
+- [x] Counts: pivots, throws that followed one within a second.
+- [x] `src/game/breakdrill.js`: thrower, marker, one cutter coming in on the break side from 19–22 m out to a spot
+      8–10 m wide, waiting there, clearing and coming again; with or without a defender. One rep after another.
+- [x] `break.html`: the drill page, the whole cut or close on the mark, with the fan, what the thrower has lined up
+      (dashed when it is a fake), settings (force, mark, skills, covered, how good a look the thrower needs),
+      results so far, and "run 300 reps for each mark".
+- [x] `tools/breakdrill.mjs`: the same table headless. `tools/game.mjs` baselines again; drill checks unchanged.
+- [x] Docs, release.
+- [ ] **Checkpoint with Jason.**
+
+What the numbers say (`docs/TESTING.md` → Break-mark drill): with average players and a thrower who waits for an
+80% look, the break is completed 93% of the time, almost always off a pivot; two thirds are the inside-out, thrown
+about 1.3 s into the cut, the rest the around about a second later. That order was not written in: it follows from
+where the cutter is. A thrower who settles for a 65% look throws at 0.6 s and is hand-blocked on one rep in five.
+The marker's skill matters mostly when they are better than the thrower (elite marker, weak thrower: 72%).
+
+### G4. Offense playbook and the set workshop (Jason: first, before zones and poaches)
 Each position gets a place to stand and an ordered list of options: the preferred cut and its backups (counters).
-How a possession flows comes from those lists, not from one hard-wired vertical-stack rule.
+How a possession flows comes from those lists, not from one hard-wired vertical-stack rule. Decided 2026-12-22:
+options are named cuts with a spot you drag; a player moves to the backup when the option is covered or has timed
+out; the thrower has a preference order, not a script; the workshop is its own page.
 - [ ] Data model in `sets.js`: positions (handlers designated), each with options `{cut, spot, when, gives way to}`.
       The G1 vertical stack rewritten as one such set, giving the same numbers.
+- [ ] Throw-and-go as a named option for the thrower's position (Q12), set up by the pivot of stage G3.
 - [ ] A **set workshop** page (a drill): one possession from a chosen start (disc spot, force, defense), run over and
       over, with the playbook editor beside the field. Drag positions, pick and order options, see which options
       get used and how often each works.
 - [ ] Horizontal stack and side stack as presets built with the same editor.
 - [ ] The game page loads saved sets.
-- Waiting on Q7–Q11.
 
-### G4. Defensive sets and marks workshop
-- [ ] Which mark to set, when, and for how long (by stall count, by field position, by who has the disc);
-      matchups; stance per role; forces (home / away, middle, straight up). Same workshop format as G3.
+### G5. Defensive sets and marks workshop
+- [ ] Which mark to set, when, and for how long (by stall count, by field position, by who has the disc); how far
+      the marker moves for a fake (Q13); matchups; stance per role; forces (home / away, middle, straight up).
+      Same workshop format as G4.
 - [ ] Poachers: a defender's job can be a lane or a space instead of a player.
 
-### G5. Zone defenses
+### G6. Zone defenses
 - [ ] Cup zones (3-3-1, 2-3-2) as sets of zone jobs; a simple zone offense.
 
-### G6. Players
+### G7. Players
 - [ ] Skills per player on both teams (speed, throwing, marking, breaking, and the rest), rosters; wind and rain.
 
-### G7. A person plays
+### G8. A person plays
 - [ ] Take over any player on this device: thumbstick, jump, dive, throw (reuse the drill's controls).
 
-### G8. People join
+### G9. People join
 - [ ] One host runs the game; others join over the internet with a link or code and each drives a player. A free
       relay for the connection; the argoshell account if one is needed.
 
-### G9. Strategy lab
+### G10. Strategy lab
 - [ ] Many games in a worker: compare sets and defenses, like the drill's batch.
 
 ## Known simplifications and weak spots (G1)
@@ -148,13 +184,21 @@ How a possession flows comes from those lists, not from one hard-wired vertical-
 - The pull is one throw (the farthest, most hanging release the arm has), always aimed at the middle 6 m in front of
   the goal line, with a direction error. No roller pulls, no choice of side. The receiving team knows at once where
   it will land; the nearest player (a handler if it is close) catches it. Dropped pulls are rare (1 in 136).
-- The mark: the marker stands where the stance says and does not react to fakes or pivots, and the thrower doesn't
-  fake. Height isn't modelled (no high releases over the mark, no low ones under it). The marker's "cover" is one
-  number standing in for arms, feet and anticipation. "Shift" picks its threat by distance alone.
-- Hand blocks are 8% of turnovers with average marks (20% with strong ones); still probably high.
-- Break throws complete nearly as often as open-side ones (78% / 73% against 82% overall): the thrower only takes
-  the break when the window is clear, and the defenders downfield don't yet sit on the open side enough to leave
-  the break side free in the way real person defense does.
+- The mark and the pivot: height isn't modelled (no high releases over the mark, no low ones under it). The
+  marker's rule is one rule for everyone: go up to 0.6 m toward the break-side throw being lined up, never round to
+  the open side. How far to go for a fake is a real choice (Q13). The thrower's fake is always the other release of
+  the same throw; there is no fake of a different throw (a pump fake of the huck), and nobody downfield reacts to one.
+- Thrower and marker fell into a fixed rhythm until their timing was given some spread (how long a fake is held,
+  how quickly the marker picks it up). Results still jump between neighbouring skill levels in places (see the
+  drill's skill table): the geometry has hard edges (the 0.6 m limit against the length of the thrower's step).
+- In the break-mark drill the thrower's estimate is low (83% expected, 93% actual at the default setting); in the
+  game it is a little high (87% expected, 84% actual; throws rated 90%+ complete 86%).
+- An uncovered cutter who runs through both lanes is nearly always hit by one throw or the other. That is probably
+  right for the drill, but the 93% is not checked against real break-mark drills.
+- Hand blocks are 9% of turnovers in the game with average marks.
+- Break throws complete nearly as often as open-side ones in the game (about 79% against 83% overall), and are now
+  18% of throws (14% before the pivot): the defenders downfield don't yet sit on the open side enough to leave the
+  break side free in the way real person defense does, so this share may be off in either direction.
 - Players read the disc perfectly (the drill's misreads aren't in the game yet).
 - A thrower who catches going out of bounds or into the end zone just stops in bounds; no "momentum" rule.
 - Throws to players who are jogging back to the stack (not cutting) are completed 77% of the time against an
@@ -168,6 +212,17 @@ How a possession flows comes from those lists, not from one hard-wired vertical-
 - The view has no zoom or pan; on a phone "Auto" follows the disc and shows about 65 yd of the field.
 
 ## Lessons (game)
+
+- A thrower and a marker who each follow a fixed rule lock into a rhythm, and the result then depends on which side
+  of a threshold the timing falls: elite marker against weak thrower 56%, elite against elite 96%, in the same
+  table. Spread in the timings (0.7–1.3× on the marker's reaction, 0.5–3× on how long a fake is held) smoothed it.
+- A marker who can stand between the two release points and reach both makes fakes pointless. The reach has to be
+  shorter than the thrower's step for a fake to exist at all: cover about 1.15 m against a 1.25 m step.
+- When the time from decision to release stopped being a constant (a pivot can take 0.6 s), led passes arrived after
+  the receiver had run past the spot: completion to an in-cut fell to 54% against an estimate of 86%. A pass is now
+  refused if it would get there more than 0.25 s after the receiver.
+- Trace one rep step by step (what is lined up, where the disc is, the marker's angle, the best throw and its
+  threat) before tuning anything: each of the three faults above was visible in one printout.
 
 - The drill's "lead pass timed to the receiver's arrival" does not carry over to 7-on-7 as it is: with leads up to
   3 s the table hands back floated throws (a 15 m pass hanging 2.6 s) and six other defenders run under them.

@@ -27,6 +27,7 @@ export class GameRenderer extends Renderer {
   constructor(canvas) {
     super(canvas);
     this.cam = L / 2; // field y at the centre of the view
+    this.cx = W / 2; // field x at the centre of the view
   }
 
   // opts.follow: true / false / 'auto' (follow when the whole field would be small)
@@ -44,6 +45,18 @@ export class GameRenderer extends Renderer {
     this.wide = w >= h;
     const along = this.wide ? w : h; // screen pixels along the field's length
     const across = this.wide ? h : w;
+    this.cx = W / 2;
+    this.zoomed = !!opts.zoom;
+    if (opts.zoom) {
+      // a fixed part of the field (the drill pages): centre and size in metres
+      const z = opts.zoom;
+      this.sc = Math.min(along / z.len, across / z.wid);
+      this.cam = z.y;
+      this.cx = z.x;
+      this.following = true;
+      this.span = along / this.sc;
+      return;
+    }
     const whole = Math.min(along / (L + 2 * OUT), across / (W + 2 * OUT));
     const fit = across / (W + 2 * OUT); // field's width fills the screen
     const follow = opts.follow === 'auto' ? whole < 7.5 : !!opts.follow;
@@ -64,8 +77,8 @@ export class GameRenderer extends Renderer {
 
   // field -> screen (CSS px)
   P(x, y) {
-    if (this.wide) return [this.w / 2 + (y - this.cam) * this.sc, this.h / 2 + (x - W / 2) * this.sc];
-    return [this.w / 2 + (x - W / 2) * this.sc, this.h / 2 - (y - this.cam) * this.sc];
+    if (this.wide) return [this.w / 2 + (y - this.cam) * this.sc, this.h / 2 + (x - this.cx) * this.sc];
+    return [this.w / 2 + (x - this.cx) * this.sc, this.h / 2 - (y - this.cam) * this.sc];
   }
 
   // a field direction or velocity -> screen (x right, y down)
@@ -74,7 +87,7 @@ export class GameRenderer extends Renderer {
   }
 
   get figH() {
-    return clamp(1.9 * this.sc, 15, 44);
+    return clamp(1.9 * this.sc, 15, this.zoomed ? 110 : 44); // to scale when a drill page zooms in
   }
 
   rect(x0, y0, x1, y1) {
@@ -102,6 +115,7 @@ export class GameRenderer extends Renderer {
     if (snap.cone && opts.cone) this.cone(snap);
     if (snap.target && opts.target) this.cross(snap.target, snap.inAir);
     if (snap.look && opts.look) this.look(snap);
+    if (snap.show && opts.look) this.aim(snap);
     this.people(snap, opts);
     this.disc(snap);
   }
@@ -189,6 +203,24 @@ export class GameRenderer extends Renderer {
     }
   }
 
+  // What the thrower has lined up: a line from the disc the way it would go
+  // (dashed when it is a fake).
+  aim(snap) {
+    const g = this.g;
+    const d = snap.disc;
+    const s = snap.show;
+    const [ax, ay] = this.P(d.x, d.y);
+    const [bx, by] = this.P(d.x + s.ux * 4, d.y + s.uy * 4);
+    g.strokeStyle = s.fake ? 'rgba(255,225,120,0.9)' : 'rgba(255,255,255,0.8)';
+    g.lineWidth = 2;
+    g.setLineDash(s.fake ? [4, 5] : []);
+    g.beginPath();
+    g.moveTo(ax, ay);
+    g.lineTo(bx, by);
+    g.stroke();
+    g.setLineDash([]);
+  }
+
   // where the throw is going
   cross(t, inAir) {
     const g = this.g;
@@ -232,8 +264,20 @@ export class GameRenderer extends Renderer {
   people(snap, opts) {
     const g = this.g;
     const H = this.figH;
-    const list = snap.players.map((p) => {
-      const [sx, sy] = this.P(p.x, p.y);
+    const pv = snap.piv && snap.holder != null ? snap.piv : null;
+    if (pv) {
+      // the pivot foot stays where it is
+      const h = snap.players[snap.holder];
+      const [fx, fy] = this.P(h.x, h.y);
+      g.fillStyle = 'rgba(0,0,0,0.3)';
+      g.beginPath();
+      g.ellipse(fx, fy, H * 0.1, H * 0.06, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    const list = snap.players.filter((p) => !p.off).map((p) => {
+      // the thrower leans out toward where they hold the disc
+      const lean = pv && p.id === snap.holder ? 0.45 : 0;
+      const [sx, sy] = this.P(p.x + (pv ? pv.x * lean : 0), p.y + (pv ? pv.y * lean : 0));
       const [vx, vy] = this.V(p.vx, p.vy);
       const [ax, ay] = this.V(p.ax, p.ay);
       let dive = null;
@@ -243,7 +287,11 @@ export class GameRenderer extends Renderer {
       }
       // the thrower faces the way their team attacks
       let face;
-      if (p.id === snap.holder) face = this.wide ? snap.dir[p.team] : snap.openX;
+      if (p.id === snap.holder) {
+        face = this.wide ? snap.dir[p.team] : snap.openX;
+        const out = pv ? this.V(pv.x, pv.y)[0] : 0;
+        if (Math.abs(out) > 0.3) face = Math.sign(out); // toward the side the disc is on
+      }
       return {
         ...p,
         sx,
@@ -293,7 +341,7 @@ export class GameRenderer extends Renderer {
     const g = this.g;
     const d = snap.disc;
     const [sx, sy] = this.P(d.x, d.y);
-    const r0 = Math.max(3, 0.34 * this.sc);
+    const r0 = Math.max(3, Math.min(0.34 * this.sc, Math.max(8, 0.16 * this.sc))); // drawn big on the whole field, to scale close up
     const lift = d.z * LIFT * this.sc;
     g.fillStyle = `rgba(0,0,0,${0.35 - Math.min(0.2, d.z * 0.05)})`;
     g.beginPath();
@@ -306,6 +354,19 @@ export class GameRenderer extends Renderer {
       g.moveTo(sx, sy);
       g.lineTo(sx, sy - lift);
       g.stroke();
+    }
+    if (snap.piv && snap.holder != null && !snap.inAir) {
+      // the thrower's arm, out to the disc
+      const h = snap.players[snap.holder];
+      const [hx, hy] = this.P(h.x + snap.piv.x * 0.45, h.y + snap.piv.y * 0.45);
+      g.strokeStyle = '#e8c39e';
+      g.lineWidth = Math.max(2, this.figH * 0.07);
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(hx, hy - this.figH * 0.6);
+      g.lineTo(sx, sy - lift);
+      g.stroke();
+      g.lineCap = 'butt';
     }
     const r = r0 * (1 + Math.min(d.z, 4) / 2.2); // bigger when higher, up to a point (a pull goes very high)
     g.fillStyle = COL.disc;

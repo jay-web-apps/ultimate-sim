@@ -4,7 +4,7 @@
 // the break side, where the team's marking stance says (src/game/mark.js).
 import { steerArrive, steerVelocity, applyControl } from '../core/physics.js';
 import { MAN_STANCES } from './sets.js';
-import { markSpot } from './mark.js';
+import { markSpot, shuffleStep } from './mark.js';
 
 // The spot a man defender wants, for their player seen at (px, py).
 export function coverSpot(G, px, py, ref, stance) {
@@ -35,9 +35,14 @@ export function defenseTick(G, skip) {
     const A = q.A;
     q.arms = 'out';
     if (marked && q.man === marked.id) {
-      const s = markSpot(G, at, team);
-      const a = steerArrive(q, s.x, s.y, A);
-      applyControl(q, a[0], a[1], A, dt);
+      // where the stance puts them, moved toward the throw they see being lined up
+      const s = markSpot(G, at, team, at === marked ? G.shownTo(q) : null, marked.th, A);
+      // on the mark they shuffle; they run to get there
+      if (Math.hypot(s.x - q.x, s.y - q.y) < 2 && Math.hypot(q.vx, q.vy) < 4.5) shuffleStep(q, s.x, s.y, dt);
+      else {
+        const a = steerArrive(q, s.x, s.y, A);
+        applyControl(q, a[0], a[1], A, dt);
+      }
       q.arms = 'mark';
       continue;
     }

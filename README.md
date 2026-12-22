@@ -16,6 +16,13 @@ the drill's player physics, disc flight and contest rules, with simple decision 
 what emerges, the staged plan (sets, poaches, zones, people joining) and the open questions are in
 `docs/GAME-PLAN.md` and `docs/GAME-DECISIONS.md`. Check it with `node tools/game.mjs 20`.
 
+### Break the mark (`break.html`)
+
+A drill that belongs to the game: a thrower with a marker on and one cutter coming in on the break side. The thrower
+pivots to line up a release, the marker shuffles to stop it, and the throw comes from the other side if the pivot
+beats the marker back. Settings for the force, the mark, both skills and how good a look the thrower waits for.
+Check it with `node tools/breakdrill.mjs 400`.
+
 ## Deploying
 Pushing to `main` redeploys the site. Run `node tools/stamp.mjs` before committing: it stamps a new version, and pages still running older files then show a "newer version available" banner whose Refresh button re-downloads every file. (GitHub Pages lets browsers keep files for 10 minutes.) The running version shows next to the rep number.
 

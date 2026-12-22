@@ -14,6 +14,7 @@ const FIRM = 15; // a firm pass's average speed, m/s
 const TOUCH = 1.4; // the most a throw is floated: this times the firm flight time
 const FRONT = 0.9; // "just in front of the receiver", m
 const LEADS = [0.3, 0.6, 0.9, 1.2, 1.6, 2.0, 2.5, 3.0];
+const LATE = 0.25; // a led pass may arrive this long after the receiver gets to the spot, s
 // Where the throw might come down, in units of the thrower's error:
 // [along the throw, across it, weight].
 const MISSES = [
@@ -51,7 +52,10 @@ export function evalOption(G, h, r, L0) {
   const tx = dx / d;
   const ty = dy / d;
   const table = G.tables.forDir(tx, ty);
-  const rd = th.releaseDelay;
+  // The mark: which side the throw is released on, how long the pivot to it
+  // takes, and where the marker will be by then.
+  const read = markRead(G, h, Cx, Cy);
+  const rd = read.tRel; // decision -> release
   // A pass is thrown firm: about FIRM m/s on average (or as fast as the arm
   // allows on a long one), with a little touch at most. It is not floated to
   // hang until a far-off receiver arrives: every defender would get there too.
@@ -61,6 +65,7 @@ export function evalOption(G, h, r, L0) {
   if (!e) return null;
   if (e.t > TOUCH * tFirm + 0.2) return null; // would have to hang too long
   if (running && e.t < Lc - rd - 0.15) return null; // even with touch it beats the receiver there
+  if (running && rd + e.t > Lc + LATE) return null; // the receiver would be past it by the time it got there
   const Tf = e.t;
   const tArr = rd + Tf;
 
@@ -113,15 +118,12 @@ export function evalOption(G, h, r, L0) {
     }
     pFree *= 1 - D.block * pb;
   }
-  // The mark: which side the throw is released on, the chance of a hand block,
-  // and how much a tight window spoils the throw.
-  const read = markRead(G, h, Cx, Cy);
+  // The chance of a hand block, and how much a tight window spoils the throw.
   const mc = markCost(h, read);
   const pMark = mc.pBlock;
 
   // The thrower's own error, and how far the receiver can adjust to a miss.
-  const sAim = (aimSigma(th, d) / th.skill) * mc.wide;
-  const sAlong = 0.8 * sAim;
+  const sFree = aimSigma(th, d) / th.skill;
   const tau = 0.6 * Tf;
   const mx = running ? ux : tx;
   const my = running ? uy : ty;
@@ -129,38 +131,61 @@ export function evalOption(G, h, r, L0) {
   const Rahead = A.reach + (running ? 1.0 * tau : free);
   const Rback = A.reach + (running ? 0.7 * s * tau : free);
   const Rside = A.reach + (running ? Math.min(0.25 * A.aGrip * tau * tau, 0.5 * s * tau + 0.5) : free);
-  let pAcc = 0;
-  for (const [ma, ml, wt] of MISSES) {
-    const ox = tx * ma * sAlong - ty * ml * sAim;
-    const oy = ty * ma * sAlong + tx * ml * sAim;
-    if (Cx + ox < 0.2 || Cx + ox > W - 0.2 || Cy + oy < 0.2 || Cy + oy > L - 0.2) continue; // out of bounds
-    const da = ox * mx + oy * my;
-    const dl = ox * my - oy * mx;
-    const m = Math.hypot(da / (da >= 0 ? Rahead : Rback), dl / Rside);
-    pAcc += wt * sigmoid((1 - m) / 0.15);
-  }
+  const accuracy = (sAim) => {
+    const sAlong = 0.8 * sAim;
+    let pa = 0;
+    for (const [ma, ml, wt] of MISSES) {
+      const ox = tx * ma * sAlong - ty * ml * sAim;
+      const oy = ty * ma * sAlong + tx * ml * sAim;
+      if (Cx + ox < 0.2 || Cx + ox > W - 0.2 || Cy + oy < 0.2 || Cy + oy > L - 0.2) continue; // out of bounds
+      const da = ox * mx + oy * my;
+      const dl = ox * my - oy * mx;
+      const m = Math.hypot(da / (da >= 0 ? Rahead : Rback), dl / Rside);
+      pa += wt * sigmoid((1 - m) / 0.15);
+    }
+    return pa;
+  };
+  const pAcc = accuracy(sFree * mc.wide);
   const spd = (1.1 * d) / Math.max(0.3, Tf);
   const pCatch = A.catch * (1 - 0.01 * Math.max(0, spd - 14));
   const p = pFree * (1 - pMark) * pAcc * pCatch;
   const yo = G.yOff(h.team, Cy);
-  const ev = p * (netValue(VALUE_CFG, yo) + widthValue(Cx)) - (1 - p) * opponentValue(VALUE_CFG, yo);
+  const win = netValue(VALUE_CFG, yo) + widthValue(Cx);
+  const lose = opponentValue(VALUE_CFG, yo);
+  const ev = p * win - (1 - p) * lose;
+  // what it would be worth with no marker: what the thrower would like to throw
+  const pOpen = pFree * (mc.wide > 1.001 ? accuracy(sFree) : pAcc) * pCatch;
+  const evOpen = pOpen * win - (1 - pOpen) * lose;
   // A throw to the break side: around the mark (the natural release) or inside-out (across the body).
-  const brk = read.marker && (Cx - h.x) * G.openX(h.team) < -1.5 ? (read.off ? 'io' : 'around') : null;
-  return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running ? [ux, uy] : null, gain: G.dir[h.team] * dy, side: read.side, off: read.off, brk };
+  const bx = -(Cx - h.x) * G.openX(h.team); // metres to the break side
+  const brk = read.marker && bx > 1.5 && bx > 0.18 * d ? (read.off ? 'io' : 'around') : null;
+  return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running ? [ux, uy] : null, gain: G.dir[h.team] * dy, side: read.side, off: read.off, brk, tRel: rd, threat: read.threat, pOpen, evOpen };
 }
 
+// The best throw as things stand (`best`), and the one the thrower would most
+// like if the mark weren't there (`look`): that is the one they line up. They
+// stay on a look rather than flit between two that are about as good.
+const LOOK_MIN = 0.5; // a look has to be at least this likely with no marker
+const LOOK_STICK = 0.04;
 export function bestOption(G) {
   const h = G.players[G.holder];
   let best = null;
+  let look = null;
+  let kept = null;
   for (const r of G.teamPlayers(h.team)) {
     if (r === h || r.down || r.air) continue;
     const running = Math.hypot(r.vx, r.vy) >= 2.5;
     for (const L0 of running ? LEADS : [0]) {
       const o = evalOption(G, h, r, L0);
-      if (o && (!best || o.pref > best.pref)) best = o;
+      if (!o) continue;
+      if (!best || o.pref > best.pref) best = o;
+      if (o.pOpen < LOOK_MIN) continue;
+      if (!look || o.evOpen > look.evOpen) look = o;
+      if (r.id === G.lookTo && (!kept || o.evOpen > kept.evOpen)) kept = o;
     }
   }
-  return best;
+  if (kept && kept.evOpen > look.evOpen - LOOK_STICK) look = kept;
+  return { best, look };
 }
 
 // The disc is worth a little less near a sideline than in the middle of the

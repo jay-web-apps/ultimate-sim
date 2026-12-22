@@ -115,8 +115,47 @@ It stops and prints `STUCK` if 45 s of game time pass with no pass, turnover or 
 Run it after any change under `src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they
 share `src/core/`): checked 2026-12-22, identical.
 
-Baselines, 2026-12-22 (G2: mark as a body, pull). 20 games for the first row, 12 for the rest; everything not named
-is the default (pull, balanced mark, level stance, forehand force, average skills).
+Baselines, 2026-12-22 (G3: the pivot and the marker who reacts). 20 games for the first row, 12 for the rest;
+everything not named is the default (pull, balanced mark, level stance, forehand force, average skills).
+
+| Setting | Completion | Break throws: inside-out, around (completed/thrown), share of throws | Hucks: completed, share | Offense scores the point | Per point: throws, turnovers, s | Hand blocks / all turnovers |
+|---|---|---|---|---|---|---|
+| default | 83.2% (1496/1799) | 137/172, 120/152, 18.0% | 81.7%, 3.3% | 66.0% | 7.6, 1.28, 38 | 27/305 |
+| mark = around | 81.2% | 121/147, 36/50, 20.2% | 87.2%, 4.0% | 62.8% | 7.1, 1.34, 35 | 13/183 |
+| mark = io | 83.4% | 42/49, 121/149, 18.5% | 74.4%, 3.6% | 63.0% | 7.8, 1.30, 41 | 14/179 |
+| mark = shift | 81.0% | 70/97, 107/129, 20.4% | 79.6%, 4.4% | 68.5% | 7.8, 1.48, 38 | 20/211 |
+| markskill = 0.8 | 81.0% | 71/94, 80/117, 16.5% | 68.4%, 3.0% | 57.6% | 8.9, 1.70, 46 | 21/245 |
+| break = 0.8 | 82.2% | 93/118, 82/102, 22.0% | 74.3%, 3.5% | 61.5% | 7.7, 1.37, 38 | 12/178 |
+| start = brick | 82.6% | 129/171, 125/164, 25.4% | 81.0%, 1.6% | 56.2% | 9.6, 1.68, 45 | 18/230 |
+| stance = under | 76.4% | 101/137, 56/72, 19.9% | 78.7%, 5.8% | 61.2% | 7.6, 1.78, 43 | 11/248 |
+| stance = deep | 83.3% | 128/166, 88/117, 17.6% | 40.0%, 0.6% | 47.9% | 11.2, 1.87, 47 | 34/269 |
+
+Against G2 (the table further down): completion about the same, break throws up from 14% to 18% of throws, hand
+blocks about the same share, points a little shorter. Strong marks still cost the offense (1.70 turnovers a point
+against 1.28) but through fewer completed breaks, less through hand blocks than before (21 against 57).
+
+No stuck plays in any run; longest gap between events 14.6 s. About 0.09 ms a step.
+
+What to look for after a change:
+- The stance should decide the break: `mark=around` mostly inside-out, `mark=io` almost all around.
+- Under stance: about twice the hucks of level; deep stance: about a third.
+- Stronger marking: fewer breaks completed, more turnovers a point.
+
+Pulls (136 in 12 games): 7.2 s in the air, 57 m, 1 out of bounds, 132 caught, 3 landed, 1 dropped; caught 15 yd
+from the goal line on average; the marker arrives about 1.0 s after the catch.
+
+Thrower's estimate against results, G3 (643 throws): 87% expected, 84% actual. Rated 90%+: 86%; 80–90%: 83%;
+60–80%: 81%. A little overconfident at the top since the pivot went in. G2, for reference (1000 throws): 82%
+expected, 83% actual; rated 90%+: 89%; 80–90%: 81%; 60–80%: 83%. By what the receiver was doing: under cut 79% expected / 87% actual; deep cut 82 / 79;
+clearing 82 / 81; standing or jogging in the stack 84 / 79; reset 93 / 88.
+
+Between-run noise: 12 games is about 140 points; "offense scores the point" moves ±6 points between seeds and the
+two teams in one run differ by as much, so compare completion and the break split, not holds, at this sample size.
+
+Checked by hand in the browser (2026-12-22): desktop pane and 375×812 phone; the pull, the fan at the thrower in
+follow and whole-field views, mark stance changed mid-game, a game at 8×, the link from the drill; no console errors.
+
+G2 baselines (2026-12-22, mark as a body that stands still, before the pivot), for reference:
 
 | Setting | Completion | Break throws: inside-out, around (completed/thrown), share of throws | Hucks: completed, share | Offense scores the point | Per point: throws, turnovers, s | Hand blocks / all turnovers |
 |---|---|---|---|---|---|---|
@@ -130,25 +169,46 @@ is the default (pull, balanced mark, level stance, forehand force, average skill
 | stance = under | 77.0% | 59/99, 43/65, 15.1% | 70.5%, 7.2% | 69.3% | 7.3, 1.68, 46 | 20/252 |
 | stance = deep | 83.6% | 78/101, 42/62, 12.2% | 73.7%, 1.4% | 58.6% | 10.0, 1.65, 50 | 21/219 |
 
-No stuck plays in any run; longest gap between events 14.7 s. About 0.17 ms a step (300× real time).
-
-What to look for after a change:
-- The stance should decide the break: `mark=around` mostly inside-out, `mark=io` almost all around.
-- Under stance: about twice the hucks of level; deep stance: about a third.
-- Stronger marking: fewer breaks completed, more turnovers a point.
-
-Pulls (136 in 12 games): 7.2 s in the air, 57 m, 1 out of bounds, 132 caught, 3 landed, 1 dropped; caught 15 yd
-from the goal line on average; the marker arrives about 1.0 s after the catch.
-
-Thrower's estimate against results (12 default games, 1000 throws): 82% expected, 83% actual. Rated 90%+: 89%;
-80–90%: 81%; 60–80%: 83%. By what the receiver was doing: under cut 79% expected / 87% actual; deep cut 82 / 79;
-clearing 82 / 81; standing or jogging in the stack 84 / 79; reset 93 / 88.
-
-Between-run noise: 12 games is about 140 points; "offense scores the point" moves ±6 points between seeds and the
-two teams in one run differ by as much, so compare completion and the break split, not holds, at this sample size.
-
-Checked by hand in the browser (2026-12-22): desktop pane and 375×812 phone; the pull, the fan at the thrower in
-follow and whole-field views, mark stance changed mid-game, a game at 8×, the link from the drill; no console errors.
-
 G1 baseline (2026-12-21, brick start, the old angle rule for the mark), for reference: 83.9% completion, hand
 blocks 50/326, level 3.8% hucks / under 7.4% / deep 1.1%.
+
+## Break-mark drill (`break.html`)
+
+`node tools/breakdrill.mjs [reps] [key=value ...]` runs the drill headless (seed 500) for each marking stance and
+prints how the reps ended. Keys: `force=`, `markskill=0..1`, `break=0..1`, `covered=1`, `takes=0.8` (how good a
+look the thrower needs), `mark=` (one stance only), `skills=1` (also skill against skill), `log=1`.
+It prints `STUCK` if the reps don't finish and throws on a NaN position. Run it after any change to
+`src/game/mark.js`, `throwing.js` or `breakdrill.js`.
+
+Baselines, 2026-12-22, 400 reps a row, average marker and thrower, cutter not covered, thrower takes an 80% look:
+
+| Mark | Completed | Inside-out (completed/thrown) | Around | Thrown off a pivot | Hand blocks | Thrown away | Dropped | Cut to throw | Pivots a rep | Estimate / result |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Balanced | 93% | 255/278 | 118/122 | 371/398 | 15 | 2 | 10 | 1.5 s | 3.8 | 83% / 93% |
+| Take away the around | 90% | 224/259 | 134/141 | 268/302 | 14 | 14 | 14 | 1.6 s | 1.9 | 85% / 90% |
+| Take away the inside-out | 91% | 53/58 | 310/342 | 360/397 | 30 | 2 | 5 | 1.1 s | 3.5 | 83% / 91% |
+| Shift | 95% | 6/6 | 375/394 | 381/400 | 15 | 0 | 4 | 1.0 s | 3.5 | 84% / 95% |
+
+The thrower who takes a 65% look (`takes=0.65`), balanced mark: 76% completed, 81 hand blocks in 400, thrown 0.6 s
+into the cut. With a defender on the cutter (`covered=1`), balanced: 93%, inside-out 262/270 thrown at 0.7 s.
+
+Balanced mark, skill against skill (completed): the rows are the marker, the columns the thrower.
+
+| Marker \ thrower | Weak | Average | Strong | Elite |
+|---|---|---|---|---|
+| Weak | 91% | 89% | 93% | 95% |
+| Average | 97% | 93% | 93% | 84% |
+| Strong | 80% | 92% | 91% | 93% |
+| Elite | 72% | 78% | 91% | 92% |
+
+This table is not smooth (average marker: weak thrower 97%, elite thrower 84% with 51 hand blocks, because the
+elite thrower throws at 0.6 s). Treat single cells as rough; the pattern that holds is that a marker two levels
+better than the thrower takes 15–20 points off.
+
+What to look for after a change:
+- Balanced mark: most throws come off a pivot; the inside-out is thrown earlier in the cut than the around.
+- The stance should move the split: "take away the inside-out" mostly around, "take away the around" mostly inside-out.
+- The estimate should not be above the result.
+
+Checked by hand in the browser (2026-12-22): desktop pane and 375×812 phone, both views, a run at 4×, the
+four-mark comparison, no console errors; the game page still plays (the pivot drawn, "thrown off a pivot" counted).
