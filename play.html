@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Play workshop</title>
+  <link rel="stylesheet" href="css/game.css" />
+</head>
+<body>
+  <div class="update" id="update" hidden>
+    <span id="updateText"></span>
+    <button id="updateBtn" class="primary">Refresh now</button>
+  </div>
+  <main class="app">
+    <section class="stage">
+      <div class="scorebar drillbar">
+        <div class="team t0"><i></i><b class="nm">Offense</b></div>
+        <div class="stall" id="stall" title="Stall count"></div>
+        <div class="team t1"><b class="nm">Defense</b><i></i></div>
+        <div class="status" id="status"></div>
+      </div>
+      <div class="fieldwrap">
+        <canvas id="field"></canvas>
+        <div class="banner" id="banner"></div>
+        <div class="fatal" id="fatal" hidden></div>
+      </div>
+      <div class="timebar" id="timebar">
+        <button id="tLine" title="Before the disc is in: where everyone starts">Line up</button>
+        <button id="tBack" title="Back half a second">◀ 0.5 s</button>
+        <b id="tNow">0.0 s</b>
+        <button id="tFwd" title="On half a second">0.5 s ▶</button>
+        <input type="range" id="tRange" min="-0.5" max="6" step="0.5" value="-0.5" aria-label="Time in the play" />
+      </div>
+      <div class="transport editing" id="transport">
+        <button id="edit" class="primary">Run it</button>
+        <button id="play" class="runonly">Pause</button>
+        <button id="step" class="runonly" title="One step (0.05 s)">Step</button>
+        <button id="newgame" class="runonly">Start again</button>
+        <label class="runonly">Speed
+          <select id="speed">
+            <option value="0.25">¼×</option>
+            <option value="0.5">½×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+        </label>
+        <label>View
+          <select id="view">
+            <option value="set" selected>The play</option>
+            <option value="follow">Follow the disc</option>
+            <option value="whole">Whole field</option>
+          </select>
+        </label>
+        <span class="seed" id="seedLabel"></span>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <h1>Play workshop <small>script a set play and run it · <a href="set.html">the set workshop</a> · <a href="game.html">the 7-on-7 game</a> · <a href="break.html">break the mark</a> · <a href="./">the cutting drill</a></small></h1>
+      <p class="lede">A set play for all seven players, built half a second at a time. The field is paused on a moment of the
+        play. On <b>Line up</b>, drag players to where they start. Step on, then <b>drag from a player to where they should
+        run from that moment</b>; step on again and turn them, or send someone else. The defenders you see are the real
+        ones reacting to the play so far (the thrower just holds the disc while you edit). Press <b>Run it</b> and the
+        thrower is free to throw: what gets open, and what gets thrown, is not scripted.</p>
+
+      <details open>
+        <summary>The play</summary>
+        <div class="grid">
+          <label>Start from <select id="playPick"></select></label>
+          <label>Name <input id="playName" class="tname wide" maxlength="32" /></label>
+        </div>
+        <div class="btnrow">
+          <button id="save">Save under this name</button>
+          <button id="del">Delete the saved play</button>
+        </div>
+        <div class="grid">
+          <label>The play lasts <select id="pLen"></select></label>
+          <label>then the team runs <select id="pBase"></select></label>
+          <label>The thrower waits for <select id="pFirst"></select></label>
+          <label>until <select id="pUntil"></select></label>
+        </div>
+        <p class="note">Waiting for a player: until that time the thrower throws to them if they are open, or holds the disc.
+          After it (or past stall 7) any throw is on. With nobody named the thrower takes the best throw on offer all along.</p>
+      </details>
+
+      <details open>
+        <summary>The players and their moves</summary>
+        <div class="pickrow" id="pickPlayer"></div>
+        <div id="who"></div>
+        <p class="note">A move says: from this moment, run toward that spot. The player stops there and waits, or is turned by
+          their next move. Put the spot well past where you want them to be when they turn, and they run through at speed.
+          Player 1 has the disc; their moves start once they have thrown it.</p>
+      </details>
+
+      <details open>
+        <summary>The start and the defense</summary>
+        <div class="grid">
+          <label>The disc starts <select id="out"><option value="60">60 yd from the goal line</option><option value="45">45 yd from the goal line</option><option value="30">30 yd from the goal line</option><option value="15">15 yd from the goal line</option></select></label>
+          <label>and <select id="across"><option value="-1">on the break sideline</option><option value="-0.5">toward the break side</option><option value="0">in the middle</option><option value="0.5">toward the open side</option><option value="1">on the open sideline</option></select></label>
+          <label>Force <select id="force"></select></label>
+          <label>Covering <select id="stance"></select></label>
+          <label>The mark <select id="mark"></select></label>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" id="oCuts" checked /> Paths and where each run is going</label>
+          <label><input type="checkbox" id="oLook" checked /> Thrower's look and pivot</label>
+          <label><input type="checkbox" id="oCone" /> What the mark takes away</label>
+          <label><input type="checkbox" id="oNumbers" checked /> Player numbers</label>
+        </div>
+      </details>
+
+      <details open>
+        <summary>Possessions so far</summary>
+        <table class="stats one" id="stats"></table>
+        <div class="scroll"><table class="stats wide" id="optTable"></table></div>
+      </details>
+
+      <details open>
+        <summary>Try it many times</summary>
+        <p class="note">The play as it stands, run quickly from this start against this defense (a few seconds; the field waits meanwhile).</p>
+        <button id="batch">Run 200 possessions</button>
+        <table class="stats one" id="batchStats"></table>
+        <div class="scroll"><table class="stats wide" id="batchTable"></table></div>
+      </details>
+
+      <details>
+        <summary>Possession by possession</summary>
+        <ol class="log" id="log"></ol>
+      </details>
+
+      <details>
+        <summary>What is simple here</summary>
+        <ul class="plain">
+          <li>What you set is a script for the offense's running: who goes where, when, and how fast. What you don't set, and
+            what the numbers measure: what the defenders do about it, whether anyone is open, what the thrower throws and
+            whether it is caught.</li>
+          <li>Players run as fast as their legs allow: a sharp turn costs speed, and a player sent somewhere far gets there
+            late. The paths drawn on the field are where they actually get to, not straight lines to the spots.</li>
+          <li>While you edit, the thrower holds the disc so the whole play can be seen. When it runs, a completed pass does not
+            stop the play: everyone stays on their script until the play's time is up, then the team's ordinary set takes
+            over from wherever they are.</li>
+          <li>Places are measured from where the disc starts, toward the open side, so a play mirrors when you change the force.</li>
+          <li>Players step round each other but can still bump: a cut through the stack loses a step.</li>
+          <li>A possession here ends with a goal, a turnover, or after 45 seconds. The defense is person to person.</li>
+        </ul>
+      </details>
+    </aside>
+  </main>
+  <script type="module" src="src/gameui/playmain.js"></script>
+</body>
+</html>

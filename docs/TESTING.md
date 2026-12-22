@@ -149,6 +149,20 @@ headless (seed 500): one possession from a start, over and over. Baselines, 2026
 | vertical, 15 yd out | 64% | 82% | 2.0, 11, 19 | 0.1 |
 | horizontal, 15 yd out | 81% | 89% | 1.7, 10, 20 | 0.6 |
 
+`node tools/playdrill.mjs [possessions] [play=example|none|file.json first=7 until=4 length= base= out= across= stance= force= mark=]`
+is the play workshop headless (seed 500): one possession that starts with a set play, then the base set.
+Baselines, 2026-12-22, 300 possessions, the example play (front of the stack deep, back of the stack under):
+
+| Play, start | Goals | Completion | Throws, s, yards a possession | Ended on the play: turnovers | Player 7 during the play: thrown to, completed |
+|---|---|---|---|---|---|
+| example, 45 yd out | 23% | 80% | 3.8, 21, 27 | 8% | 296, 273 (92%) |
+| example, thrower waits for 7 until 4 s | 48% | 86% | 3.7, 18, 44 | 3% | 298, 290 (97%) |
+| example, thrower waits for 3 until 5 s | 40% | 85% | 4.0, 20, 41 | 0% | 0 |
+| none (lined up in the vertical stack, the set from 2 s) | 34% | 84% | 4.1, 21, 36 | 0% | 0 |
+| example, waits for 7 until 4 s, 30 yd out | 73% | 90% | 2.7, 13, 32 | 6% | 299, 282 (94%) |
+
+Player 3 (the deep cut) was not thrown to during the play in any row.
+
 Earlier baselines, 2026-12-22 (G3b: unsettled throws, marking skill over a wider range, marking plans). The default and
 the three markskill rows are from after the fake-reading change, the others from just before it (a different run
 of random numbers; expect them to sit 1–2 points lower now). 20 games for the first row, 12 for the rest; everything not named is the default (pull, balanced mark, level stance, forehand force,

@@ -186,6 +186,7 @@ export function bestOption(G) {
   let kept = null;
   for (const r of G.teamPlayers(h.team)) {
     if (r === h || r.down || r.air) continue;
+    if (G.throwOnlyTo != null && r.id !== G.throwOnlyTo) continue; // a called first look (a set play): this player or hold
     const running = Math.hypot(r.vx, r.vy) >= 2.5;
     const bias = biasOf(r);
     for (const L0 of running ? LEADS : [0]) {

@@ -264,6 +264,61 @@ playbook".
 - The editor has no undo, and a set edited from a preset keeps the preset's name in the list until saved.
 - The 200-possession run takes a few seconds and the field waits while it runs (one worker).
 
+### G4c. The set play workshop (Jason, 2026-12-22). Built 2026-12-22, waiting on Jason's checkpoint
+His words: "drag and drop custom cuts for each player to define set plays for all 7 players with a paused mode to
+step through 0.5 sec at a time and pick players to move in different directions. This should be a special set play
+workshop". A set (G4) is positions with lists to choose from; a **play** is a script: who runs where, and when.
+
+**The design** (`src/game/plays.js` holds the format and runs it; `src/game/playdrill.js` is the drill;
+`play.html` and `src/gameui/playmain.js` the page):
+- A play is seven players. Player 1 has the disc. Each has a place to line up (metres downfield of the disc and to
+  the open side) and a list of moves: at a time (a multiple of 0.5 s after the disc is checked in), run toward a
+  spot at a pace. They run until they get there and wait, or until their next move turns them.
+- The page is paused on a time step. "Line up" is the step before 0: drag players to where they start. On any later
+  step, drag from a player to where they should run from that moment. Step on 0.5 s and the field shows where
+  everyone has got to, *with the defense reacting* (the real simulation run to that time with the thrower holding
+  the disc), so a cut can be timed off where the defender actually is.
+- Run it: the play runs with the thrower free to throw. What is scripted: the offense's running. What is not: the
+  defense, whether anyone is open, what the thrower throws, whether it is caught. Optional: the thrower waits for
+  one named player until a time (a called first look).
+- After the play's length the team carries on with an ordinary set (G4) until the possession ends.
+
+- [x] `plays.js`: format, clean-up of a saved play, a play made from a set's formation, one example, the tick.
+- [x] `playdrill.js` (extends the set drill): line up from the play, run it, hand over to the set; the hold mode for
+      the editor; counts (thrown to and completed per player during the play, goals and turnovers on it).
+      `tools/playdrill.mjs`.
+- [x] Worker: `kind: 'play'`, a `preview` message (run to a time, send the snapshot and every player's path).
+- [x] `play.html`: the time steps (buttons, a slider, arrow keys), drag to line up, drag from a player to give a
+      move, drag a move's spot, select a player and see their moves, pace (sprint / run / jog), remove; play length;
+      what the team runs afterwards; the thrower's first look; save by name in the browser.
+- [x] Run mode with the counts, live and from a quick run of 200; links from the other game pages.
+- [x] Checks: drill `smoke` and `batch 40` unchanged, `game.mjs 20` identical (79.1%, 1727/2184), set drill and
+      break drill unchanged. Docs, release.
+- [ ] **Checkpoint with Jason.**
+
+**What came out (2026-12-22, `tools/playdrill.mjs 300`, the example play from 45 yd out; `docs/TESTING.md`):**
+- Timing matters, unscripted. The example sends the front of the stack deep and brings the back of the stack under.
+  Left to themselves the thrower hits the under at about 4.5 s, as the cutter arrives and slows; goals on 23% of
+  possessions (34% for the same team just running its vertical stack). Told to wait for that cutter, the thrower
+  lets it go at about 3.9 s while they are still running; goals on 48%. Same first pass, half a second earlier.
+- The deep cut in the example was never thrown to in 300 possessions: the defender trails by too little for the
+  thrower to like the huck.
+- A first version of the example sent the reset up the line into the same space as the under cut: the reset's
+  defender followed and blocked 62 of 193 throws that the thrower rated at 89%. The thrower does not see a
+  defender who is being led into the lane by their own player. A real weak spot in the thrower's estimate, and
+  also what a play designer needs to be shown; the paths on the field make it visible.
+
+**Weak spots (G4c):**
+- A play is one script: no "if covered, then". Counters belong to sets (G4); a play with options is a next step.
+- The script keeps running after a completed pass, on the clock, measured from where the disc started. A
+  second pass can be designed in, but nothing waits for the catch.
+- The thrower is free (or waits for one player). There is no order of looks, and no scripted throw.
+- While editing, the thrower holds the disc, so what is shown after the first throw would have gone is the play
+  with no throw. The defenders in the editor are from one run (the same seed each time); the next run differs a
+  little.
+- Plays are not in the 7-on-7 game yet: only this page runs them (Q15).
+- No undo; no copy of a move from one player to another; spots far downfield need the whole-field view to drag.
+
 ### G5. Defensive sets and marks workshop
 - [ ] Marking plans that go by where the break threat is as well as by the stall count, with teammates calling the
       threatening break angle to the marker (Jason, 2026-12-22): a call takes time and can be late or wrong.

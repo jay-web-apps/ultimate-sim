@@ -184,6 +184,11 @@ export class Game {
       p.role = pos.handler ? 'reset' : 'stack';
     });
     this.holder = O[0].id;
+    this.coverUp(receiving, ref);
+  }
+
+  // The defense in place on a set offense: the marker on the thrower, everyone else in their stance.
+  coverUp(receiving, ref) {
     const stance = MAN_STANCES[this.cfg.teams[1 - receiving].defense.stance] || MAN_STANCES.level;
     for (const q of this.teamPlayers(1 - receiving)) {
       const man = this.players[q.man];

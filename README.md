@@ -31,6 +31,13 @@ one it wants, then its counters). The page runs one possession of the set over a
 shows which options get thrown to and how often they work, and lets you drag positions and cut spots on the field.
 Sets saved there can be run by either team in the game. Check it with `node tools/setdrill.mjs 300`.
 
+### The play workshop (`play.html`)
+
+Where a set play is scripted for all seven players. The field is paused on a moment of the play; step half a second
+at a time, drag players to where they line up, and drag from a player to where they run from that moment. The
+defenders shown are the simulation's, reacting to the play so far. Then run it with the thrower free to throw and see
+who gets the disc and how often it works. Check it with `node tools/playdrill.mjs 300`.
+
 ## Deploying
 Pushing to `main` redeploys the site. Run `node tools/stamp.mjs` before committing: it stamps a new version, and pages still running older files then show a "newer version available" banner whose Refresh button re-downloads every file. (GitHub Pages lets browsers keep files for 10 minutes.) The running version shows next to the rep number.
 
