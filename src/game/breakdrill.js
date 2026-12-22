@@ -216,7 +216,7 @@ export class BreakDrill extends Game {
   }
 
   snapshot() {
-    return { ...super.snapshot(), drill: this.summary(), at: this.at };
+    return { ...super.snapshot(), scored: null, drill: this.summary(), at: this.at };
   }
 }
 

@@ -139,6 +139,7 @@ export class Game {
     this.piv = null;
     this.show = null;
     this.seen = null;
+    this.threw = null;
     this.off = [{ cutter: null, nextCutAt: 0 }, { cutter: null, nextCutAt: 0 }];
     for (const p of this.players) {
       Object.assign(p, { vx: 0, vy: 0, air: null, down: false, downAt: 0, dive: null, stride: 0, acc: [0, 0], attempted: false, busy: false, arms: 'run', role: 'stack', slot: 0, oc: { state: 'hold' }, lastCut: -1e9, hist: [] });
@@ -553,6 +554,8 @@ export class Game {
     if (o.brk) st.breaks[o.brk]++;
     const piv = this.t - this.lastSwitch < OFF_PIVOT; // the disc changed sides just before
     if (piv) st.pivotThrows++;
+    // for drawing the follow-through: who let it go, from where, which way
+    this.threw = { id: h.id, t: this.t, piv: this.piv ? { ...this.piv } : { x: 0, y: 0 }, ux: (o.Cx - h.x) / o.d, uy: (o.Cy - h.y) / o.d };
     this.pivFor = null;
     this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, side: o.side, piv, switches: this.switches, held: this.t - this.heldSince, at: this.t, ang: Math.round((Math.atan2(-(o.Cx - h.x) * this.openX(h.team), this.dir[h.team] * (o.Cy - h.y)) * 180) / Math.PI), x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.role === 'stack' ? (r.oc.state === 'cut' ? r.oc.kind : r.oc.state) : r.role };
     if (!out || out.blocked) return this.turnover('block', { x: h.x, y: h.y }, out ? out.blocked : null, 'mark');
@@ -704,6 +707,11 @@ export class Game {
       marking: this.holder != null && this.phase === 'live' ? markNow(this, 1 - this.players[this.holder].team) : null,
       // the thrower's pivot: where the disc is from the pivot foot, and what is lined up
       piv: this.holder != null && this.phase === 'live' && this.piv && this.pivFor === this.holder ? { x: this.piv.x, y: this.piv.y } : null,
+      // the throw being made: decided and let go at these times (for drawing the wind-up)
+      wind: this.pending && this.phase === 'live' ? { from: this.pending.decidedAt, at: this.releaseAt } : null,
+      // the throw just made (for drawing the follow-through)
+      threw: this.threw && this.t - this.threw.t < 0.6 && this.flight && !this.flight.pull ? this.threw : null,
+      scored: this.phase === 'score' ? this.holder : null,
       show: this.holder != null && this.phase === 'live' && this.show ? { ux: this.show.ux, uy: this.show.uy, side: this.show.side, fake: this.show.fake && !this.pending } : null,
       target: this.flight ? this.flight.target : this.pending ? { x: this.pending.Cx, y: this.pending.Cy } : null,
       receiver: this.flight ? this.flight.receiver : this.pending ? this.pending.to : null,

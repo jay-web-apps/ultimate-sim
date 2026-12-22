@@ -179,6 +179,13 @@ What the numbers say (`docs/TESTING.md` → Break-mark drill), average thrower a
 - Skill, against that plan (after the checkpoint's change): weak marker 87–96%, average 71–96%, strong 50–86%,
   elite 39–88% (weak to elite thrower). Elite marker against an average thrower: 43%, 206 hand blocks in 400.
 
+### G3c. The disc in the hand (Jason, 2026-12-22). Done 2026-12-22
+- [x] The thrower is drawn around the disc on all three game views: pivot foot planted, a step out, the arm to the
+      disc, a wind-up, a follow-through. Carried after a catch, held by the puller, held up after a goal.
+      `src/gameui/render.js` only (plus three fields in the snapshot); the game's numbers are unchanged.
+- Weak spot: on a wide screen the field lies sideways, so a step out is toward or away from the viewer and the body
+  hides part of it. On a phone held upright the step is across the screen and reads best.
+
 ### G4. Offense playbook and the set workshop (Jason: first, before zones and poaches)
 Each position gets a place to stand and an ordered list of options: the preferred cut and its backups (counters).
 How a possession flows comes from those lists, not from one hard-wired vertical-stack rule. Decided 2026-12-22:

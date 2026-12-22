@@ -22,6 +22,15 @@ const COL = {
 export const TEAM_COL = ['#2563c9', '#c8412f'];
 const TEAM_TINT = ['rgba(37,99,201,0.22)', 'rgba(200,65,47,0.22)'];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const smooth = (x, a, b) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const WIND = 0.25; // the wind-up is drawn over the last part of the time to release, s
+const WIND_BACK = 0.3; // how far the disc is drawn back in it, m
+const TALL = 1.9; // a figure's height, m
+const LOW = 0.7; // how much lower the disc is held at a full step out (a low release)
+const FOLLOW = 0.5; // the follow-through is drawn this long after the release, s
 
 export class GameRenderer extends Renderer {
   constructor(canvas) {
@@ -112,6 +121,8 @@ export class GameRenderer extends Renderer {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, this.w, this.h);
     this.field(snap, opts);
+    this.held = this.hand(snap); // the disc in a player's hand, if it is
+    this.heldDrawn = false;
     if (snap.cone && opts.cone) this.cone(snap);
     if (snap.target && opts.target) this.cross(snap.target, snap.inAir);
     if (snap.look && opts.look) this.look(snap);
@@ -261,23 +272,81 @@ export class GameRenderer extends Renderer {
     g.fillText(txt, bx, by - 12);
   }
 
+  // Who has the disc in their hand, and where the hand is. Returns null when
+  // the disc is in the air or on the ground. `under` is the screen point on the
+  // ground below the hand, `lift` its height in px. A thrower who has stopped is
+  // drawn around the disc (holderFigure); one still running carries it in front.
+  hand(snap) {
+    const H = this.figH;
+    const carry = (p, face) => {
+      const [sx, sy] = this.P(p.x, p.y);
+      return { under: [sx + face * 0.36 * H, sy], lift: 0.55 * H };
+    };
+    if (snap.inAir) return null;
+    if (snap.holder == null) {
+      if (snap.pull == null || snap.phase !== 'setup') return null;
+      const p = snap.players[snap.pull];
+      const face = this.wide ? snap.dir[p.team] : 1;
+      return { id: p.id, face, mode: 'carry', ...carry(p, face) };
+    }
+    const h = snap.players[snap.holder];
+    const [fx, fy] = this.P(h.x, h.y);
+    const [vx] = this.V(h.vx, h.vy);
+    let face = this.wide ? snap.dir[h.team] : snap.openX;
+    const out = this.V(snap.disc.x - h.x, snap.disc.y - h.y)[0];
+    if (Math.abs(out) > 0.3) face = Math.sign(out); // toward the side the disc is on
+    if (snap.scored === h.id) return { id: h.id, face, mode: 'raise', under: [fx + face * 0.1 * H, fy], lift: 1.14 * H };
+    // the disc where the pivot has it, drawn back a little just before it is let go
+    let dx = snap.disc.x;
+    let dy = snap.disc.y;
+    if (snap.wind && snap.show) {
+      const t0 = Math.max(snap.wind.from, snap.wind.at - WIND);
+      const k = clamp((snap.t - t0) / Math.max(0.05, snap.wind.at - t0), 0, 1);
+      const back = WIND_BACK * Math.sin(Math.PI * Math.pow(k, 0.8));
+      dx -= snap.show.ux * back;
+      dy -= snap.show.uy * back;
+    }
+    // Its height is drawn at the figure's own scale (waist high, knee high on a long
+    // step out), so it sits in the hand; the flight eases to the field's scale.
+    const under = this.P(dx, dy);
+    const reach = Math.hypot(under[0] - fx, under[1] - fy) / H;
+    const piv = { under, lift: snap.disc.z * (H / TALL) * (1 - LOW * smooth(reach, 0.24, 0.62)) };
+    const run = smooth(Math.hypot(h.vx, h.vy), 1.2, 2.4);
+    if (run <= 0) return { id: h.id, face, mode: 'pivot', ...piv };
+    if (Math.abs(vx) > 0.6) face = Math.sign(vx); // as the running figure faces
+    const c = carry(h, face);
+    const mix = (a, b) => a + (b - a) * run;
+    return { id: h.id, face, mode: run > 0.5 ? 'carry' : 'pivot', under: [mix(piv.under[0], c.under[0]), mix(piv.under[1], c.under[1])], lift: mix(piv.lift, c.lift) };
+  }
+
+  // The thrower just after the release: the arm goes on along the throw, then
+  // they come back up over the pivot foot.
+  follow(snap) {
+    const T = snap.threw;
+    if (!T) return null;
+    const ago = snap.t - T.t;
+    if (ago < 0 || ago > FOLLOW) return null;
+    const h = snap.players[T.id];
+    const sw = smooth(ago, 0, 0.14);
+    const back = 1 - smooth(ago, 0.25, FOLLOW);
+    // from the release point, through, to pointing after the throw
+    const rx = (T.piv.x * (1 - 0.6 * sw) + T.ux * 1.0 * sw) * back;
+    const ry = (T.piv.y * (1 - 0.6 * sw) + T.uy * 1.0 * sw) * back;
+    const out = this.V(rx, ry)[0];
+    const H = this.figH;
+    const under = this.P(h.x + rx, h.y + ry);
+    // the hand comes through from the height it let go at, up to the shoulder
+    const low = (H / TALL) * (1 - LOW * smooth(Math.hypot(T.piv.x, T.piv.y) * this.sc / H, 0.24, 0.62));
+    const lift = low + (0.5 * H - low) * sw;
+    return { id: h.id, face: Math.abs(out) > 0.3 ? Math.sign(out) : this.wide ? snap.dir[h.team] : snap.openX, mode: 'follow', under, lift };
+  }
+
   people(snap, opts) {
     const g = this.g;
     const H = this.figH;
-    const pv = snap.piv && snap.holder != null ? snap.piv : null;
-    if (pv) {
-      // the pivot foot stays where it is
-      const h = snap.players[snap.holder];
-      const [fx, fy] = this.P(h.x, h.y);
-      g.fillStyle = 'rgba(0,0,0,0.3)';
-      g.beginPath();
-      g.ellipse(fx, fy, H * 0.1, H * 0.06, 0, 0, Math.PI * 2);
-      g.fill();
-    }
+    const hold = this.held || this.follow(snap);
     const list = snap.players.filter((p) => !p.off).map((p) => {
-      // the thrower leans out toward where they hold the disc
-      const lean = pv && p.id === snap.holder ? 0.45 : 0;
-      const [sx, sy] = this.P(p.x + (pv ? pv.x * lean : 0), p.y + (pv ? pv.y * lean : 0));
+      const [sx, sy] = this.P(p.x, p.y);
       const [vx, vy] = this.V(p.vx, p.vy);
       const [ax, ay] = this.V(p.ax, p.ay);
       let dive = null;
@@ -285,13 +354,7 @@ export class GameRenderer extends Renderer {
         const [ux, uy] = this.V(p.dive.ux, p.dive.uy);
         dive = { age: p.dive.age, ux, uy: -uy };
       }
-      // the thrower faces the way their team attacks
-      let face;
-      if (p.id === snap.holder) {
-        face = this.wide ? snap.dir[p.team] : snap.openX;
-        const out = pv ? this.V(pv.x, pv.y)[0] : 0;
-        if (Math.abs(out) > 0.3) face = Math.sign(out); // toward the side the disc is on
-      }
+      const mine = hold && hold.id === p.id ? hold : null;
       return {
         ...p,
         sx,
@@ -304,7 +367,9 @@ export class GameRenderer extends Renderer {
         ay: -ay,
         lift: p.lift * LIFT,
         dive,
-        face,
+        face: mine ? mine.face : undefined,
+        arms: mine && mine.mode === 'carry' ? 'hold' : p.arms,
+        hold: mine && mine.mode !== 'carry' && !p.down && !p.lift ? mine : null,
         col: TEAM_COL[p.team],
         id: `g${p.id}`,
         t: snap.t,
@@ -313,14 +378,16 @@ export class GameRenderer extends Renderer {
     list.sort((a, b) => a.sy - b.sy);
     for (const p of list) {
       if (p.id === `g${snap.holder}` || p.id === `g${snap.receiver}`) {
-        // a ring under the thrower and the player the throw is for
+        // a ring under the thrower (at the pivot foot) and the player the throw is for
         g.strokeStyle = p.id === `g${snap.holder}` ? 'rgba(255,255,255,0.9)' : 'rgba(255,240,150,0.9)';
         g.lineWidth = 2;
         g.beginPath();
         g.ellipse(p.sx, p.sy, H * 0.36, H * 0.14, 0, 0, Math.PI * 2);
         g.stroke();
       }
-      this.figure(p);
+      if (p.hold) {
+        this.holderFigure(p, p.hold);
+      } else this.figure(p);
     }
     if (opts.numbers) {
       g.font = `700 ${clamp(H * 0.42, 9, 13)}px system-ui, sans-serif`;
@@ -337,12 +404,147 @@ export class GameRenderer extends Renderer {
     }
   }
 
+  // The player with the disc, drawn around where the disc is: the pivot foot
+  // stays on its spot, the other foot steps out toward the disc, the body leans
+  // over it and the throwing arm goes to the disc. Same build and colours as
+  // the drill's figure (which this page reuses for everyone else).
+  holderFigure(p, hold) {
+    const g = this.g;
+    const H = p.at.H;
+    const fx = p.sx;
+    const fy = p.sy;
+    const gx = hold.under[0] - fx;
+    const gy = hold.under[1] - fy;
+    const gl = Math.hypot(gx, gy);
+    const face = hold.face || 1;
+    const ux = gl > 1 ? gx / gl : face;
+    const uy = gl > 1 ? gy / gl : 0;
+    const raise = hold.mode === 'raise';
+    const lunge = raise ? 0 : smooth(gl / H, 0.24, 0.62); // 0 standing, 1 a full step out
+    const step = clamp(0.6 * gl, 0.13 * H, 0.56 * H);
+    const k = Math.abs(ux) > 0.25 ? Math.sign(ux) : face; // the side of the body the disc is on, on screen
+    const sx1 = fx + ux * step; // the stepping foot
+    const sy1 = fy + uy * step;
+    const hgx = fx + ux * step * 0.5; // the hips, on the ground
+    const hgy = fy + uy * step * 0.5;
+    const hipH = H * (0.44 - 0.13 * lunge);
+    const lean = 0.8 * lunge;
+    const T = H * 0.3;
+    const hip = [hgx, hgy - hipH];
+    const nk = [hgx + Math.sin(lean) * T * ux, hgy + Math.sin(lean) * T * uy - hipH - Math.cos(lean) * T];
+    const head = [nk[0] + Math.sin(lean) * H * 0.15 * ux, nk[1] + Math.sin(lean) * H * 0.15 * uy - Math.cos(lean) * H * 0.15];
+
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    g.beginPath();
+    g.ellipse(hgx, hgy, H * 0.26 + Math.abs(ux) * step * 0.5, H * 0.09 + Math.abs(uy) * step * 0.5, 0, 0, Math.PI * 2);
+    g.fill();
+
+    const segs = [];
+    const Wd = H * 0.15;
+    const seg = (x1, y1, x2, y2, w = Wd) => segs.push([x1, y1, x2, y2, w]);
+    const narrow = 1 - 0.5 * Math.abs(ux) * lunge; // turned side-on as they reach across the screen
+    const sh = H * 0.12 * narrow;
+    const hp = H * 0.06 * narrow;
+    // legs: the pivot leg straight, the stepping leg bent over its foot
+    seg(hip[0] - k * hp, hip[1], fx, fy);
+    const hs = [hip[0] + k * hp, hip[1]];
+    const kx = (hs[0] + sx1) / 2 + ((sx1 - ux * H * 0.03) - (hs[0] + sx1) / 2) * lunge;
+    const ky = (hs[1] + sy1) / 2 + ((sy1 - H * 0.25) - (hs[1] + sy1) / 2) * lunge;
+    seg(hs[0], hs[1], kx, ky);
+    seg(kx, ky, sx1, sy1);
+    seg(hip[0], hip[1], nk[0], nk[1] + H * 0.03, H * 0.24); // torso
+    // the throwing arm, from the shoulder on that side to the disc
+    const U = H * 0.19;
+    const F = H * 0.18;
+    const sy0 = nk[1] + H * 0.05;
+    const S = [nk[0] + k * sh, sy0];
+    const hx = hold.under[0];
+    const hy = hold.under[1] - hold.lift;
+    const d = Math.hypot(hx - S[0], hy - S[1]) || 1;
+    let ex;
+    let ey;
+    if (d >= U + F - 0.5) {
+      ex = S[0] + ((hx - S[0]) * U) / (U + F);
+      ey = S[1] + ((hy - S[1]) * U) / (U + F);
+    } else {
+      const al = (U * U - F * F + d * d) / (2 * d);
+      const off = Math.sqrt(Math.max(0, U * U - al * al));
+      const dxn = (hx - S[0]) / d;
+      const dyn = (hy - S[1]) / d;
+      // the elbow drops below the line from shoulder to hand (above it when the disc is held up)
+      const sgn = (dxn >= 0 ? 1 : -1) * (raise ? -1 : 1);
+      ex = S[0] + dxn * al - dyn * off * sgn;
+      ey = S[1] + dyn * al + dxn * off * sgn;
+    }
+    seg(S[0], S[1], ex, ey, Wd * 0.85);
+    seg(ex, ey, hx, hy, Wd * 0.8);
+    // the other arm: out behind for balance, or up with it after a goal
+    const a1 = raise ? -k * 2.6 : -k * (0.55 + 0.45 * lunge);
+    const a2 = raise ? -k * 2.9 : -k * (1.2 + 0.5 * lunge);
+    const S2 = [nk[0] - k * sh, sy0];
+    const e2 = [S2[0] + Math.sin(a1) * U, S2[1] + Math.cos(a1) * U];
+    seg(S2[0], S2[1], e2[0], e2[1], Wd * 0.85);
+    seg(e2[0], e2[1], e2[0] + Math.sin(a2) * F, e2[1] + Math.cos(a2) * F, Wd * 0.8);
+
+    g.lineCap = 'round';
+    for (const pass of [0, 1]) {
+      g.strokeStyle = pass ? p.col : 'rgba(255,255,255,0.9)';
+      for (const [x1, y1, x2, y2, w] of segs) {
+        g.lineWidth = w + (pass ? 0 : 3);
+        g.beginPath();
+        g.moveTo(x1, y1);
+        g.lineTo(x2, y2);
+        g.stroke();
+      }
+      g.fillStyle = pass ? p.col : 'rgba(255,255,255,0.9)';
+      g.beginPath();
+      g.arc(head[0], head[1], H * 0.12 + (pass ? 0 : 1.5), 0, Math.PI * 2);
+      g.fill();
+    }
+    g.lineCap = 'butt';
+  }
+
+  get discR() {
+    return Math.max(3, Math.min(0.34 * this.sc, Math.max(8, 0.16 * this.sc))); // drawn big on the whole field, to scale close up
+  }
+
+  // The disc in a player's hand: where the figure's arm ends.
+  heldDisc() {
+    const g = this.g;
+    const held = this.held;
+    const r0 = this.discR;
+    const [sx, sy] = held.under;
+    const r = r0 * 1.45;
+    this.heldDrawn = true;
+    g.fillStyle = 'rgba(0,0,0,0.22)';
+    g.beginPath();
+    g.ellipse(sx, sy, r0, r0 * 0.6, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = COL.disc;
+    g.strokeStyle = '#333';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.ellipse(sx, sy - held.lift, r, r * 0.8, 0, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  }
+
   disc(snap) {
     const g = this.g;
     const d = snap.disc;
+    const r0 = this.discR;
+    if (this.held) {
+      if (!this.heldDrawn) this.heldDisc();
+      return;
+    }
     const [sx, sy] = this.P(d.x, d.y);
-    const r0 = Math.max(3, Math.min(0.34 * this.sc, Math.max(8, 0.16 * this.sc))); // drawn big on the whole field, to scale close up
-    const lift = d.z * LIFT * this.sc;
+    let up = LIFT * this.sc;
+    if (snap.inAir && snap.threw) {
+      // just out of the hand: from the figure's scale to the field's
+      const k = smooth(snap.t - snap.threw.t, 0, 0.3);
+      up = (this.figH / TALL) * 0.82 * (1 - k) + up * k;
+    }
+    const lift = d.z * up;
     g.fillStyle = `rgba(0,0,0,${0.35 - Math.min(0.2, d.z * 0.05)})`;
     g.beginPath();
     g.ellipse(sx, sy, r0, r0 * 0.6, 0, 0, Math.PI * 2);
@@ -354,19 +556,6 @@ export class GameRenderer extends Renderer {
       g.moveTo(sx, sy);
       g.lineTo(sx, sy - lift);
       g.stroke();
-    }
-    if (snap.piv && snap.holder != null && !snap.inAir) {
-      // the thrower's arm, out to the disc
-      const h = snap.players[snap.holder];
-      const [hx, hy] = this.P(h.x + snap.piv.x * 0.45, h.y + snap.piv.y * 0.45);
-      g.strokeStyle = '#e8c39e';
-      g.lineWidth = Math.max(2, this.figH * 0.07);
-      g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(hx, hy - this.figH * 0.6);
-      g.lineTo(sx, sy - lift);
-      g.stroke();
-      g.lineCap = 'butt';
     }
     const r = r0 * (1 + Math.min(d.z, 4) / 2.2); // bigger when higher, up to a point (a pull goes very high)
     g.fillStyle = COL.disc;
