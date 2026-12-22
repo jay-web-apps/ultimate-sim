@@ -3,6 +3,13 @@
 A 1-on-1 ultimate frisbee cutting simulator for exploring offense and defense, and for teaching. Vanilla JS ES modules,
 no build step. Live: https://jay-web-apps.github.io/ultimate-sim/ (GitHub Pages, deployed from `main`).
 
+## Two pages
+
+- `index.html`: the **drill** (1-on-1 cutting). Everything below is about it unless it says otherwise.
+- `game.html`: the **7-on-7 game**, in `src/game/` (core), `src/gameui/` (page) and `css/game.css`. It imports from
+  `src/core/` and `src/ui/render.js` but never edits them: the drill must not be affected by game work. Its plan,
+  milestones and open questions are in `docs/GAME-PLAN.md` and `docs/GAME-DECISIONS.md`; read both before touching it.
+
 ## Start here (every session, and after any reset or context compaction)
 
 1. Read `docs/PLAN.md`: what is built, what is in progress, known limitations, next ideas.
@@ -27,6 +34,7 @@ no build step. Live: https://jay-web-apps.github.io/ultimate-sim/ (GitHub Pages,
 - `node tools/batch.mjs 40`: the three defenses compared (completion, value, thrower's read vs actual, picks).
 - `node tools/calibdepth.mjs`: thrower's estimate vs result, under vs deep.
 - `node tools/perf.mjs`: restart and step timing.
+- `node tools/game.mjs 20`: the game page's check (completion, turnovers, holds, stuck plays). Options in `docs/TESTING.md`.
 - `node tools/shots.mjs <url> <scratch dir> tools/scenes/<scene>.json`: headless screenshots (`MOBILE=1` for a phone).
   `tools/figures.html` draws every figure pose side by side.
 - Release: `node tools/stamp.mjs`, commit, push to `main`, then check `version.json` on the live site (about 30–60 s).

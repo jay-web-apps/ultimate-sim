@@ -1,0 +1,46 @@
+// Offensive sets and defensive setups, as data. Distances in metres.
+// Offense: where players stand relative to the disc. `fwd` = downfield (the way
+// the offense attacks), `open` = toward the open (force) side.
+import { YD } from '../core/config.js';
+
+export const OFFENSE_SETS = {
+  vertical: {
+    label: 'Vertical stack',
+    handlers: 2, // the thrower and one reset; the other five stack
+    reset: { fwd: -4, open: 5 },
+    stack: { first: 10 * YD, spacing: 3 * YD },
+  },
+};
+
+// Man defense: where a defender stands relative to the player they cover.
+// `under` = toward the disc's end of the field (negative = deep side),
+// `open` = toward the open side.
+export const MAN_STANCES = {
+  level: { label: 'Level, open side', under: 0, open: 1.5 * YD },
+  under: { label: 'Under (take away the in cut)', under: 1.5 * YD, open: 1.0 * YD },
+  deep: { label: 'Deep (take away the huck)', under: -3 * YD, open: 0.5 * YD },
+};
+
+// Which way the mark sends the throw. Forehand / backhand are for a
+// right-handed thrower facing downfield.
+export const FORCES = {
+  forehand: { label: 'Forehand' },
+  backhand: { label: 'Backhand' },
+};
+
+export function defaultTeam(name) {
+  return {
+    name,
+    offense: { set: 'vertical' },
+    defense: { type: 'man', force: 'forehand', stance: 'level' },
+  };
+}
+
+export function defaultGameConfig() {
+  return {
+    seed: 1,
+    dt: 0.05,
+    gameTo: 7,
+    teams: [defaultTeam('Blue'), defaultTeam('Red')],
+  };
+}

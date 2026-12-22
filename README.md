@@ -7,6 +7,14 @@ Live: https://jay-web-apps.github.io/ultimate-sim/
 Run locally from this folder: `python -m http.server 8650`, then open http://localhost:8650.
 Headless experiments: `node tools/batch.mjs 40 [wind=15 winddir=180 gust=0.2 rain=0.5 react=0.15 reads=0 bskill=1.3 bwind=0.5 preset=denyDeep]`.
 
+## The 7-on-7 game (`game.html`)
+
+A second page, separate from the drill: two AI teams play a full game on the whole field. Stage 1 is a vertical stack
+against person-to-person defense, with the force and the covering stance set per team and changeable mid-game. It uses
+the drill's player physics, disc flight and contest rules, with simple decision rules on top. What is scripted and
+what emerges, the staged plan (sets, poaches, zones, people joining) and the open questions are in
+`docs/GAME-PLAN.md` and `docs/GAME-DECISIONS.md`. Check it with `node tools/game.mjs 20`.
+
 ## Deploying
 Pushing to `main` redeploys the site. Run `node tools/stamp.mjs` before committing: it stamps a new version, and pages still running older files then show a "newer version available" banner whose Refresh button re-downloads every file. (GitHub Pages lets browsers keep files for 10 minutes.) The running version shows next to the rep number.
 

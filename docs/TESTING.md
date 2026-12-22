@@ -105,3 +105,32 @@ Sim step average 6.4 ms, worst 74 ms (2026-12-19, after the huck fit; was 10.9 /
 `huckappetite.mjs` (what huck appetite changes),
 `trace.mjs` / `onethrow.mjs` (one throw in detail), `cushion.mjs` (deny-deep cushion sweep), `calib.mjs`, `readdbg.mjs`,
 `gustfit.mjs`, `windchk.mjs`.
+
+## Game page (7 on 7)
+
+`node tools/game.mjs [games] [stance=level|under|deep] [force=forehand|backhand] [to=7] [log=1]` plays seeded games
+(seeds 1000+) with both teams on the same settings and prints the lines below. It stops and prints `STUCK` if 45 s
+of game time pass with no pass, turnover or goal, and throws on a NaN position. Run it after any change under
+`src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they share `src/core/`).
+
+Baselines, 2026-12-21 (G1: vertical stack, man defense):
+
+| Setting | Games | Completion | Hucks (30 m+): completed, share of throws | Offense scores the point | Per point: throws, turnovers, seconds | Goals per possession |
+|---|---|---|---|---|---|---|
+| level, forehand | 20 | 83.9% (1700/2026) | 57%, 3.8% | 64.5% | 8.8, 1.41, 45 | 41.5% |
+| under, forehand | 12 | 77.7% | 67%, 7.4% | 67.1% | 5.6, 1.26, 34 | 44.3% |
+| deep, forehand | 12 | 83.7% | 71%, 1.1% | 66.0% | 9.3, 1.52, 42 | 39.7% |
+| level, backhand | 12 | 84.0% | 54%, 2.3% | 56.5% | 8.5, 1.37, 44 | 42.3% |
+
+Turnovers in the 20 level games: 145 blocks, 50 hand blocks by the mark, 98 drops, 28 throwaways, 5 caught out of
+bounds, 0 stalls. No stuck plays in any run; longest gap between events 14.6 s. About 0.18 ms a step (270× real time).
+
+Thrower's estimate against results (12 level games): all throws 82% expected, 84% actual; throws rated 90%+
+complete 92%, 80–90% complete 84%, 60–80% complete 81%; under cuts 81% expected, 89% actual; resets 92% / 94%;
+clearing players 81% / 84%; players standing or jogging in the stack 83% / 77%; deep cuts 77% / 66%.
+
+Forehand and backhand force should be mirror images; the 8-point gap in "offense scores the point" over 12 games is
+within what seeds do (the two teams in the same run differ by as much).
+
+Checked by hand in the browser (2026-12-21): desktop pane and 375×812 phone; whole-field and follow views; a game at
+8× with the covering stance changed mid-game; no console errors.

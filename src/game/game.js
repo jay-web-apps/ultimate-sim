@@ -1,0 +1,486 @@
+// The 7-on-7 game: rules and state machine. Headless and deterministic (seeded
+// RNG, no DOM): runs in Node for tools/game.mjs and in a worker for the page.
+//
+// Phases:  setup -> live <-> flight;  pickup after a turnover;  score;  over.
+// Team 0 and team 1 each attack +y or -y (dir); they swap ends after a goal.
+//
+// step(inputs) takes one input record per player id (for a person playing; none
+// yet, every player is AI) and snapshot() returns plain data for drawing.
+import { YD } from '../core/config.js';
+import { makeRng } from '../core/rng.js';
+import { applyControl, steerVelocity, timeToReach } from '../core/physics.js';
+import { airLift, AIR_TIME, throwReactionOf } from '../core/contest.js';
+import { sampleAt } from '../core/flight.js';
+import { W, L, EZ, PER_TEAM, STALL_MAX, MARK_DIST, OUT_MARGIN, BODY, clamp, playerAttrs, throwerAttrs, inBounds } from './rules.js';
+import { setSpots, assignRoles, offenseTick } from './offense.js';
+import { defenseTick, markSpot, coverSpot } from './defense.js';
+import { MAN_STANCES } from './sets.js';
+import { bestOption, accepts, release, holdValue } from './throwing.js';
+import { flightMove, resolveDisc } from './discplay.js';
+
+const DIVE_AIR = 0.3; // a dive's time off the ground, s
+const SLIDE = 9; // how fast a diver slows on the ground, m/s^2
+const GET_UP = 1.2; // on the ground this long after a layout, s
+const HUCK = 30; // a throw this long counts as a huck in the stats, m
+const HIST = 12; // steps of each player's past kept for defenders' delayed view
+
+const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
+
+export class Game {
+  constructor(cfg, tables) {
+    this.cfg = cfg;
+    this.tables = tables;
+    this.rng = makeRng(cfg.seed);
+    this.t = 0;
+    this.k = 0;
+    this.players = [];
+    for (let team = 0; team < 2; team++) {
+      for (let i = 0; i < PER_TEAM; i++) {
+        this.players.push({
+          id: team * PER_TEAM + i,
+          team,
+          n: i + 1,
+          man: (1 - team) * PER_TEAM + i, // the opponent this player covers on defense
+          handler: i < 2,
+          A: playerAttrs(),
+          th: throwerAttrs(),
+          x: 0, y: 0, vx: 0, vy: 0,
+        });
+      }
+    }
+    this.dir = [1, -1];
+    this.score = [0, 0];
+    this.stats = [newStats(), newStats()];
+    this.events = [];
+    this.points = []; // one record per point played
+    this.startPoint(0);
+  }
+
+  // ---- frames and lookups ----------------------------------------------------
+  teamPlayers(team) {
+    return this.players.slice(team * PER_TEAM, (team + 1) * PER_TEAM);
+  }
+
+  // x direction of the open side for `team` on offense: the other team's force.
+  openX(team) {
+    const force = this.cfg.teams[1 - team].defense.force;
+    return (force === 'backhand' ? -1 : 1) * this.dir[team];
+  }
+
+  // y in the frame where `team` attacks +y (for the value of field position)
+  yOff(team, y) {
+    return this.dir[team] > 0 ? y : L - y;
+  }
+
+  goalY(team) {
+    return this.dir[team] > 0 ? L - EZ : EZ;
+  }
+
+  inEndzone(team, y) {
+    return this.dir[team] * (y - this.goalY(team)) > 0;
+  }
+
+  // Where the offense is playing from: the thrower, the throw's target while
+  // it's in the air, or the disc on the ground.
+  ref() {
+    if (this.holder != null) return this.players[this.holder];
+    if (this.flight) return this.flight.target;
+    return this.disc;
+  }
+
+  get stall() {
+    return this.stallStart == null ? 0 : Math.min(STALL_MAX, this.t - this.stallStart);
+  }
+
+  // A player as a defender saw them `reaction` seconds ago.
+  perceived(p, reaction) {
+    const lag = Math.max(1, Math.round(reaction / this.cfg.dt));
+    return p.hist[Math.max(0, p.hist.length - 1 - lag)] || p;
+  }
+
+  name(p) {
+    return `${this.cfg.teams[p.team].name} ${p.n}`;
+  }
+
+  log(type, text, more) {
+    this.events.push({ t: this.t, type, text, score: [...this.score], ...more });
+  }
+
+  // ---- a point ---------------------------------------------------------------
+  // The receiving team starts with the disc at its brick mark, both teams set.
+  startPoint(receiving) {
+    const d = this.dir[receiving];
+    const own = d > 0 ? EZ : L - EZ;
+    const ref = { x: W / 2, y: own + d * 20 * YD };
+    this.offense = receiving;
+    this.disc = { x: ref.x, y: ref.y };
+    this.flight = null;
+    this.pending = null;
+    this.picker = null;
+    this.lastBest = null;
+    this.lastThrow = null;
+    this.off = [{ cutter: null, nextCutAt: 0 }, { cutter: null, nextCutAt: 0 }];
+    for (const p of this.players) {
+      Object.assign(p, { vx: 0, vy: 0, air: null, down: false, downAt: 0, dive: null, stride: 0, acc: [0, 0], attempted: false, busy: false, arms: 'run', role: 'stack', slot: 0, oc: { state: 'hold' }, lastCut: -1e9, hist: [] });
+    }
+    const O = this.teamPlayers(receiving);
+    const spots = setSpots(this, receiving, ref, PER_TEAM - 2);
+    O[0].x = ref.x;
+    O[0].y = ref.y;
+    O[0].role = 'thrower';
+    O[1].x = spots.reset.x;
+    O[1].y = spots.reset.y;
+    O[1].role = 'reset';
+    for (let i = 2; i < PER_TEAM; i++) {
+      O[i].x = spots.slots[i - 2].x;
+      O[i].y = spots.slots[i - 2].y;
+      O[i].slot = i - 2;
+    }
+    this.holder = O[0].id;
+    const stance = MAN_STANCES[this.cfg.teams[1 - receiving].defense.stance] || MAN_STANCES.level;
+    for (const q of this.teamPlayers(1 - receiving)) {
+      const man = this.players[q.man];
+      const s = man.id === this.holder ? markSpot(this, man) : coverSpot(this, man.x, man.y, ref, stance);
+      q.x = s.x;
+      q.y = s.y;
+    }
+    for (const p of this.players) p.prev = { x: p.x, y: p.y };
+    this.phase = 'setup';
+    this.liveAt = this.t + 1.5;
+    this.heldSince = this.t;
+    this.ready = true;
+    this.stallStart = null;
+    this.stats[receiving].possessions++;
+    this.point = { start: this.t, receiving, throws: 0, turnovers: 0 };
+  }
+
+  // ---- bodies ----------------------------------------------------------------
+  // In the air or on the ground: no steering. Moves the player; true if so.
+  bodyBusy(p) {
+    const dt = this.cfg.dt;
+    if (p.air) {
+      if (this.t - p.air.t0 < AIR_TIME) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        return true;
+      }
+      p.air = null;
+    }
+    if (p.down) {
+      const age = this.t - p.downAt;
+      if (age > GET_UP) {
+        p.down = false;
+        p.dive = null;
+        return false;
+      }
+      const v = Math.hypot(p.vx, p.vy);
+      const k = age < DIVE_AIR ? 0.995 : v > 1e-6 ? Math.max(0, v - SLIDE * dt) / v : 0;
+      p.vx *= k;
+      p.vy *= k;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      return true;
+    }
+    return false;
+  }
+
+  // Launch into a dive along (ux, uy) (as in the drill).
+  startDive(p, ux, uy) {
+    const m = Math.hypot(ux, uy) || 1;
+    ux /= m;
+    uy /= m;
+    const along = p.vx * ux + p.vy * uy;
+    const v = Math.min(p.A.vmax + 2, Math.max(0, along) + 3);
+    const ox = p.vx - Math.max(0, along) * ux;
+    const oy = p.vy - Math.max(0, along) * uy;
+    p.vx = ux * v + 0.3 * ox;
+    p.vy = uy * v + 0.3 * oy;
+    p.down = true;
+    p.downAt = this.t;
+    p.dive = { t0: this.t, ux, uy };
+  }
+
+  // No two players in the same place, and nobody far off the field.
+  separate() {
+    const P = this.players;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i];
+      for (let j = i + 1; j < P.length; j++) {
+        const b = P[j];
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        if (dx >= BODY || dx <= -BODY || dy >= BODY || dy <= -BODY) continue;
+        const dd = Math.hypot(dx, dy);
+        if (dd >= BODY || dd < 1e-6) continue;
+        const nx = dx / dd;
+        const ny = dy / dd;
+        // the thrower holds their pivot; everyone else shares the shove
+        const wa = a.id === this.holder ? 0 : b.id === this.holder ? 1 : 0.5;
+        const push = BODY - dd;
+        a.x += nx * push * wa;
+        a.y += ny * push * wa;
+        b.x -= nx * push * (1 - wa);
+        b.y -= ny * push * (1 - wa);
+        const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+        if (rel < 0) {
+          a.vx -= rel * wa * nx;
+          a.vy -= rel * wa * ny;
+          b.vx += rel * (1 - wa) * nx;
+          b.vy += rel * (1 - wa) * ny;
+        }
+      }
+    }
+    for (const p of P) {
+      // the thrower sets up in bounds, even if the catch carried them out
+      const m = p.id === this.holder ? -0.4 : OUT_MARGIN;
+      p.x = clamp(p.x, -m, W + m);
+      p.y = clamp(p.y, -m, L + m);
+    }
+  }
+
+  // ---- one step --------------------------------------------------------------
+  step(inputs) {
+    if (this.phase === 'over') return;
+    const dt = this.cfg.dt;
+    for (const p of this.players) {
+      p.prev = { x: p.x, y: p.y };
+      p.v0 = [p.vx, p.vy];
+      p.arms = 'run';
+      p.busy = this.bodyBusy(p);
+    }
+    const skip = new Set();
+    if (this.phase === 'setup' || this.phase === 'score') {
+      for (const p of this.players) {
+        if (p.busy) continue;
+        const a = steerVelocity(p, 0, 0, 0.3);
+        applyControl(p, a[0], a[1], p.A, dt);
+      }
+    } else {
+      if (this.phase === 'flight') flightMove(this, skip);
+      offenseTick(this, skip);
+      defenseTick(this, skip);
+    }
+    this.separate();
+    for (const p of this.players) {
+      p.acc = [(p.vx - p.v0[0]) / dt, (p.vy - p.v0[1]) / dt];
+      p.stride += Math.hypot(p.x - p.prev.x, p.y - p.prev.y);
+      p.hist.push({ x: p.x, y: p.y, vx: p.vx, vy: p.vy });
+      if (p.hist.length > HIST) p.hist.shift();
+    }
+    this.t += dt;
+    this.k++;
+
+    if (this.phase === 'setup') {
+      if (this.t >= this.liveAt) {
+        this.phase = 'live';
+        this.heldSince = this.t;
+      }
+    } else if (this.phase === 'score') {
+      if (this.t >= this.resumeAt) this.afterGoal();
+    } else if (this.phase === 'live') this.live();
+    else if (this.phase === 'pickup') this.pickup();
+    else if (this.phase === 'flight') resolveDisc(this);
+  }
+
+  // The thrower has the disc: count the stall, decide, wind up, release.
+  live() {
+    const h = this.players[this.holder];
+    if (!this.ready && Math.hypot(h.vx, h.vy) < 1 && this.t >= this.heldSince + 0.3) this.ready = true;
+    if (this.stallStart == null) {
+      const m = this.players[h.man];
+      if ((!m.down && Math.hypot(m.x - h.x, m.y - h.y) <= MARK_DIST) || this.t - this.heldSince > 3) this.stallStart = this.t;
+    }
+    if (this.pending) {
+      if (this.t >= this.releaseAt - 1e-9) this.throwIt();
+      return;
+    }
+    if (this.stall >= STALL_MAX) return this.turnover('stall', h, null, null);
+    if (!this.ready) return;
+    const best = bestOption(this);
+    this.lastBest = best;
+    if (accepts(this, best, this.stall)) {
+      this.pending = { ...best, from: h.id, decidedAt: this.t, stall: this.stall };
+      this.releaseAt = this.t + h.th.releaseDelay;
+    }
+  }
+
+  throwIt() {
+    const o = this.pending;
+    const h = this.players[o.from];
+    const r = this.players[o.to];
+    const out = release(this);
+    this.pending = null;
+    const st = this.stats[h.team];
+    st.throws++;
+    this.point.throws++;
+    const huck = o.d >= HUCK;
+    if (huck) st.hucks++;
+    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.role === 'stack' ? (r.oc.state === 'cut' ? r.oc.kind : r.oc.state) : r.role };
+    if (!out || out.blocked) return this.turnover('block', { x: h.x, y: h.y }, out ? out.blocked : null, 'mark');
+    const rng = this.rng;
+    const F = { samples: out.samples, t0: this.t, target: { x: o.Cx, y: o.Cy }, thrower: h.id, receiver: r.id, team: h.team, roll: out.roll, tipped: false, mustBid: false, defReact: {}, jumpErr: {} };
+    for (const p of this.players) {
+      p.attempted = false;
+      F.jumpErr[p.id] = rng.gauss() * (1 - p.A.timing) * 0.15;
+      if (p.team !== h.team) F.defReact[p.id] = throwReactionOf(p.A, p, h);
+    }
+    this.flight = F;
+    this.holder = null;
+    this.thrownAt = this.t;
+    this.phase = 'flight';
+    // the next cutter times a cut off the throw
+    this.off[h.team].nextCutAt = this.t;
+  }
+
+  // A player of the new offense is going to the disc on the ground.
+  pickup() {
+    const p = this.players[this.picker];
+    if (Math.hypot(p.x - this.disc.x, p.y - this.disc.y) < 0.8 && Math.hypot(p.vx, p.vy) < 3 && !p.down) {
+      this.holder = p.id;
+      this.picker = null;
+      this.heldSince = this.t;
+      this.ready = false;
+      this.stallStart = null;
+      this.phase = 'live';
+      assignRoles(this);
+    }
+  }
+
+  // ---- outcomes --------------------------------------------------------------
+  complete(p, s, how) {
+    const T = this.lastThrow;
+    const st = this.stats[p.team];
+    if (!inBounds(s.x, s.y)) return this.turnover('out', s, p, how);
+    st.completions++;
+    if (T.huck) st.huckCompletions++;
+    const from = this.players[T.from];
+    const yd = Math.round((this.dir[p.team] * (s.y - T.y0)) / YD);
+    this.flight = null;
+    if (this.inEndzone(p.team, s.y)) {
+      st.goals++;
+      this.score[p.team]++;
+      this.log('goal', `Goal ${this.cfg.teams[p.team].name}! ${this.name(from)} to ${this.name(p)}`, { team: p.team, at: { x: s.x, y: s.y } });
+      this.points.push({ ...this.point, end: this.t, scorer: p.team, hold: p.team === this.point.receiving });
+      this.holder = p.id;
+      this.phase = 'score';
+      this.resumeAt = this.t + 2.5;
+      return;
+    }
+    this.log('pass', `${this.name(from)} to ${this.name(p)}, ${yd >= 0 ? '+' : ''}${yd} yd${how && how !== 'stand' ? ` (${how})` : ''}`, { team: p.team, at: { x: s.x, y: s.y } });
+    this.holder = p.id;
+    this.heldSince = this.t;
+    this.ready = false;
+    this.stallStart = null;
+    this.phase = 'live';
+    assignRoles(this);
+  }
+
+  // type: block / drop / incomplete / out / stall. by = the player who made the play.
+  turnover(type, at, by, how) {
+    const lost = this.offense;
+    const st = this.stats[lost];
+    const T = this.lastThrow;
+    const key = type === 'block' ? (how === 'mark' ? 'markBlock' : 'block') : type === 'incomplete' ? 'throwaway' : type;
+    st.turnovers[key]++;
+    this.point.turnovers++;
+    const team = this.cfg.teams[lost].name;
+    const text =
+      type === 'stall'
+        ? `Stall: ${this.name(at)} held it too long`
+        : type === 'block'
+          ? how === 'mark'
+            ? `Hand block by ${by ? this.name(by) : 'the mark'}`
+            : `Block by ${this.name(by)}${how && how !== 'stand' ? ` (${how})` : ''}`
+          : type === 'drop'
+            ? `Drop by ${this.name(by)}${how && how !== 'stand' ? ` (${how})` : ''}`
+            : type === 'out'
+              ? `Caught out of bounds by ${this.name(by)}`
+              : `Throwaway by ${T ? this.name(this.players[T.from]) : team}`;
+    this.offense = 1 - lost;
+    // The disc is played from where it stopped: in bounds, and not in an end zone.
+    this.disc = { x: clamp(at.x, 0.5, W - 0.5), y: clamp(at.y, EZ, L - EZ) };
+    this.log('turnover', text, { team: lost, kind: key, at: { ...this.disc } });
+    this.flight = null;
+    this.pending = null;
+    this.holder = null;
+    this.stallStart = null;
+    this.lastBest = null;
+    let best = null;
+    let bt = Infinity;
+    for (const p of this.teamPlayers(this.offense)) {
+      const tt = timeToReach(p, p.A, this.disc.x, this.disc.y, p.down || p.air ? 1 : 0, 0);
+      if (tt < bt) {
+        bt = tt;
+        best = p;
+      }
+    }
+    this.picker = best.id;
+    this.phase = 'pickup';
+    this.off[this.offense] = { cutter: null, nextCutAt: this.t + 0.5 };
+    for (const p of this.teamPlayers(this.offense)) p.oc = { state: 'hold' };
+    this.stats[this.offense].possessions++;
+    assignRoles(this);
+  }
+
+  afterGoal() {
+    const scorer = this.players[this.holder].team;
+    if (this.score[scorer] >= this.cfg.gameTo) {
+      this.phase = 'over';
+      this.log('over', `${this.cfg.teams[scorer].name} win ${this.score[scorer]}–${this.score[1 - scorer]}`, { team: scorer });
+      return;
+    }
+    this.dir = [-this.dir[0], -this.dir[1]]; // swap ends
+    this.startPoint(1 - scorer);
+  }
+
+  // ---- for drawing -----------------------------------------------------------
+  discNow() {
+    if (this.flight) return sampleAt(this.flight.samples, this.t - this.flight.t0);
+    if (this.holder != null) {
+      const h = this.players[this.holder];
+      return { x: h.x + 0.35 * this.openX(h.team), y: h.y, z: 1.0 };
+    }
+    return { x: this.disc.x, y: this.disc.y, z: 0.02 };
+  }
+
+  snapshot() {
+    const thrownAgo = this.thrownAt != null ? this.t - this.thrownAt : 99;
+    return {
+      t: this.t,
+      phase: this.phase,
+      score: [...this.score],
+      offense: this.offense,
+      dir: [...this.dir],
+      openX: this.openX(this.offense),
+      stall: this.stall,
+      counting: this.stallStart != null && this.phase === 'live',
+      holder: this.holder,
+      picker: this.picker,
+      disc: this.discNow(),
+      inAir: !!this.flight,
+      target: this.flight ? this.flight.target : this.pending ? { x: this.pending.Cx, y: this.pending.Cy } : null,
+      receiver: this.flight ? this.flight.receiver : this.pending ? this.pending.to : null,
+      look: this.lastBest && this.phase === 'live' && !this.pending ? { to: this.lastBest.to, p: this.lastBest.p, x: this.lastBest.Cx, y: this.lastBest.Cy } : null,
+      hold: this.holder != null && this.phase === 'live' ? holdValue(this, this.players[this.holder], this.stall) : null,
+      players: this.players.map((p) => ({
+        id: p.id,
+        team: p.team,
+        n: p.n,
+        x: p.x,
+        y: p.y,
+        vx: p.vx,
+        vy: p.vy,
+        lift: airLift(p.air, this.t),
+        down: p.down,
+        dive: p.down && p.dive ? { age: this.t - p.downAt, ux: p.dive.ux, uy: p.dive.uy } : null,
+        stride: p.stride,
+        ax: p.acc[0],
+        ay: p.acc[1],
+        arms: p.id === this.holder ? (this.pending ? 'cock' : 'hold') : this.flight && p.id === this.flight.thrower && thrownAgo < 0.5 ? 'follow' : p.arms,
+        role: p.team === this.offense ? p.role : 'def',
+        cut: p.team === this.offense && p.oc.state === 'cut' ? p.oc.kind : null,
+      })),
+      stats: this.stats,
+    };
+  }
+}

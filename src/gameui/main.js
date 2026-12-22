@@ -1,0 +1,274 @@
+// The game page: settings, scoreboard, play-by-play and the draw loop. The game
+// itself runs in a worker (worker.js); this page only sends commands and draws
+// the snapshots that come back.
+import { VERSION } from '../version.js';
+import { OFFENSE_SETS, MAN_STANCES, FORCES, defaultGameConfig } from '../game/sets.js';
+import { GameRenderer } from './render.js';
+
+const $ = (id) => document.getElementById(id);
+const KEY = 'ultimate-game-settings-v1';
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+// ---- settings ----------------------------------------------------------------
+const base = defaultGameConfig();
+let S = { teams: base.teams, gameTo: base.gameTo, seed: 1, speed: 1, view: 'auto', opts: { numbers: true, look: true, target: true, openSide: true, pauseOnGoal: false } };
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (saved && saved.teams && saved.teams.length === 2) {
+    S = { ...S, ...saved, opts: { ...S.opts, ...(saved.opts || {}) } };
+    S.teams = S.teams.map((t, i) => ({ name: t.name || base.teams[i].name, offense: { ...base.teams[i].offense, ...t.offense }, defense: { ...base.teams[i].defense, ...t.defense } }));
+  }
+} catch {
+  // unreadable settings: use the defaults
+}
+const save = () => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(S));
+  } catch {
+    // private mode: settings just don't persist
+  }
+};
+
+const fill = (sel, items, value) => {
+  sel.innerHTML = Object.entries(items).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  sel.value = value;
+};
+for (const fs of document.querySelectorAll('.teamset')) {
+  const t = S.teams[Number(fs.dataset.team)];
+  fs.querySelector('[data-k="name"]').value = t.name;
+  fill(fs.querySelector('[data-k="set"]'), OFFENSE_SETS, t.offense.set);
+  fs.querySelector('[data-k="set"]').insertAdjacentHTML('beforeend', '<option disabled>Horizontal stack (stage 2)</option>');
+  fill(fs.querySelector('[data-k="force"]'), FORCES, t.defense.force);
+  fill(fs.querySelector('[data-k="stance"]'), MAN_STANCES, t.defense.stance);
+}
+$('gameTo').value = String(S.gameTo);
+$('seed').value = String(S.seed);
+$('speed').value = String(S.speed);
+$('view').value = S.view;
+$('oNumbers').checked = S.opts.numbers;
+$('oLook').checked = S.opts.look;
+$('oTarget').checked = S.opts.target;
+$('oOpen').checked = S.opts.openSide;
+$('oPause').checked = S.opts.pauseOnGoal;
+
+function readSettings() {
+  for (const fs of document.querySelectorAll('.teamset')) {
+    const t = S.teams[Number(fs.dataset.team)];
+    t.name = fs.querySelector('[data-k="name"]').value.trim() || base.teams[Number(fs.dataset.team)].name;
+    t.offense.set = fs.querySelector('[data-k="set"]').value;
+    t.defense.force = fs.querySelector('[data-k="force"]').value;
+    t.defense.stance = fs.querySelector('[data-k="stance"]').value;
+  }
+  S.gameTo = Number($('gameTo').value);
+  S.seed = clamp(Math.round(Number($('seed').value) || 1), 1, 99999);
+  S.speed = Number($('speed').value);
+  S.view = $('view').value;
+  S.opts = { numbers: $('oNumbers').checked, look: $('oLook').checked, target: $('oTarget').checked, openSide: $('oOpen').checked, pauseOnGoal: $('oPause').checked };
+  save();
+}
+
+// ---- the game, in its worker ---------------------------------------------------
+const R = new GameRenderer($('field'));
+let worker = null;
+let gen = 0;
+let prev = null;
+let cur = null;
+let playing = true;
+let nStats = 0;
+let toast = null; // {text, big, until}
+
+function fatal(msg) {
+  $('fatal').hidden = false;
+  $('fatal').textContent = `The game stopped with an error. The drill page is separate and unaffected.\n\n${msg}\n\nVersion ${VERSION}, game number ${S.seed}.`;
+}
+
+function startWorker() {
+  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  worker.onmessage = (e) => onSnap(e.data);
+  worker.onerror = (e) => fatal(`${e.message || 'Worker error'}${e.filename ? `\n${e.filename}:${e.lineno}` : ''}`);
+}
+
+function setPlaying(on) {
+  playing = on;
+  $('play').textContent = on ? 'Pause' : 'Play';
+  worker.postMessage({ type: 'play', playing: on });
+}
+
+function newGame() {
+  readSettings();
+  gen++;
+  prev = cur = null;
+  toast = null;
+  $('log').innerHTML = '';
+  $('fatal').hidden = true;
+  $('seedLabel').textContent = `game #${S.seed} · v${VERSION}`;
+  worker.postMessage({ type: 'new', gen, cfg: { seed: S.seed, dt: 0.05, gameTo: S.gameTo, teams: S.teams } });
+  worker.postMessage({ type: 'speed', speed: S.speed });
+  setPlaying(true);
+}
+
+const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+function onSnap(m) {
+  if (m.type !== 'snap' || m.gen !== gen) return;
+  prev = cur;
+  cur = { snap: m.snap, at: performance.now(), dt: m.dt, speed: m.speed };
+  for (const e of m.events) {
+    const li = document.createElement('li');
+    li.className = `${e.type} t${e.team ?? ''}`;
+    const tm = document.createElement('time');
+    tm.textContent = clock(e.t);
+    li.append(tm, document.createTextNode(e.type === 'goal' ? `${e.text} (${e.score.join('–')})` : e.text));
+    $('log').prepend(li);
+    while ($('log').children.length > 300) $('log').lastChild.remove();
+    if (e.type === 'goal') {
+      toast = { text: `${e.text} · ${e.score.join('–')}`, big: true, until: performance.now() + 2200 / m.speed };
+      if (S.opts.pauseOnGoal) setPlaying(false);
+    } else if (e.type === 'turnover') toast = { text: `Turnover: ${e.text}`, big: false, until: performance.now() + 1600 / Math.max(1, m.speed) };
+    else if (e.type === 'over') toast = { text: e.text, big: true, until: Infinity };
+  }
+  scoreboard(m.snap);
+  if (m.events.length || nStats++ % 20 === 0) stats(m.snap);
+}
+
+function scoreboard(s) {
+  for (const i of [0, 1]) {
+    const el = $(`sb${i}`);
+    el.querySelector('.nm').textContent = S.teams[i].name;
+    el.querySelector('.pts').textContent = s.score[i];
+    el.querySelector('.dirn').textContent = R.wide ? (s.dir[i] > 0 ? '→' : '←') : s.dir[i] > 0 ? '↑' : '↓';
+    el.classList.toggle('has', s.offense === i && s.phase !== 'over');
+  }
+  const n = s.counting ? Math.floor(s.stall) : 0;
+  let pips = '';
+  for (let i = 1; i <= 10; i++) pips += `<b class="${i <= n ? `on${n >= 7 ? ' hot' : ''}` : ''}"></b>`;
+  if ($('stall').dataset.n !== String(n)) {
+    $('stall').innerHTML = pips;
+    $('stall').dataset.n = String(n);
+  }
+  const nm = (id) => `${S.teams[s.players[id].team].name} ${s.players[id].n}`;
+  const off = S.teams[s.offense].name;
+  let st = '';
+  if (s.phase === 'setup') st = `${off} receive`;
+  else if (s.phase === 'live') st = `${nm(s.holder)} has it${n ? ` · stalling ${n}` : ''}`;
+  else if (s.phase === 'flight') st = `In the air to ${nm(s.receiver)}`;
+  else if (s.phase === 'pickup') st = `${nm(s.picker)} going to the disc`;
+  else if (s.phase === 'score') st = 'Goal';
+  else if (s.phase === 'over') st = 'Game over';
+  $('status').textContent = `${clock(s.t)} · ${st}`;
+}
+
+function stats(s) {
+  const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '–');
+  const T = s.stats;
+  const turns = (t) => Object.values(t.turnovers).reduce((a, b) => a + b, 0);
+  const row = (label, f) => `<tr><td>${label}</td><td>${f(T[0])}</td><td>${f(T[1])}</td></tr>`;
+  $('stats').innerHTML =
+    `<thead><tr><th></th><th>${S.teams[0].name}</th><th>${S.teams[1].name}</th></tr></thead><tbody>` +
+    row('Passes completed', (t) => `${t.completions}/${t.throws} · ${pct(t.completions, t.throws)}`) +
+    row('Long throws (33 yd+)', (t) => `${t.huckCompletions}/${t.hucks}`) +
+    row('Possessions', (t) => t.possessions) +
+    row('Goals per possession', (t) => pct(t.goals, t.possessions)) +
+    row('Turnovers', (t) => turns(t)) +
+    row('· blocked', (t) => t.turnovers.block) +
+    row('· hand-blocked by the mark', (t) => t.turnovers.markBlock) +
+    row('· dropped', (t) => t.turnovers.drop) +
+    row('· thrown away', (t) => t.turnovers.throwaway) +
+    row('· caught out of bounds', (t) => t.turnovers.out) +
+    row('· stalled', (t) => t.turnovers.stall) +
+    '</tbody>';
+}
+
+// Draw between the last two snapshots, so 20 steps a second looks smooth.
+function blended(now) {
+  if (!cur) return null;
+  const b = cur.snap;
+  if (!prev) return b;
+  const a = prev.snap;
+  const gap = b.t - a.t;
+  if (gap <= 0 || gap > 2.5 * cur.dt || (b.phase === 'setup' && a.phase !== 'setup') || !playing) return b;
+  const k = clamp((now - cur.at) / ((cur.dt * 1000) / cur.speed), 0, 1);
+  const mix = (p, q) => p + (q - p) * k;
+  return {
+    ...b,
+    disc: { x: mix(a.disc.x, b.disc.x), y: mix(a.disc.y, b.disc.y), z: mix(a.disc.z, b.disc.z) },
+    players: b.players.map((p, i) => ({ ...p, x: mix(a.players[i].x, p.x), y: mix(a.players[i].y, p.y) })),
+  };
+}
+
+function loop(now) {
+  const s = blended(now);
+  if (s) {
+    try {
+      R.draw(s, { ...S.opts, follow: S.view === 'auto' ? 'auto' : S.view === 'follow', names: S.teams.map((t) => t.name) });
+    } catch (err) {
+      fatal(err.stack || String(err));
+      return;
+    }
+  }
+  const b = $('banner');
+  if (toast && now < toast.until) {
+    if (b.textContent !== toast.text) b.textContent = toast.text;
+    b.className = `banner${toast.big ? ' big' : ''}`;
+    b.style.display = 'block';
+  } else if (b.style.display !== 'none') b.style.display = 'none';
+  requestAnimationFrame(loop);
+}
+
+// ---- controls ----------------------------------------------------------------
+$('play').onclick = () => setPlaying(!playing);
+$('step').onclick = () => {
+  setPlaying(false);
+  worker.postMessage({ type: 'step' });
+};
+$('newgame').onclick = () => {
+  // a fresh game number each time, unless the user just typed one
+  if (Number($('seed').value) === S.seed) $('seed').value = String(S.seed + 1);
+  newGame();
+};
+$('speed').onchange = () => {
+  readSettings();
+  worker.postMessage({ type: 'speed', speed: S.speed });
+};
+$('view').onchange = readSettings;
+$('seed').onchange = newGame;
+document.querySelector('.panel').addEventListener('change', (e) => {
+  if (e.target.id === 'seed') return;
+  readSettings();
+  // sets, defenses and the target score apply to the game in progress
+  worker.postMessage({ type: 'teams', teams: S.teams, gameTo: S.gameTo });
+  if (cur) scoreboard(cur.snap), stats(cur.snap);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('input, select, textarea')) return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    setPlaying(!playing);
+  }
+});
+window.addEventListener('error', (e) => fatal(e.message));
+
+startWorker();
+newGame();
+requestAnimationFrame(loop);
+
+// ---- version check (as on the drill page) --------------------------------------
+async function checkVersion() {
+  try {
+    const j = await (await fetch('version.json', { cache: 'no-store' })).json();
+    if (j.version === VERSION) return;
+    $('updateText').textContent = `A newer version is available (you have v${VERSION}, latest is v${j.version}).`;
+    $('update').hidden = false;
+    $('updateBtn').onclick = async () => {
+      $('updateBtn').disabled = true;
+      $('updateBtn').textContent = 'Updating…';
+      await Promise.allSettled(j.files.map((f) => fetch(f, { cache: 'reload' })));
+      location.reload();
+    };
+  } catch {
+    // offline or no version file: nothing to offer
+  }
+}
+checkVersion();
+setInterval(checkVersion, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkVersion());
