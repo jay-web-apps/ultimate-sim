@@ -6,7 +6,8 @@ Read this first after any reset. Update it as work lands, not at the end.
 
 **The 7-on-7 game is a separate page with its own plan: `docs/GAME-PLAN.md` and `docs/GAME-DECISIONS.md`.** Stages G1
 to G3 are built (G3, 2026-12-22: the thrower's pivot, the marker who reacts, and a break-mark drill on its own page,
-`break.html`); G4, the offense playbook and set workshop, is next and its questions are answered. The only change to
+`break.html`; G3b the same day: a marking plan by stall count, less accuracy straight off a pivot, marking skill that
+costs the thrower much more); G4, the offense playbook and set workshop, is next and its questions are answered. The only change to
 this drill for any of it is a link to the game in the page title. The rest of this file is the drill.
 
 

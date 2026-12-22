@@ -115,26 +115,32 @@ It stops and prints `STUCK` if 45 s of game time pass with no pass, turnover or 
 Run it after any change under `src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they
 share `src/core/`): checked 2026-12-22, identical.
 
-Baselines, 2026-12-22 (G3: the pivot and the marker who reacts). 20 games for the first row, 12 for the rest;
-everything not named is the default (pull, balanced mark, level stance, forehand force, average skills).
+Baselines, 2026-12-22 (G3b: unsettled throws, marking skill over a wider range, marking plans). 20 games for the
+first row, 12 for the rest; everything not named is the default (pull, balanced mark, level stance, forehand force,
+average skills).
 
 | Setting | Completion | Break throws: inside-out, around (completed/thrown), share of throws | Hucks: completed, share | Offense scores the point | Per point: throws, turnovers, s | Hand blocks / all turnovers |
 |---|---|---|---|---|---|---|
-| default | 83.2% (1496/1799) | 137/172, 120/152, 18.0% | 81.7%, 3.3% | 66.0% | 7.6, 1.28, 38 | 27/305 |
-| mark = around | 81.2% | 121/147, 36/50, 20.2% | 87.2%, 4.0% | 62.8% | 7.1, 1.34, 35 | 13/183 |
-| mark = io | 83.4% | 42/49, 121/149, 18.5% | 74.4%, 3.6% | 63.0% | 7.8, 1.30, 41 | 14/179 |
-| mark = shift | 81.0% | 70/97, 107/129, 20.4% | 79.6%, 4.4% | 68.5% | 7.8, 1.48, 38 | 20/211 |
-| markskill = 0.8 | 81.0% | 71/94, 80/117, 16.5% | 68.4%, 3.0% | 57.6% | 8.9, 1.70, 46 | 21/245 |
-| break = 0.8 | 82.2% | 93/118, 82/102, 22.0% | 74.3%, 3.5% | 61.5% | 7.7, 1.37, 38 | 12/178 |
-| start = brick | 82.6% | 129/171, 125/164, 25.4% | 81.0%, 1.6% | 56.2% | 9.6, 1.68, 45 | 18/230 |
-| stance = under | 76.4% | 101/137, 56/72, 19.9% | 78.7%, 5.8% | 61.2% | 7.6, 1.78, 43 | 11/248 |
-| stance = deep | 83.3% | 128/166, 88/117, 17.6% | 40.0%, 0.6% | 47.9% | 11.2, 1.87, 47 | 34/269 |
+| default | 80.4% (1499/1864) | 131/173, 109/145, 17.1% | 76.5%, 2.7% | 58.4% | 8.1, 1.58, 43 | 58/366 |
+| mark = around | 82.0% | 159/195, 35/40, 21.0% | 76.9%, 3.5% | 58.5% | 7.6, 1.37, 39 | 19/201 |
+| mark = io | 80.8% | 31/38, 119/148, 16.4% | 69.6%, 2.0% | 61.9% | 8.5, 1.62, 46 | 24/217 |
+| mark = shift | 80.3% | 85/105, 117/155, 19.4% | 64.3%, 2.1% | 59.2% | 9.4, 1.86, 50 | 26/264 |
+| mark = io then = around at = 4 | 81.2% | 88/112, 62/82, 18.5% | 61.5%, 2.5% | 53.1% | 8.1, 1.52, 43 | 30/197 |
+| markskill = 0.2 | 82.3% | 119/145, 95/111, 22.7% | 70.6%, 3.0% | 53.4% | 8.5, 1.50, 44 | 13/200 |
+| markskill = 0.8 | 77.3% | 57/72, 47/73, 11.7% | 64.3%, 2.3% | 51.8% | 9.1, 2.07, 50 | 43/284 |
+| break = 0.2 | 80.2% | 65/86, 50/78, 12.4% | 69.7%, 2.5% | 54.3% | 10.4, 2.06, 55 | 29/262 |
+| break = 0.8 | 79.8% | 105/137, 69/103, 22.3% | 73.1%, 2.4% | 59.3% | 8.0, 1.62, 41 | 27/219 |
+| start = brick | 79.9% | 131/176, 95/132, 19.6% | 66.7%, 1.3% | 50.7% | 11.1, 2.23, 53 | 35/316 |
+| stance = under | 72.0% | 68/110, 44/63, 16.8% | 67.3%, 5.0% | 50.4% | 7.5, 2.12, 44 | 33/290 |
+| stance = deep | 78.3% | 104/126, 56/85, 12.8% | 100%, 0.4% | 43.9% | 11.9, 2.58, 50 | 62/358 |
 
-Against G2 (the table further down): completion about the same, break throws up from 14% to 18% of throws, hand
-blocks about the same share, points a little shorter. Strong marks still cost the offense (1.70 turnovers a point
-against 1.28) but through fewer completed breaks, less through hand blocks than before (21 against 57).
+Against G3 (default then: 83.2%, breaks 18.0% of throws, 7.6 throws and 1.28 turnovers a point, hand blocks 27/305):
+completion is down 3 points, hand blocks doubled, drops up from 83 to 121. Under stance fell from 76.4% to 72.0%,
+deep from 83.3% to 78.3%. Marking skill now moves completion (82.3 / 80.4 / 77.3% for weak / average / strong) and
+the share of throws that are breaks (22.7 / 17.1 / 11.7%). The thrower's estimate against results was not re-run
+for G3b.
 
-No stuck plays in any run; longest gap between events 14.6 s. About 0.09 ms a step.
+No stuck plays in any run; longest gap between events 15.7 s. About 0.1–0.2 ms a step.
 
 What to look for after a change:
 - The stance should decide the break: `mark=around` mostly inside-out, `mark=io` almost all around.
@@ -174,41 +180,56 @@ blocks 50/326, level 3.8% hucks / under 7.4% / deep 1.1%.
 
 ## Break-mark drill (`break.html`)
 
-`node tools/breakdrill.mjs [reps] [key=value ...]` runs the drill headless (seed 500) for each marking stance and
-prints how the reps ended. Keys: `force=`, `markskill=0..1`, `break=0..1`, `covered=1`, `takes=0.8` (how good a
-look the thrower needs), `mark=` (one stance only), `skills=1` (also skill against skill), `log=1`.
-It prints `STUCK` if the reps don't finish and throws on a NaN position. Run it after any change to
-`src/game/mark.js`, `throwing.js` or `breakdrill.js`.
+`node tools/breakdrill.mjs [reps] [key=value ...]` runs the drill headless (seed 500) for each marking stance, then
+for two-stage plans (inside-out then around, and the reverse, changing at stall 2 to 5), and prints how the reps
+ended. Keys: `force=`, `markskill=0..1`, `break=0..1`, `covered=1`, `takes=0.8` (how good a look the thrower needs),
+`mark=` (one stance only; with `then=` and `at=` one plan), `skills=1` (also skill against skill, with the marker on
+the inside-out and then on the around from stall 4), `log=1`. It prints `STUCK` if the reps don't finish and throws
+on a NaN position. Run it after any change to `src/game/mark.js`, `throwing.js`, `defense.js` or `breakdrill.js`.
 
-Baselines, 2026-12-22, 400 reps a row, average marker and thrower, cutter not covered, thrower takes an 80% look:
+Baselines, 2026-12-22 (G3b), 400 reps a row, average marker and thrower, cutter not covered, thrower takes an 80% look:
 
 | Mark | Completed | Inside-out (completed/thrown) | Around | Thrown off a pivot | Hand blocks | Thrown away | Dropped | Cut to throw | Pivots a rep | Estimate / result |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Balanced | 93% | 255/278 | 118/122 | 371/398 | 15 | 2 | 10 | 1.5 s | 3.8 | 83% / 93% |
-| Take away the around | 90% | 224/259 | 134/141 | 268/302 | 14 | 14 | 14 | 1.6 s | 1.9 | 85% / 90% |
-| Take away the inside-out | 91% | 53/58 | 310/342 | 360/397 | 30 | 2 | 5 | 1.1 s | 3.5 | 83% / 91% |
-| Shift | 95% | 6/6 | 375/394 | 381/400 | 15 | 0 | 4 | 1.0 s | 3.5 | 84% / 95% |
+| Balanced | 95% | 372/387 | 9/13 | 9/13 | 10 | 1 | 8 | 1.1 s | 0.1 | 82% / 95% |
+| Take away the around | 98% | 393/400 | 0/0 | 0/0 | 0 | 0 | 7 | 1.0 s | 0.0 | 84% / 98% |
+| Take away the inside-out | 85% | 0/0 | 341/400 | 340/398 | 23 | 18 | 18 | 2.6 s | 2.3 | 85% / 85% |
+| Shift | 88% | 0/0 | 350/400 | 350/400 | 25 | 3 | 22 | 2.5 s | 1.6 | 84% / 88% |
+| Inside-out, around from stall 2 | 93% | 188/192 | 184/208 | 193/217 | 5 | 7 | 16 | 2.1 s | 1.5 | 86% / 93% |
+| Inside-out, around from stall 3 | 88% | 3/4 | 350/396 | 350/394 | 14 | 8 | 25 | 2.6 s | 2.2 | 84% / 88% |
+| Inside-out, around from stall 4 | 82% | 0/0 | 326/400 | 324/398 | 35 | 10 | 29 | 2.6 s | 2.3 | 85% / 82% |
+| Inside-out, around from stall 5 | 85% | 0/0 | 341/400 | 340/398 | 23 | 18 | 18 | 2.6 s | 2.3 | 85% / 85% |
+| Around, inside-out from stall 2 | 92% | 269/293 | 98/107 | 98/107 | 19 | 2 | 12 | 1.4 s | 0.5 | 84% / 92% |
+| Around, inside-out from stall 3, 4 or 5 | 98% | 393/400 | 0/0 | 0/0 | 0 | 0 | 7 | 1.0 s | 0.0 | 84% / 98% |
 
-The thrower who takes a 65% look (`takes=0.65`), balanced mark: 76% completed, 81 hand blocks in 400, thrown 0.6 s
-into the cut. With a defender on the cutter (`covered=1`), balanced: 93%, inside-out 262/270 thrown at 0.7 s.
+Backhand force: the same within 2 points (95 / 98 / 86 / 89%, plan from stall 4: 80%). With a defender on the
+cutter (`covered=1`): balanced 92% (inside-out 216/224, around 152/176), around 98%, inside-out 89%, shift 87%,
+plan from stall 4: 84%. A thrower who takes a 65% look (`takes=0.65`): balanced 94%, around 98%, inside-out 83% with
+56 hand blocks, shift 82%, plan from stall 4: 83%; the estimate is 14 points under the result there.
 
-Balanced mark, skill against skill (completed): the rows are the marker, the columns the thrower.
+Skill against skill (completed, and hand blocks in 400), the marker on the inside-out then the around from stall 4.
+Rows are the marker, columns the thrower.
 
 | Marker \ thrower | Weak | Average | Strong | Elite |
 |---|---|---|---|---|
-| Weak | 91% | 89% | 93% | 95% |
-| Average | 97% | 93% | 93% | 84% |
-| Strong | 80% | 92% | 91% | 93% |
-| Elite | 72% | 78% | 91% | 92% |
+| Weak | 83% (14) | 96% (6) | 97% (6) | 97% (4) |
+| Average | 73% (52) | 82% (35) | 94% (19) | 97% (9) |
+| Strong | 53% (160) | 78% (58) | 85% (39) | 74% (92) |
+| Elite | 38% (234) | 47% (189) | 75% (80) | 86% (40) |
 
-This table is not smooth (average marker: weak thrower 97%, elite thrower 84% with 51 hand blocks, because the
-elite thrower throws at 0.6 s). Treat single cells as rough; the pattern that holds is that a marker two levels
-better than the thrower takes 15–20 points off.
+One cell is out of order: strong marker against elite thrower, 74% (the thrower takes the first 80% look at 1.9 s;
+against the elite marker they wait until 2.9 s). 400 reps is ±2 points at 80%.
 
 What to look for after a change:
-- Balanced mark: most throws come off a pivot; the inside-out is thrown earlier in the cut than the around.
-- The stance should move the split: "take away the inside-out" mostly around, "take away the around" mostly inside-out.
-- The estimate should not be above the result.
+- The stance should decide the throw: balanced and "around" give up the inside-out at once; "inside-out" and
+  "shift" leave only the around, off a pivot.
+- Inside-out then around from stall 4 should be the marker's best plan, by a few points.
+- Down each column of the skill table completion should fall; along each row it should rise.
+- The estimate should not be above the result by more than a few points.
 
-Checked by hand in the browser (2026-12-22): desktop pane and 375×812 phone, both views, a run at 4×, the
-four-mark comparison, no console errors; the game page still plays (the pivot drawn, "thrown off a pivot" counted).
+Before G3b (2026-12-22, G3: the cutter cleared and came again, no limit on the throw, the marker's skill over a
+narrower range): balanced 93%, around 90%, inside-out 91%, shift 95%; elite marker against average thrower 78%.
+
+Checked by hand in the browser (2026-12-22, G3b): desktop pane and 375×812 phone; the status line naming what the
+marker is on and the change at stall 4; the comparison table with its three plan rows; the plan controls on the game
+page saved and applied mid-game; no console errors.

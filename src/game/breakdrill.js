@@ -1,6 +1,7 @@
 // The break-mark drill: a thrower with a marker on, and one cutter coming in
-// on the break side of the field. Early in the cut the throw that is there is
-// the inside-out; as the cutter gets nearer and wider it becomes the around.
+// on the break side of the field and waiting there. Early in the cut the throw
+// that is there is the inside-out; as the cutter gets nearer and wider it
+// becomes the around.
 // The same thrower, marker and disc as the 7-on-7 game (it extends Game), with
 // a scripted cut instead of the team offense, one rep after another.
 //
@@ -16,7 +17,8 @@ import { coverSpot } from './defense.js';
 import { MAN_STANCES, defaultTeam } from './sets.js';
 
 const PAUSE = 1.1; // between reps, s
-const SIT = 1.3; // the cutter waits this long at the end of the cut, s
+const SIT = 99; // the cutter waits at the end of the cut until the rep is over, s
+const REACH = 16; // the thrower's longest throw in the drill, m
 
 export function defaultBreakConfig() {
   return {
@@ -62,6 +64,7 @@ export class BreakDrill extends Game {
     T.role = 'thrower';
     T.th.pMin = (this.cfg.drill && this.cfg.drill.takes) || 0.8;
     T.th.margin = -9; // in the drill the job is the break: no weighing it against keeping the disc
+    T.th.maxRange = REACH; // and it is the break to the in cut, not a long one to where the cutter starts
     C.x = at.x - ox * (6 + 2 * rng());
     C.y = at.y + d * (19 + 3 * rng());
     C.role = 'stack';
@@ -79,17 +82,12 @@ export class BreakDrill extends Game {
     }
     this.pulling = null;
     this.liveAt = this.t + 0.8;
-    // The cut: a step away, then in toward a spot wide on the break side, a
-    // wait there, back out, and again.
-    const spot = () => ({ x: clamp(at.x - ox * (8 + 2 * rng()), 3, W - 3), y: at.y + d * (2.5 + 1.5 * rng()) });
-    const out = () => ({ x: at.x - ox * (6 + 2 * rng()), y: at.y + d * (19 + 3 * rng()) });
-    const legs = [{ wait: this.liveAt + 0.3 + 0.9 * rng() }];
-    for (let i = 0; i < 4; i++) {
-      legs.push({ dir: [ox * 0.4, d * 0.92], pace: 0.8, time: 0.35 + 0.25 * rng() });
-      legs.push({ to: spot(), pace: 1, sit: SIT });
-      legs.push({ to: out(), pace: 0.85 });
-    }
+    // The cut: a step away, then in toward a spot wide on the break side, and
+    // wait there for the throw.
+    const spot = { x: clamp(at.x - ox * (8 + 2 * rng()), 3, W - 3), y: at.y + d * (2.5 + 1.5 * rng()) };
+    const legs = [{ wait: this.liveAt + 0.3 + 0.9 * rng() }, { dir: [ox * 0.4, d * 0.92], pace: 0.8, time: 0.35 + 0.25 * rng() }, { to: spot, pace: 1, sit: SIT }];
     C.oc = { state: 'cut', kind: 'in', legs, i: 0, t0: null };
+    this.cutOn = false;
   }
 
   moveOffense(skip) {
@@ -145,7 +143,8 @@ export class BreakDrill extends Game {
   // has turned in.
   live() {
     const C = this.players[1];
-    this.noThrow = !this.pending && (C.oc.i < 2 || (C.oc.i === 2 && Math.hypot(C.vx, C.vy) < 2.5));
+    if (!this.cutOn && (C.oc.i > 2 || (C.oc.i === 2 && Math.hypot(C.vx, C.vy) >= 2.5))) this.cutOn = true;
+    this.noThrow = !this.cutOn && !this.pending;
     if (this.noThrow) this.cutAt = this.t;
     super.live();
   }

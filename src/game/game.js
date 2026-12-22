@@ -15,7 +15,7 @@ import { sampleAt } from '../core/flight.js';
 import { W, L, EZ, PER_TEAM, STALL_MAX, MARK_DIST, OUT_MARGIN, BODY, clamp, playerAttrs, throwerAttrs, inBounds } from './rules.js';
 import { setSpots, assignRoles, offenseTick } from './offense.js';
 import { defenseTick, coverSpot } from './defense.js';
-import { markSpot, markCone, showFor, stepOf, pivotSpeedOf, markReactOf, NEUTRAL } from './mark.js';
+import { markSpot, markCone, showFor, markNow, stepOf, pivotSpeedOf, markReactOf, NEUTRAL, UNSET_WIN } from './mark.js';
 import { makePull } from './pull.js';
 import { MAN_STANCES, fillTeam } from './sets.js';
 import { bestOption, accepts, release, holdValue } from './throwing.js';
@@ -429,7 +429,9 @@ export class Game {
     this.seen = null; // what the marker has taken in of it
     this.showAt = this.t;
     this.showJit = 1;
+    this.showBite = 0;
     this.lookTo = null;
+    this.pivHist = []; // how far the disc moved, tick by tick, lately
     this.lastSwitch = -1e9;
     this.switches = 0;
   }
@@ -465,6 +467,7 @@ export class Game {
     this.show = { ux: s.ux, uy: s.uy, side: s.side, fake: !!s.fake, t: this.t, until: this.t + far / pivotSpeedOf(h.th) + DWELL * (0.5 + 2.5 * this.rng()) };
     this.showAt = this.t;
     this.showJit = 0.7 + 0.6 * this.rng(); // the marker picks some things up sooner than others
+    this.showBite = 2 * this.rng() - 1; // and goes for some harder than others
   }
 
   // Move the disc toward the release point of what is lined up, and keep what
@@ -480,6 +483,16 @@ export class Game {
     const mv = pivotSpeedOf(h.th) * this.cfg.dt;
     if (d <= mv) this.piv = { x: tx, y: ty };
     else this.piv = { x: this.piv.x + (dx / d) * mv, y: this.piv.y + (dy / d) * mv };
+    const H = this.pivHist;
+    if (d > 1e-9) H.push({ t: this.t, d: Math.min(d, mv) });
+    while (H.length && H[0].t <= this.t - UNSET_WIN) H.shift();
+  }
+
+  // How far the disc has moved in the moment before now (a release then is unsettled).
+  pivMoved() {
+    let s = 0;
+    if (this.pivHist) for (const e of this.pivHist) if (e.t > this.t - UNSET_WIN) s += e.d;
+    return s;
   }
 
   // What marker q sees the thrower lining up: a change takes them a reaction
@@ -682,6 +695,7 @@ export class Game {
       pull: this.pulling ? this.pulling.puller : this.flight && this.flight.pull ? this.flight.thrower : null,
       // how open each direction is past the mark (see mark.js)
       cone: this.holder != null && this.phase === 'live' ? markCone(this, this.players[this.holder]) : null,
+      marking: this.holder != null && this.phase === 'live' ? markNow(this, 1 - this.players[this.holder].team) : null,
       // the thrower's pivot: where the disc is from the pivot foot, and what is lined up
       piv: this.holder != null && this.phase === 'live' && this.piv && this.pivFor === this.holder ? { x: this.piv.x, y: this.piv.y } : null,
       show: this.holder != null && this.phase === 'live' && this.show ? { ux: this.show.ux, uy: this.show.uy, side: this.show.side, fake: this.show.fake && !this.pending } : null,

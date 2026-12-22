@@ -3,6 +3,7 @@
 //   stance=level|under|deep     both teams' man stance (or stance0= / stance1= for one team)
 //   force=forehand|backhand     both teams' force (or force0= / force1=)
 //   mark=balanced|around|io|shift   both teams' marking stance (or mark0= / mark1=)
+//   then=around at=4                from that stall count the marker changes to this stance (or then0= at0= ...)
 //   markskill=0.5  break=0.5     both teams' marking and mark-breaking skill, 0..1 (or with 0 / 1)
 //   start=pull|brick            how points start
 //   to=7             points to win
@@ -40,6 +41,8 @@ for (let g = 0; g < games; g++) {
     cfg.teams[i].defense.stance = opt[`stance${i}`] || opt.stance || cfg.teams[i].defense.stance;
     cfg.teams[i].defense.force = opt[`force${i}`] || opt.force || cfg.teams[i].defense.force;
     cfg.teams[i].defense.mark = opt[`mark${i}`] || opt.mark || cfg.teams[i].defense.mark;
+    const then = opt[`then${i}`] || opt.then;
+    if (then) cfg.teams[i].defense.markPlan = [{ from: Number(opt[`at${i}`] ?? opt.at ?? 4), mark: then }];
     cfg.teams[i].skills.mark = Number(opt[`markskill${i}`] ?? opt.markskill ?? cfg.teams[i].skills.mark);
     cfg.teams[i].skills.brk = Number(opt[`break${i}`] ?? opt.break ?? cfg.teams[i].skills.brk);
   }

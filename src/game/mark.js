@@ -19,26 +19,28 @@ import { smooth, clamp } from './rules.js';
 export const MARK_OFF = 1.1; // how far the marker stands from the thrower, m
 export const NEUTRAL = 0.35; // where the disc is held when nothing is lined up, m to the open side
 export const MARK_V = 4; // the marker's shuffle: top speed m/s (they run when the thrower is farther off)
-export const MARK_ACC = 9; // and how hard they push off and stop, m/s^2
 const NEAR = 0.9; // the marker comes no closer than this (the disc space), m
 const EDGE = 0.5; // cover fades from certain to nothing over twice this, m
 const GONE = [2.0, 3.2]; // a marker this far away is fading out of the picture, m
 const OFF_SIDE = 0.1; // the across-the-body release is used only if it is this much more open
 const OFF_HARD = 1.1; // and it is a harder throw: aim error times this
-const MAX_SHIFT = 0.6; // the marker leaves their spot by at most this to stop a throw, m
 const STAY = 0.2; // and stays at least this far to the break side of the thrower, m
 const HOLD_FORCE = [0, 15]; // they move for throws to the break side: not at all for one straight downfield, fully for one this many degrees to the break side
 const SET = 0.15; // from the disc reaching the release point to letting go, s
 const ON = 0.25; // a throw the mark takes away less than this is on
 const FAKE_GAIN = 0.1; // a fake is worth it if it opens the throw by this much
+const PROBE = 0.6; // with nothing on and no fake that would open it, the thrower goes to the other side after this long, s
+// A throw let go while the disc is still coming out of a pivot is less accurate.
+export const UNSET_WIN = 0.6; // what counts is how far the disc moved in the last this many seconds, s
+const UNSET = [1.0, 2.2]; // no effect below the first (a normal wind-up), full effect at the second (a pivot across), m
 
 // Where the marker stands, as an angle downfield of straight out to the break
 // side (0 = level with the thrower on the break side, 90 = straight downfield).
 export const MARK_STANCES = {
-  balanced: { label: 'Balanced', angle: 40 },
-  around: { label: 'Take away the around', angle: 20 },
-  io: { label: 'Take away the inside-out', angle: 58 },
-  shift: { label: 'Shift to the nearest break threat', angle: null },
+  balanced: { label: 'Balanced', short: 'balanced', angle: 40 },
+  around: { label: 'Take away the around', short: 'on the around', angle: 20 },
+  io: { label: 'Take away the inside-out', short: 'on the inside-out', angle: 58 },
+  shift: { label: 'Shift to the nearest break threat', short: 'shifting', angle: null },
 };
 const SHIFT = [15, 68]; // how far a shifting marker will go, degrees
 
@@ -49,9 +51,27 @@ const SHIFT = [15, 68]; // how far a shifting marker will go, degrees
 export const stepOf = (th) => 1.0 + 0.5 * (th.brk ?? 0.5);
 export const squeezeOf = (th) => 1.2 - 0.8 * (th.brk ?? 0.5);
 export const pivotSpeedOf = (th) => 4.4 + 2.2 * (th.brk ?? 0.5);
-export const coverOf = (A) => 0.95 + 0.4 * (A.mark ?? 0.5);
-export const blockOf = (A) => 0.15 + 0.2 * (A.mark ?? 0.5);
-export const markReactOf = (A) => 0.26 - 0.12 * (A.mark ?? 0.5);
+export const hurryOf = (th) => HURRY[0] * Math.pow(1 - (th.brk ?? 0.5), HURRY[1]); // aim error added by a throw straight off a pivot (1 = doubled)
+export const coverOf = (A) => COVER[0] + COVER[1] * (A.mark ?? 0.5);
+export const blockOf = (A) => BLOCK[0] + BLOCK[1] * (A.mark ?? 0.5);
+export const markReactOf = (A) => REACT[0] - REACT[1] * (A.mark ?? 0.5);
+export const markAccOf = (A) => ACC[0] + ACC[1] * (A.mark ?? 0.5); // how hard the marker pushes off and stops, m/s^2
+export const markShiftOf = (A) => SHIFT_BY[0] + SHIFT_BY[1] * (A.mark ?? 0.5); // how far they leave their spot to stop a throw, m
+// How much of the move a throw calls for the marker makes varies from one show
+// to the next (too little: the throw shown is still there; too much: the other
+// one is). This much either way; a better marker is steadier.
+export const biteSpreadOf = (A) => BITE[0] - BITE[1] * (A.mark ?? 0.5);
+// [at skill 0, added by skill 1]
+const HURRY = [1.6, 1.7]; // [at skill 0, how fast it falls away with skill]
+const COVER = [0.9, 0.5];
+const BLOCK = [0.1, 0.5];
+const REACT = [0.3, 0.2];
+const ACC = [6, 6];
+const SHIFT_BY = [0.3, 0.6];
+const BITE = [0.6, 0.5];
+
+// How unsettled a release is, 0..1, from how far the disc moved just before it.
+export const unsettled = (moved) => smooth(moved, UNSET[0], UNSET[1]);
 
 export function markerOf(G, h) {
   const m = G.players[h.man]; // man defense is symmetric: my defender is the player I'd cover
@@ -80,24 +100,33 @@ export const sideThreat = (h, m, ux, uy, side) => threatAt(h, m.x, m.y, m.A, ux,
 // G.piv = where the disc is, relative to the thrower's pivot foot.
 // G.show = the throw being lined up {ux, uy, side, t} (t = since when), or null.
 
-// How long until a throw along (ux, uy) on `side` can leave, from where the disc is now.
-export function timeToRelease(G, h, ux, uy, side) {
+// How long until a throw along (ux, uy) on `side` can leave, from where the
+// disc is now, if the thrower sets for `settle` s more than they have to; and
+// how unsettled the release would be (0..1).
+export function timeToRelease(G, h, ux, uy, side, settle = 0) {
   const th = h.th;
   const step = stepOf(th);
   const pv = G.piv || { x: 0, y: 0 };
   const dist = Math.hypot(side * uy * step - pv.x, -side * ux * step - pv.y);
-  return Math.max(th.releaseDelay, dist / pivotSpeedOf(th) + SET);
+  const tMove = dist / pivotSpeedOf(th);
+  const t = Math.max(th.releaseDelay, tMove + SET) + settle;
+  // what the disc will have moved in the window before release: the part of
+  // this pivot that falls inside it, and anything it did just before now
+  const from = t - UNSET_WIN; // the window opens this long from now
+  let moved = from <= 0 ? dist : dist * clamp((tMove - from) / (tMove || 1), 0, 1);
+  if (from < 0 && G.pivHist) for (const e of G.pivHist) if (e.t > G.t + from) moved += e.d;
+  return { t, u: unsettled(moved) };
 }
 
 // How far a marker has got after t seconds of a shuffle to a spot D away:
 // pushing off for the first half, stopping over the second.
-function shuffled(D, t) {
+function shuffled(D, t, acc) {
   if (t <= 0 || D <= 0) return 0;
-  const tp = Math.sqrt(D / MARK_ACC);
+  const tp = Math.sqrt(D / acc);
   if (t >= 2 * tp) return D;
-  if (t <= tp) return 0.5 * MARK_ACC * t * t;
+  if (t <= tp) return 0.5 * acc * t * t;
   const r = 2 * tp - t;
-  return D - 0.5 * MARK_ACC * r * r;
+  return D - 0.5 * acc * r * r;
 }
 
 // One step of the marker's shuffle toward (sx, sy).
@@ -105,11 +134,12 @@ export function shuffleStep(q, sx, sy, dt) {
   const dx = sx - q.x;
   const dy = sy - q.y;
   const d = Math.hypot(dx, dy);
-  const want = Math.min(MARK_V, Math.sqrt(2 * MARK_ACC * d));
+  const acc = markAccOf(q.A);
+  const want = Math.min(MARK_V, Math.sqrt(2 * acc * d));
   let ax = (d > 1e-6 ? (dx / d) * want : 0) - q.vx;
   let ay = (d > 1e-6 ? (dy / d) * want : 0) - q.vy;
   const m = Math.hypot(ax, ay);
-  const lim = MARK_ACC * dt;
+  const lim = acc * dt;
   if (m > lim) {
     ax *= lim / m;
     ay *= lim / m;
@@ -136,7 +166,7 @@ export function markerAtRelease(G, h, m, ux, uy, side, tRel) {
   const dx = tgt.x - x0;
   const dy = tgt.y - y0;
   const d = Math.hypot(dx, dy);
-  const mv = shuffled(d, tRel - blind);
+  const mv = shuffled(d, tRel - blind, markAccOf(m.A));
   return d < 1e-6 ? [x0, y0] : [x0 + (dx / d) * mv, y0 + (dy / d) * mv];
 }
 
@@ -144,23 +174,23 @@ export function markerAtRelease(G, h, m, ux, uy, side, tRel) {
 // they release on, how long until it can leave, how much of it the marker will
 // take away by then, and whether it is the across-the-body throw (for a
 // break-side target, the inside-out).
-export function markRead(G, h, Cx, Cy) {
+export function markRead(G, h, Cx, Cy, settle = 0) {
   const d = Math.hypot(Cx - h.x, Cy - h.y) || 1;
   const ux = (Cx - h.x) / d;
   const uy = (Cy - h.y) / d;
   // A target to the thrower's right (facing downfield) is a forehand, to the left a backhand.
   const natural = (Cx - h.x) * G.dir[h.team] > 0 ? 1 : -1;
   const m = markerOf(G, h);
-  const tN = timeToRelease(G, h, ux, uy, natural);
-  if (!m) return { threat: 0, side: natural, off: false, marker: null, tRel: tN, ux, uy, other: 0 };
-  const tO = timeToRelease(G, h, ux, uy, -natural);
-  const pn = markerAtRelease(G, h, m, ux, uy, natural, tN);
-  const po = markerAtRelease(G, h, m, ux, uy, -natural, tO);
+  const N = timeToRelease(G, h, ux, uy, natural, settle);
+  if (!m) return { threat: 0, side: natural, off: false, marker: null, tRel: N.t, u: N.u, ux, uy, other: 0 };
+  const O = timeToRelease(G, h, ux, uy, -natural, settle);
+  const pn = markerAtRelease(G, h, m, ux, uy, natural, N.t);
+  const po = markerAtRelease(G, h, m, ux, uy, -natural, O.t);
   const tn = threatAt(h, pn[0], pn[1], m.A, ux, uy, natural);
   const to = threatAt(h, po[0], po[1], m.A, ux, uy, -natural);
   return to < tn - OFF_SIDE
-    ? { threat: to, side: -natural, off: true, marker: m, tRel: tO, ux, uy, other: tn }
-    : { threat: tn, side: natural, off: false, marker: m, tRel: tN, ux, uy, other: to };
+    ? { threat: to, side: -natural, off: true, marker: m, tRel: O.t, u: O.u, ux, uy, other: tn }
+    : { threat: tn, side: natural, off: false, marker: m, tRel: N.t, u: N.u, ux, uy, other: to };
 }
 
 // What the thrower lines up while they wait for a throw toward (Cx, Cy). If a
@@ -184,7 +214,7 @@ export function showFor(G, h, Cx, Cy) {
     const dx = tgt.x - bit.x;
     const dy = tgt.y - bit.y;
     const d = Math.hypot(dx, dy);
-    const mv = shuffled(d, tau);
+    const mv = shuffled(d, tau, markAccOf(m.A));
     const px = d < 1e-6 ? bit.x : bit.x + (dx / d) * mv;
     const py = d < 1e-6 ? bit.y : bit.y + (dy / d) * mv;
     const t = threatAt(h, px, py, m.A, ux, uy, S) + (S === r.side ? 0 : OFF_SIDE);
@@ -192,14 +222,18 @@ export function showFor(G, h, Cx, Cy) {
   }
   const direct = best.S === r.side ? r.threat : r.other;
   if (best.t < direct - FAKE_GAIN) return { ux, uy, side: -best.S, fake: true };
+  // nothing to be had: keep the marker moving rather than stand on one side
+  const cur = G.show;
+  if (cur && cur.side === r.side && G.t - cur.t > PROBE) return { ux, uy, side: -r.side, fake: true };
   return { ux, uy, side: r.side, fake: false };
 }
 
 // What the mark does to a throw: the chance of a hand block, and how much it
 // spoils the throw's accuracy.
 export function markCost(h, read) {
-  if (!read.marker) return { pBlock: 0, wide: read.off ? OFF_HARD : 1 };
-  return { pBlock: blockOf(read.marker.A) * read.threat, wide: (1 + squeezeOf(h.th) * read.threat) * (read.off ? OFF_HARD : 1) };
+  const rush = 1 + hurryOf(h.th) * (read.u || 0); // straight off a pivot
+  if (!read.marker) return { pBlock: 0, wide: (read.off ? OFF_HARD : 1) * rush, rush };
+  return { pBlock: blockOf(read.marker.A) * read.threat, wide: (1 + squeezeOf(h.th) * read.threat) * (read.off ? OFF_HARD : 1) * rush, rush };
 }
 
 // For the page: how open each direction is past the mark, n directions
@@ -217,9 +251,18 @@ export function markCone(G, h, n = 48) {
   return out;
 }
 
+// Which stance the marking team is in at this point of the stall count: the
+// team's mark, or a later stage of its plan ([{from: stall count, mark}], in order).
+export function markNow(G, defTeam) {
+  const def = G.cfg.teams[defTeam].defense;
+  let k = def.mark;
+  if (def.markPlan) for (const s of def.markPlan) if (G.stall >= s.from && MARK_STANCES[s.mark]) k = s.mark;
+  return MARK_STANCES[k] ? k : 'balanced';
+}
+
 // The angle the marking team wants its marker at, for a thrower at `at`.
 export function markAngle(G, at, defTeam) {
-  const st = MARK_STANCES[G.cfg.teams[defTeam].defense.mark] || MARK_STANCES.balanced;
+  const st = MARK_STANCES[markNow(G, defTeam)];
   if (st.angle != null) return st.angle;
   // Shift: get on the line to the nearest player the offense has on the break
   // side (a cutter on the move counts as nearer), seen a moment late.
@@ -256,7 +299,7 @@ export function markBase(G, at, defTeam) {
 // (`show`, or null). They leave the stance spot to get their body to that
 // throw's line, just far enough to stop it, if it is going to the break side:
 // for a throw to the open side they stay home (that is the force).
-export function markSpot(G, at, defTeam, show, th, A) {
+export function markSpot(G, at, defTeam, show, th, A, bite = 1) {
   const base = markBase(G, at, defTeam);
   if (!show || !th) return base;
   const [rx, ry] = releasePoint(at, show.ux, show.uy, show.side, stepOf(th));
@@ -268,7 +311,7 @@ export function markSpot(G, at, defTeam, show, th, A) {
   const o = 1 - defTeam;
   // degrees to the break side of straight downfield
   const ang = (Math.atan2(-show.ux * G.openX(o), show.uy * G.dir[o]) * 180) / Math.PI;
-  const sh = Math.min(Math.max(0, far - (coverOf(A) - EDGE - 0.05)), MAX_SHIFT) * smooth(ang, HOLD_FORCE[0], HOLD_FORCE[1]);
+  const sh = Math.min(Math.max(0, far - (coverOf(A) - EDGE - 0.05)) * bite, markShiftOf(A)) * smooth(ang, HOLD_FORCE[0], HOLD_FORCE[1]);
   if (sh < 0.02) return base;
   const k = -Math.sign(ps) * sh;
   let x = base.x + k * show.uy;

@@ -35,10 +35,14 @@ self.onmessage = (e) => {
   } else if (m.type === 'batch') {
     // the break-mark drill, many reps for each marking stance (blocks this worker for a moment)
     tables ??= tableFor({ windSpeed: 0, windDir: 0 }, 1, 30);
-    const rows = Object.entries(MARK_STANCES).map(([k, v]) => {
+    // each stance on its own, then the inside-out first and the around from a stall count
+    const plans = Object.entries(MARK_STANCES).map(([k, v]) => ({ label: v.label, mark: k, plan: [] }));
+    for (const at of [3, 4, 5]) plans.push({ label: `Inside-out, then the around from stall ${at}`, mark: 'io', plan: [{ from: at, mark: 'around' }] });
+    const rows = plans.map((p) => {
       const cfg = JSON.parse(JSON.stringify(m.cfg));
-      cfg.teams[1].defense.mark = k;
-      return { mark: k, label: v.label, s: runBreakReps(cfg, tables, m.reps) };
+      cfg.teams[1].defense.mark = p.mark;
+      cfg.teams[1].defense.markPlan = p.plan;
+      return { label: p.label, s: runBreakReps(cfg, tables, m.reps) };
     });
     self.postMessage({ type: 'batch', id: m.id, reps: m.reps, rows });
     last = performance.now();

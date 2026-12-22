@@ -141,6 +141,37 @@ about 1.3 s into the cut, the rest the around about a second later. That order w
 where the cutter is. A thrower who settles for a 65% look throws at 0.6 s and is hand-blocked on one rep in five.
 The marker's skill matters mostly when they are better than the thrower (elite marker, weak thrower: 72%).
 
+### G3b. After the G3 checkpoint (Jason, 2026-12-22): a marking plan by stall count, the unsettled throw, marking that bites. Built 2026-12-22, waiting on Jason's checkpoint
+Jason, after watching the drill: a policy for where the marker denies the break at different stages of the stall
+count (deny the inside-out, then shift to the around); a thrower, weaker ones most, is less accurate right after a
+pivot; marking skill should be able to bring completion in the drill down a lot.
+- [x] Marking plan: a team's mark is a first stance plus a list of stages (`defense.markPlan`, from stall N this
+      stance). Both pages offer one later stage ("from stall", "the mark becomes"). The marker shuffles from one spot
+      to the other when the count gets there.
+- [x] The unsettled throw: how far the disc moved in the 0.6 s before release spoils the aim, more for a thrower weak
+      at breaking the mark. The thrower can throw at once or set 0.15–0.45 s first; the estimate weighs each, with the
+      marker getting back in the meantime.
+- [x] Marking skill reaches further: reaction, how hard they push off, how far they will go, reach, how often a
+      throw through their reach is blocked, and how steadily they respond to fakes all scale with it.
+- [x] The thrower keeps the marker moving when nothing is on (goes to the other side after 0.6 s).
+- [x] The drill changed so skill could show: the cutter waits at the spot until the rep ends (before: cleared out and
+      came again, and a thrower who found nothing ended with a hopeless long throw or a stall); the thrower's longest
+      throw is 16 m (before: some pairings threw 22 m to where the cutter started, before the cut).
+- [x] `tools/breakdrill.mjs`: plans (`mark= then= at=`), the skill table run against the plan; `tools/game.mjs`
+      `then= at=`; baselines again; the cutting drill's checks unchanged.
+- [x] Pages (drill and game) have the plan controls; the drill's status line says what the marker is on. Docs, release.
+- [ ] **Checkpoint with Jason** (Q14: what completion he expects for elite against average and average against average).
+
+What the numbers say (`docs/TESTING.md` → Break-mark drill), average thrower and marker, 400 reps:
+- A balanced mark, or one on the around, gives up the inside-out the moment the cut starts: 95% and 98%.
+- A mark on the inside-out leaves only the around: 85%.
+- On the inside-out and then on the around from stall 4: 82%, the lowest. From stall 3 it is 88% and from stall 2
+  93% (the marker leaves the inside-out while it is still there), from stall 5 it is 85% (too late to matter). So
+  Jason's plan helps, and when to change matters as much as changing. Nothing tells the marker when the cutter is
+  where; the stall count stands in for it because the drill's cut always takes about the same time.
+- Skill, against that plan: weak marker 83–97%, average 73–97%, strong 53–85%, elite 38–86% (weak to elite thrower).
+  Elite marker against an average thrower: 47%, 189 hand blocks in 400.
+
 ### G4. Offense playbook and the set workshop (Jason: first, before zones and poaches)
 Each position gets a place to stand and an ordered list of options: the preferred cut and its backups (counters).
 How a possession flows comes from those lists, not from one hard-wired vertical-stack rule. Decided 2026-12-22:
@@ -185,20 +216,26 @@ out; the thrower has a preference order, not a script; the workshop is its own p
   the goal line, with a direction error. No roller pulls, no choice of side. The receiving team knows at once where
   it will land; the nearest player (a handler if it is close) catches it. Dropped pulls are rare (1 in 136).
 - The mark and the pivot: height isn't modelled (no high releases over the mark, no low ones under it). The
-  marker's rule is one rule for everyone: go up to 0.6 m toward the break-side throw being lined up, never round to
-  the open side. How far to go for a fake is a real choice (Q13). The thrower's fake is always the other release of
-  the same throw; there is no fake of a different throw (a pump fake of the huck), and nobody downfield reacts to one.
-- Thrower and marker fell into a fixed rhythm until their timing was given some spread (how long a fake is held,
-  how quickly the marker picks it up). Results still jump between neighbouring skill levels in places (see the
-  drill's skill table): the geometry has hard edges (the 0.6 m limit against the length of the thrower's step).
-- In the break-mark drill the thrower's estimate is low (83% expected, 93% actual at the default setting); in the
-  game it is a little high (87% expected, 84% actual; throws rated 90%+ complete 86%).
-- An uncovered cutter who runs through both lanes is nearly always hit by one throw or the other. That is probably
-  right for the drill, but the 93% is not checked against real break-mark drills.
-- Hand blocks are 9% of turnovers in the game with average marks.
-- Break throws complete nearly as often as open-side ones in the game (about 79% against 83% overall), and are now
-  18% of throws (14% before the pivot): the defenders downfield don't yet sit on the open side enough to leave the
-  break side free in the way real person defense does, so this share may be off in either direction.
+  thrower's fake is always the other release of the same throw; there is no fake of a different throw (a pump fake
+  of the huck), and nobody downfield reacts to one.
+- The marking plan goes by the stall count only. The marker doesn't read where the cutter is (unless the mark is set
+  to "shift"), so in the drill the best count to change at (4) is whatever matches the script's timing.
+- A balanced mark gives up a 16 m inside-out at about 30° to the break side nearly every time (95%), whatever the
+  marker's skill: the throw leaves 0.3 s after it is lined up, before any marker can move. Probably too easy; in a
+  game the cutter's defender would be in that lane.
+- Skill against skill is not smooth everywhere: a strong marker holds an elite thrower to 74% but an elite marker
+  only to 86%, because the elite thrower takes the first 80% look against the strong marker (1.9 s, 92 hand blocks
+  in 400) and waits for a better one against the elite (2.9 s). The thrower's estimate doesn't allow for the marker
+  being quick this time.
+- With a thrower who takes a 65% look, or against a strong or elite marker, the thrower's estimate and the result
+  part company by 10–15 points in either direction (see the tables).
+- The game got harder for the offense with G3b: completion 80.4% (83.2% before), hand blocks twice as many (58 of
+  366 turnovers at the default, 16%; real games have far fewer), drops up by half. Under stance: 72% (76% before).
+  The hand-block share of a throw through the marker's reach (35% average, 60% elite) was set by the drill; the
+  game says it is too high, or throwers in the game throw into the mark too readily.
+- Break throws complete nearly as often as open-side ones in the game (about 75% against 80% overall) and are 17%
+  of throws: the defenders downfield don't yet sit on the open side enough to leave the break side free in the way
+  real person defense does, so this share may be off in either direction.
 - Players read the disc perfectly (the drill's misreads aren't in the game yet).
 - A thrower who catches going out of bounds or into the end zone just stops in bounds; no "momentum" rule.
 - Throws to players who are jogging back to the stack (not cutting) are completed 77% of the time against an
@@ -221,6 +258,12 @@ out; the thrower has a preference order, not a script; the workshop is its own p
 - When the time from decision to release stopped being a constant (a pivot can take 0.6 s), led passes arrived after
   the receiver had run past the spot: completion to an in-cut fell to 54% against an estimate of 86%. A pass is now
   refused if it would get there more than 0.25 s after the receiver.
+- A drill's own rules can hide the thing it is for. The break drill's "wait for the cut" test was also true while
+  the cutter stood waiting for the throw, so no throw could go to a standing cutter and the time to the throw was
+  measured from the wrong moment; and some pairings never threw the break at all, they threw 22 m to where the
+  cutter started. Both showed up only in a per-rep list (target angle, distance, lead, stall count), not in the table.
+- Modules under `src/` run in the browser: no `process.env` there. Tuning hooks read from the environment have to
+  come out before the page is opened.
 - Trace one rep step by step (what is lined up, where the disc is, the marker's angle, the best throw and its
   threat) before tuning anything: each of the three faults above was visible in one printout.
 

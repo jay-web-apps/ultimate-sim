@@ -20,7 +20,8 @@ what emerges, the staged plan (sets, poaches, zones, people joining) and the ope
 
 A drill that belongs to the game: a thrower with a marker on and one cutter coming in on the break side. The thrower
 pivots to line up a release, the marker shuffles to stop it, and the throw comes from the other side if the pivot
-beats the marker back. Settings for the force, the mark, both skills and how good a look the thrower waits for.
+beats the marker back. Settings for the force, the mark and a change of mark at a stall count, both skills and how
+good a look the thrower waits for.
 Check it with `node tools/breakdrill.mjs 400`.
 
 ## Deploying

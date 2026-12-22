@@ -7,7 +7,7 @@ import { timeToReach, dist1D } from '../core/physics.js';
 import { reachFor, throwReactionOf } from '../core/contest.js';
 import { simulateDisc, sampleAt, RELEASE_Z } from '../core/flight.js';
 import { W, L, STALL_MAX, VALUE_CFG, sigmoid, smooth } from './rules.js';
-import { markerOf, markRead, markCost, sideThreat, releasePoint, stepOf, blockOf } from './mark.js';
+import { markerOf, markRead, markCost, sideThreat, releasePoint, stepOf, blockOf, unsettled } from './mark.js';
 
 const FRACS = [0.2, 0.4, 0.6, 0.8];
 const FIRM = 15; // a firm pass's average speed, m/s
@@ -26,7 +26,8 @@ const MISSES = [
 ];
 const SPEED_ERR = 1.0; // release-speed error as a share of aim error / distance (as in the drill)
 // A pass from h to r, led L seconds along r's run (0 = to where they stand).
-export function evalOption(G, h, r, L0) {
+// `settle` = how long the thrower sets after the disc gets to the release point, beyond the least.
+export function evalOption(G, h, r, L0, settle = 0) {
   const th = h.th;
   const A = r.A;
   const s = Math.hypot(r.vx, r.vy);
@@ -54,7 +55,7 @@ export function evalOption(G, h, r, L0) {
   const table = G.tables.forDir(tx, ty);
   // The mark: which side the throw is released on, how long the pivot to it
   // takes, and where the marker will be by then.
-  const read = markRead(G, h, Cx, Cy);
+  const read = markRead(G, h, Cx, Cy, settle);
   const rd = read.tRel; // decision -> release
   // A pass is thrown firm: about FIRM m/s on average (or as fast as the arm
   // allows on a long one), with a little touch at most. It is not floated to
@@ -154,12 +155,12 @@ export function evalOption(G, h, r, L0) {
   const lose = opponentValue(VALUE_CFG, yo);
   const ev = p * win - (1 - p) * lose;
   // what it would be worth with no marker: what the thrower would like to throw
-  const pOpen = pFree * (mc.wide > 1.001 ? accuracy(sFree) : pAcc) * pCatch;
+  const pOpen = pFree * (mc.wide > mc.rush + 0.001 ? accuracy(sFree * mc.rush) : pAcc) * pCatch;
   const evOpen = pOpen * win - (1 - pOpen) * lose;
   // A throw to the break side: around the mark (the natural release) or inside-out (across the body).
   const bx = -(Cx - h.x) * G.openX(h.team); // metres to the break side
   const brk = read.marker && bx > 1.5 && bx > 0.18 * d ? (read.off ? 'io' : 'around') : null;
-  return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running ? [ux, uy] : null, gain: G.dir[h.team] * dy, side: read.side, off: read.off, brk, tRel: rd, threat: read.threat, pOpen, evOpen };
+  return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running ? [ux, uy] : null, gain: G.dir[h.team] * dy, side: read.side, off: read.off, brk, tRel: rd, threat: read.threat, u: read.u, pOpen, evOpen };
 }
 
 // The best throw as things stand (`best`), and the one the thrower would most
@@ -167,6 +168,7 @@ export function evalOption(G, h, r, L0) {
 // stay on a look rather than flit between two that are about as good.
 const LOOK_MIN = 0.5; // a look has to be at least this likely with no marker
 const LOOK_STICK = 0.04;
+const SETTLES = [0.15, 0.3, 0.45]; // longer sets the thrower weighs when a release would be unsettled, s
 export function bestOption(G) {
   const h = G.players[G.holder];
   let best = null;
@@ -179,6 +181,13 @@ export function bestOption(G) {
       const o = evalOption(G, h, r, L0);
       if (!o) continue;
       if (!best || o.pref > best.pref) best = o;
+      // straight off a pivot it would be wild: is it better to set first (the marker gets that long too)?
+      if (o.u > 0.02)
+        for (const st of SETTLES) {
+          const w = evalOption(G, h, r, L0, st);
+          if (w && w.pref > best.pref) best = w;
+          if (!w || w.u < 0.02) break;
+        }
       if (o.pOpen < LOOK_MIN) continue;
       if (!look || o.evOpen > look.evOpen) look = o;
       if (r.id === G.lookTo && (!kept || o.evOpen > kept.evOpen)) kept = o;
@@ -283,7 +292,7 @@ export function release(G) {
   const marker = markerOf(G, h);
   const threat = marker ? sideThreat(h, marker, ux, uy, o.side) : 0;
   if (marker && rng() < blockOf(marker.A) * threat) return { blocked: marker };
-  const mc = markCost(h, { marker, threat, off: o.off });
+  const mc = markCost(h, { marker, threat, off: o.off, u: unsettled(G.pivMoved()) });
   const sigma = (aimSigma(th, o.d) / th.skill) * mc.wide;
   const rel = { ...best.rel };
   const angErr = (rng.gauss() * sigma) / o.d;

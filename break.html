@@ -54,13 +54,16 @@
         there is the inside-out; as the cutter gets nearer and wider it becomes the around. The thrower lines up one release, the
         marker moves to stop it, and the throw comes from the other side if the pivot beats the marker back. The red fan is what
         the marker is taking away at this moment. The line from the disc is what the thrower has lined up: dashed yellow when it
-        is a fake.</p>
+        is a fake. To start with the marker takes away the inside-out and moves to the around at stall 4; set "From stall count"
+        to "No change" for a mark that stays put.</p>
 
       <details open>
         <summary>The drill</summary>
         <div class="grid">
           <label>Force <select id="force"></select></label>
           <label>The mark <select id="mark"></select></label>
+          <label>From stall count <select id="markAt"><option value="0">No change</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select></label>
+          <label>the mark becomes <select id="markThen"></select></label>
           <label>Marking skill <select id="markskill"></select></label>
           <label>Thrower: breaking the mark <select id="brk"></select></label>
           <label>The cutter is <select id="covered"><option value="0">Not covered</option><option value="1">Covered</option></select></label>
@@ -73,7 +76,8 @@
           <label><input type="checkbox" id="oTarget" checked /> Where the throw is going</label>
           <label><input type="checkbox" id="oNumbers" /> Player numbers</label>
         </div>
-        <p class="note">Any change starts the count of reps again. Force is for a right-handed thrower facing downfield.</p>
+        <p class="note">Any change starts the count of reps again. Force is for a right-handed thrower facing downfield. The
+          marker can change what they take away part-way through the stall count: the dots at the top are the count.</p>
       </details>
 
       <details open>
@@ -83,7 +87,8 @@
 
       <details open>
         <summary>Compare the marks</summary>
-        <p class="note">The same drill run quickly for each way of setting the mark, with the skills chosen above.</p>
+        <p class="note">The same drill run quickly for each way of setting the mark, and for the marker who takes away the
+          inside-out first and the around later, with the skills chosen above.</p>
         <button id="batch">Run 300 reps for each mark</button>
         <div class="scroll"><table class="stats wide" id="batchTable"></table></div>
       </details>
@@ -96,12 +101,20 @@
       <details>
         <summary>What is simple here</summary>
         <ul class="plain">
-          <li>The cut is a script: a step away, in to a spot wide on the break side, a wait there, back out, and again. Whether
-            the throw goes, which release it comes from and whether it gets past the marker are not scripted.</li>
+          <li>The cut is a script: a step away, in to a spot wide on the break side, then waiting there for the throw. Whether
+            the throw goes, which release it comes from and whether it gets past the marker are not scripted. The thrower's
+            longest throw here is 16 m, so the drill is the break to the in cut and not a long one to where the cutter starts.</li>
           <li>The thrower lines up the throw they would like. When the marker has both releases covered they show the one that
-            would leave the marker farther from the other, then come back to it. Nothing tells them to throw inside-out first.</li>
-          <li>The marker sees what is lined up a reaction time late, then shuffles up to 0.6 m from where their stance puts them
-            to get their body to that throw. They never give up the force side.</li>
+            would leave the marker farther from the other, then come back to it; with nothing to be had they keep going from
+            side to side. Nothing tells them to throw inside-out first.</li>
+          <li>A throw let go straight off a pivot is less accurate, much more so for a thrower weak at breaking the mark and
+            hardly at all for an elite one. The thrower can set for a moment first, which gives the marker that long too.</li>
+          <li>The marker sees what is lined up a reaction time late, then shuffles from where their stance puts them to get
+            their body to that throw: 0.6 m at most for an average marker, 0.9 m for an elite one, who also reacts sooner,
+            pushes off harder, reaches further and blocks more of what comes through their reach. How much of the move they
+            make varies from one fake to the next, less for a better marker. They never give up the force side.</li>
+          <li>The marker's plan by stall count is two stages here. The marker does not read the cutter unless the mark is
+            set to shift.</li>
           <li>Height isn't modelled: no high releases over the marker, no low ones under their hands.</li>
           <li>The thrower waits for the cut before throwing, so the first second or so is looking and pivoting only. After
             that they throw as soon as a throw looks as good as the setting says: a thrower who settles for less throws sooner

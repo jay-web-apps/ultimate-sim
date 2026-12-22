@@ -32,7 +32,8 @@ export function defaultTeam(name) {
   return {
     name,
     offense: { set: 'vertical' },
-    defense: { type: 'man', force: 'forehand', stance: 'level', mark: 'balanced' },
+    // mark: where the marker stands. markPlan: later stages, [{from: stall count, mark}] in order.
+    defense: { type: 'man', force: 'forehand', stance: 'level', mark: 'balanced', markPlan: [] },
     // 0..1, 0.5 = average. Every player on the team for now (per player later).
     skills: { mark: 0.5, brk: 0.5 },
   };

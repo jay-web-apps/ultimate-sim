@@ -4,7 +4,8 @@
 //   markskill=0.5  break=0.5     the marker's and the thrower's skill, 0..1
 //   covered=1        a defender on the cutter
 //   takes=0.8        the thrower throws a pass they rate at least this likely
-//   mark=balanced    one marking stance only (default: all four)
+//   mark=balanced    one marking stance only (default: all four, then the two-stage plans)
+//   then=around at=4 with mark=: from that stall count the marker changes to this stance
 //   skills=1         also a table of skill against skill, for the balanced mark
 //   log=1            print the first 30 reps of the first row
 // For each marking stance: how the reps ended, which break was thrown, how
@@ -21,10 +22,11 @@ const tables = tableFor({ windSpeed: 0, windDir: 0 }, 1, 30);
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '–');
 const pad = (s, n) => String(s).padEnd(n);
 
-function run(mark, markskill, brk, log) {
+function run(mark, markskill, brk, log, plan) {
   const cfg = defaultBreakConfig();
   cfg.seed = 500;
   cfg.teams[1].defense.mark = mark;
+  cfg.teams[1].defense.markPlan = plan || [];
   cfg.teams[1].defense.force = opt.force || 'forehand';
   cfg.teams[1].skills.mark = markskill;
   cfg.teams[0].skills.brk = brk;
@@ -51,10 +53,20 @@ const ms = Number(opt.markskill ?? 0.5);
 const bs = Number(opt.break ?? 0.5);
 console.log(`Break-mark drill, ${reps} reps a row, force ${opt.force || 'forehand'}, marker ${ms}, thrower ${bs}${opt.covered === '1' ? ', cutter covered' : ''}`);
 console.log(head);
-const stances = opt.mark ? [opt.mark] : Object.keys(MARK_STANCES);
-stances.forEach((k, i) => console.log(row(MARK_STANCES[k].label, run(k, ms, bs, opt.log === '1' && i === 0))));
+const short = { balanced: 'balanced', around: 'around', io: 'inside-out', shift: 'shift' };
+if (opt.mark && opt.then) {
+  const at = Number(opt.at ?? 4);
+  console.log(row(`${short[opt.mark]}, ${short[opt.then]} from ${at}`, run(opt.mark, ms, bs, opt.log === '1', [{ from: at, mark: opt.then }])));
+} else {
+  const stances = opt.mark ? [opt.mark] : Object.keys(MARK_STANCES);
+  stances.forEach((k, i) => console.log(row(MARK_STANCES[k].label, run(k, ms, bs, opt.log === '1' && i === 0))));
+  if (!opt.mark)
+    for (const [a, b] of [['io', 'around'], ['around', 'io']])
+      for (const at of [2, 3, 4, 5]) console.log(row(`${short[a]}, ${short[b]} from ${at}`, run(a, ms, bs, false, [{ from: at, mark: b }])));
+}
 if (opt.skills === '1') {
-  console.log('\nBalanced mark, skill against skill');
+  console.log('\nSkill against skill, the marker on the inside-out and then on the around from stall 4');
   console.log(head);
-  for (const [m, ml] of Object.entries(SKILL_LEVELS)) for (const [b, bl] of Object.entries(SKILL_LEVELS)) console.log(row(`${ml} mark, ${bl} thrower`, run('balanced', Number(m), Number(b), false)));
+  const lv = Object.entries(SKILL_LEVELS).sort((a, b) => a[0] - b[0]);
+  for (const [m, ml] of lv) for (const [b, bl] of lv) console.log(row(`${ml} mark, ${bl} thrower`, run('io', Number(m), Number(b), false, [{ from: 4, mark: 'around' }])));
 }

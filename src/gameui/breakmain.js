@@ -7,11 +7,11 @@ import { defaultBreakConfig } from '../game/breakdrill.js';
 import { GameRenderer } from './render.js';
 
 const $ = (id) => document.getElementById(id);
-const KEY = 'ultimate-break-drill-v1';
+const KEY = 'ultimate-break-drill-v2';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // ---- settings ----------------------------------------------------------------
-let S = { force: 'forehand', mark: 'balanced', markskill: 0.5, brk: 0.5, covered: false, stance: 'level', takes: 0.8, speed: 0.5, view: 'cut', seed: 1, opts: { cone: true, look: true, target: true, numbers: false } };
+let S = { force: 'forehand', mark: 'io', markAt: 4, markThen: 'around', markskill: 0.5, brk: 0.5, covered: false, stance: 'level', takes: 0.8, speed: 0.5, view: 'cut', seed: 1, opts: { cone: true, look: true, target: true, numbers: false } };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved) S = { ...S, ...saved, opts: { ...S.opts, ...(saved.opts || {}) } };
@@ -32,6 +32,8 @@ const fill = (sel, items, value) => {
 const levels = Object.fromEntries(Object.entries(SKILL_LEVELS).map(([k, label]) => [k, { label }]));
 fill($('force'), FORCES, S.force);
 fill($('mark'), MARK_STANCES, S.mark);
+fill($('markThen'), MARK_STANCES, S.markThen);
+$('markAt').value = String(S.markAt);
 fill($('markskill'), levels, String(S.markskill));
 fill($('brk'), levels, String(S.brk));
 fill($('stance'), MAN_STANCES, S.stance);
@@ -47,6 +49,9 @@ $('oNumbers').checked = S.opts.numbers;
 function readSettings() {
   S.force = $('force').value;
   S.mark = $('mark').value;
+  S.markAt = Number($('markAt').value) || 0;
+  S.markThen = $('markThen').value;
+  $('markThen').disabled = !S.markAt;
   S.markskill = Number($('markskill').value) || 0.5;
   S.brk = Number($('brk').value) || 0.5;
   S.covered = $('covered').value === '1';
@@ -64,6 +69,7 @@ function config() {
   cfg.seed = S.seed;
   cfg.teams[1].defense.force = S.force;
   cfg.teams[1].defense.mark = S.mark;
+  cfg.teams[1].defense.markPlan = S.markAt ? [{ from: S.markAt, mark: S.markThen }] : [];
   cfg.teams[1].defense.stance = S.stance;
   cfg.teams[1].skills.mark = S.markskill;
   cfg.teams[0].skills.brk = S.brk;
@@ -136,7 +142,8 @@ function status(s) {
   }
   const side = (sd) => ((sd > 0) === (S.force === 'forehand') ? 'inside-out' : 'around');
   let st = `Rep ${s.drill.reps + (s.phase === 'score' ? 0 : 1)}`;
-  if (s.phase === 'live' && s.show) st += ` · ${s.show.fake ? 'faking the' : 'lined up for the'} ${side(s.show.side)}`;
+  if (s.phase === 'live' && s.marking) st += ` · marker ${MARK_STANCES[s.marking].short}`;
+  if (s.phase === 'live' && s.show) st += ` · thrower ${s.show.fake ? 'faking the' : 'lined up for the'} ${side(s.show.side)}`;
   else if (s.phase === 'flight') st += ' · thrown';
   $('status').textContent = st;
 }

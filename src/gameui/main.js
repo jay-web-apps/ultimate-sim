@@ -42,6 +42,10 @@ for (const fs of document.querySelectorAll('.teamset')) {
   fill(fs.querySelector('[data-k="force"]'), FORCES, t.defense.force);
   fill(fs.querySelector('[data-k="stance"]'), MAN_STANCES, t.defense.stance);
   fill(fs.querySelector('[data-k="mark"]'), MARK_STANCES, t.defense.mark);
+  const stage = (t.defense.markPlan || [])[0];
+  fill(fs.querySelector('[data-k="markThen"]'), MARK_STANCES, stage ? stage.mark : 'around');
+  fs.querySelector('[data-k="markAt"]').value = String(stage ? stage.from : 0);
+  fs.querySelector('[data-k="markThen"]').disabled = !stage;
   const levels = Object.fromEntries(Object.entries(SKILL_LEVELS).map(([k, label]) => [k, { label }]));
   fill(fs.querySelector('[data-k="markskill"]'), levels, String(t.skills.mark));
   fill(fs.querySelector('[data-k="brk"]'), levels, String(t.skills.brk));
@@ -66,6 +70,9 @@ function readSettings() {
     t.defense.force = fs.querySelector('[data-k="force"]').value;
     t.defense.stance = fs.querySelector('[data-k="stance"]').value;
     t.defense.mark = fs.querySelector('[data-k="mark"]').value;
+    const at = Number(fs.querySelector('[data-k="markAt"]').value) || 0;
+    t.defense.markPlan = at ? [{ from: at, mark: fs.querySelector('[data-k="markThen"]').value }] : [];
+    fs.querySelector('[data-k="markThen"]').disabled = !at;
     t.skills.mark = Number(fs.querySelector('[data-k="markskill"]').value) || 0.5;
     t.skills.brk = Number(fs.querySelector('[data-k="brk"]').value) || 0.5;
   }
