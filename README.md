@@ -9,8 +9,8 @@ Headless experiments: `node tools/batch.mjs 40 [wind=15 winddir=180 gust=0.2 rai
 
 ## The 7-on-7 game (`game.html`)
 
-A second page, separate from the drill: two AI teams play a full game on the whole field. So far: a vertical stack against
-person-to-person defense; the force, the covering stance and the mark (where the marker stands, and how good the teams
+A second page, separate from the drill: two AI teams play a full game on the whole field. So far: an offensive set
+(vertical, horizontal or side stack, or one made in the set workshop) against person-to-person defense; the force, the covering stance and the mark (where the marker stands, and how good the teams
 are at marking and at breaking it) set per team and changeable mid-game; points start with a pull. It uses
 the drill's player physics, disc flight and contest rules, with simple decision rules on top. What is scripted and
 what emerges, the staged plan (sets, poaches, zones, people joining) and the open questions are in
@@ -23,6 +23,13 @@ pivots to line up a release, the marker shuffles to stop it, and the throw comes
 beats the marker back. Settings for the force, the mark and a change of mark at a stall count, both skills and how
 good a look the thrower waits for.
 Check it with `node tools/breakdrill.mjs 400`.
+
+### The set workshop (`set.html`)
+
+Where an offense is built. A set is six positions; each has a place to stand and an ordered list of named cuts (the
+one it wants, then its counters). The page runs one possession of the set over and over from a start you choose,
+shows which options get thrown to and how often they work, and lets you drag positions and cut spots on the field.
+Sets saved there can be run by either team in the game. Check it with `node tools/setdrill.mjs 300`.
 
 ## Deploying
 Pushing to `main` redeploys the site. Run `node tools/stamp.mjs` before committing: it stamps a new version, and pages still running older files then show a "newer version available" banner whose Refresh button re-downloads every file. (GitHub Pages lets browsers keep files for 10 minutes.) The running version shows next to the rep number.

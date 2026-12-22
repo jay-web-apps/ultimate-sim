@@ -3,6 +3,7 @@
 // the snapshots that come back.
 import { VERSION } from '../version.js';
 import { OFFENSE_SETS, MAN_STANCES, FORCES, SKILL_LEVELS, defaultGameConfig, fillTeam } from '../game/sets.js';
+import { BOOK_KEY, fillSet } from '../game/playbook.js';
 import { MARK_STANCES } from '../game/mark.js';
 import { GameRenderer } from './render.js';
 
@@ -30,6 +31,22 @@ const save = () => {
   }
 };
 
+// Sets saved in the set workshop, {name: set}: offered to either team as "saved:<name>".
+let book = {};
+try {
+  const b = JSON.parse(localStorage.getItem(BOOK_KEY) || '{}');
+  if (b && typeof b === 'object') book = b;
+} catch {
+  // unreadable: no saved sets
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// The team's offense as the game wants it: a preset's name, or a saved set handed over whole.
+function setOffense(t, v) {
+  const saved = v.startsWith('saved:') ? book[v.slice(6)] : null;
+  t.offense.set = saved || OFFENSE_SETS[v] ? v : 'vertical';
+  t.offense.custom = saved ? fillSet(saved) : null;
+}
+
 const fill = (sel, items, value) => {
   sel.innerHTML = Object.entries(items).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
   sel.value = value;
@@ -37,8 +54,12 @@ const fill = (sel, items, value) => {
 for (const fs of document.querySelectorAll('.teamset')) {
   const t = S.teams[Number(fs.dataset.team)];
   fs.querySelector('[data-k="name"]').value = t.name;
+  setOffense(t, t.offense.set || 'vertical'); // a saved set is read afresh: it may have been edited or deleted
   fill(fs.querySelector('[data-k="set"]'), OFFENSE_SETS, t.offense.set);
-  fs.querySelector('[data-k="set"]').insertAdjacentHTML('beforeend', '<option disabled>Horizontal stack (stage 4)</option>');
+  const names = Object.keys(book).sort();
+  if (names.length) fs.querySelector('[data-k="set"]').insertAdjacentHTML('beforeend', `<optgroup label="From the set workshop">${names.map((n) => `<option value="saved:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>`);
+  fs.querySelector('[data-k="set"]').value = t.offense.set;
+  fs.querySelector('[data-k="go"]').value = t.offense.go ? '1' : '0';
   fill(fs.querySelector('[data-k="force"]'), FORCES, t.defense.force);
   fill(fs.querySelector('[data-k="stance"]'), MAN_STANCES, t.defense.stance);
   fill(fs.querySelector('[data-k="mark"]'), MARK_STANCES, t.defense.mark);
@@ -66,7 +87,8 @@ function readSettings() {
   for (const fs of document.querySelectorAll('.teamset')) {
     const t = S.teams[Number(fs.dataset.team)];
     t.name = fs.querySelector('[data-k="name"]').value.trim() || base.teams[Number(fs.dataset.team)].name;
-    t.offense.set = fs.querySelector('[data-k="set"]').value;
+    setOffense(t, fs.querySelector('[data-k="set"]').value);
+    t.offense.go = fs.querySelector('[data-k="go"]').value === '1';
     t.defense.force = fs.querySelector('[data-k="force"]').value;
     t.defense.stance = fs.querySelector('[data-k="stance"]').value;
     t.defense.mark = fs.querySelector('[data-k="mark"]').value;

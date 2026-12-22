@@ -1,16 +1,8 @@
-// Offensive sets and defensive setups, as data. Distances in metres.
-// Offense: where players stand relative to the disc. `fwd` = downfield (the way
-// the offense attacks), `open` = toward the open (force) side.
+// Defensive setups and a team's settings, as data. Distances in metres.
 import { YD } from '../core/config.js';
 
-export const OFFENSE_SETS = {
-  vertical: {
-    label: 'Vertical stack',
-    handlers: 2, // the thrower and one reset; the other five stack
-    reset: { fwd: -4, open: 5 },
-    stack: { first: 10 * YD, spacing: 3 * YD },
-  },
-};
+// The offensive sets (the playbook) are in playbook.js.
+export { OFFENSE_SETS } from './playbook.js';
 
 // Man defense: where a defender stands relative to the player they cover.
 // `under` = toward the disc's end of the field (negative = deep side),
@@ -31,7 +23,9 @@ export const FORCES = {
 export function defaultTeam(name) {
   return {
     name,
-    offense: { set: 'vertical' },
+    // set: a preset's name (playbook.js). custom: a whole set from the workshop, used instead when present.
+    // go: throw-and-go switched on for a set that doesn't have it.
+    offense: { set: 'vertical', custom: null, go: false },
     // mark: where the marker stands. markPlan: later stages, [{from: stall count, mark}] in order.
     defense: { type: 'man', force: 'forehand', stance: 'level', mark: 'balanced', markPlan: [] },
     // 0..1, 0.5 = average. Every player on the team for now (per player later).

@@ -13,7 +13,8 @@ import { applyControl, steerVelocity, timeToReach } from '../core/physics.js';
 import { airLift, AIR_TIME, throwReactionOf } from '../core/contest.js';
 import { sampleAt } from '../core/flight.js';
 import { W, L, EZ, PER_TEAM, STALL_MAX, MARK_DIST, OUT_MARGIN, BODY, clamp, playerAttrs, throwerAttrs, inBounds } from './rules.js';
-import { setSpots, assignRoles, offenseTick } from './offense.js';
+import { assignRoles, offenseTick, startGo } from './offense.js';
+import { setOf, formation } from './playbook.js';
 import { defenseTick, coverSpot } from './defense.js';
 import { markSpot, markCone, showFor, markNow, stepOf, pivotSpeedOf, markReactOf, readFakeOf, NEUTRAL, UNSET_WIN, ANTICIPATE } from './mark.js';
 import { makePull } from './pull.js';
@@ -29,7 +30,7 @@ const HIST = 12; // steps of each player's past kept for defenders' delayed view
 const DWELL = 0.12; // the thrower holds the disc where they have lined it up at least this long before moving it, s
 const OFF_PIVOT = 1; // a throw this soon after the disc changed sides came off a pivot, s
 
-const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, pivots: 0, pivotThrows: 0, pivotCompletions: 0, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
+const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
 
 export class Game {
   constructor(cfg, tables) {
@@ -70,6 +71,7 @@ export class Game {
       const sk = this.cfg.teams[p.team].skills;
       p.A.mark = sk.mark;
       p.th.brk = sk.brk;
+      p.handler = p.n <= setOf(this, p.team).handlers; // the set says how many handlers a team has
     }
   }
 
@@ -142,7 +144,7 @@ export class Game {
     this.threw = null;
     this.off = [{ cutter: null, nextCutAt: 0 }, { cutter: null, nextCutAt: 0 }];
     for (const p of this.players) {
-      Object.assign(p, { vx: 0, vy: 0, air: null, down: false, downAt: 0, dive: null, stride: 0, acc: [0, 0], attempted: false, busy: false, arms: 'run', role: 'stack', slot: 0, oc: { state: 'hold' }, lastCut: -1e9, hist: [] });
+      Object.assign(p, { vx: 0, vy: 0, air: null, down: false, downAt: 0, dive: null, stride: 0, acc: [0, 0], attempted: false, busy: false, arms: 'run', role: 'stack', pos: 0, oc: { state: 'hold' }, lastCut: -1e9, hist: [] });
     }
     if (this.cfg.start === 'brick') this.setAtBrick(receiving);
     else this.lineUp(receiving);
@@ -158,21 +160,29 @@ export class Game {
   setAtBrick(receiving) {
     const d = this.dir[receiving];
     const own = d > 0 ? EZ : L - EZ;
-    const ref = { x: W / 2, y: own + d * 20 * YD };
+    this.setAt(receiving, { x: W / 2, y: own + d * 20 * YD });
+    this.liveAt = this.t + 1.5;
+  }
+
+  // The offense set in its positions with the disc at `ref`, the defense on them.
+  setAt(receiving, ref) {
     this.disc = { x: ref.x, y: ref.y };
     const O = this.teamPlayers(receiving);
-    const spots = setSpots(this, receiving, ref, PER_TEAM - 2);
+    const set = setOf(this, receiving);
+    const F = formation(this, receiving, ref, set);
     O[0].x = ref.x;
     O[0].y = ref.y;
     O[0].role = 'thrower';
-    O[1].x = spots.reset.x;
-    O[1].y = spots.reset.y;
-    O[1].role = 'reset';
-    for (let i = 2; i < PER_TEAM; i++) {
-      O[i].x = spots.slots[i - 2].x;
-      O[i].y = spots.slots[i - 2].y;
-      O[i].slot = i - 2;
-    }
+    // handlers into the handler positions, everyone else in order
+    const hs = O.slice(1).filter((p) => p.handler);
+    const cs = O.slice(1).filter((p) => !p.handler);
+    set.positions.forEach((pos, i) => {
+      const p = (pos.handler ? hs.shift() || cs.shift() : cs.shift() || hs.shift()) || O[0];
+      p.x = F[i].x;
+      p.y = F[i].y;
+      p.pos = i;
+      p.role = pos.handler ? 'reset' : 'stack';
+    });
     this.holder = O[0].id;
     const stance = MAN_STANCES[this.cfg.teams[1 - receiving].defense.stance] || MAN_STANCES.level;
     for (const q of this.teamPlayers(1 - receiving)) {
@@ -181,7 +191,6 @@ export class Game {
       q.x = s.x;
       q.y = s.y;
     }
-    this.liveAt = this.t + 1.5;
   }
 
   // Both teams on their goal lines, each defender opposite the player they cover.
@@ -557,7 +566,8 @@ export class Game {
     // for drawing the follow-through: who let it go, from where, which way
     this.threw = { id: h.id, t: this.t, piv: this.piv ? { ...this.piv } : { x: 0, y: 0 }, ux: (o.Cx - h.x) / o.d, uy: (o.Cy - h.y) / o.d };
     this.pivFor = null;
-    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, side: o.side, piv, switches: this.switches, held: this.t - this.heldSince, at: this.t, ang: Math.round((Math.atan2(-(o.Cx - h.x) * this.openX(h.team), this.dir[h.team] * (o.Cy - h.y)) * 180) / Math.PI), x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.role === 'stack' ? (r.oc.state === 'cut' ? r.oc.kind : r.oc.state) : r.role };
+    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, side: o.side, piv, switches: this.switches, held: this.t - this.heldSince, at: this.t, ang: Math.round((Math.atan2(-(o.Cx - h.x) * this.openX(h.team), this.dir[h.team] * (o.Cy - h.y)) * 180) / Math.PI), x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.oc.state === 'cut' ? r.oc.kind : r.role === 'stack' ? r.oc.state : r.role, key: r.oc.state === 'cut' ? r.oc.key : null };
+    if (this.lastThrow.key && st.opts[this.lastThrow.key]) st.opts[this.lastThrow.key][1]++;
     if (!out || out.blocked) return this.turnover('block', { x: h.x, y: h.y }, out ? out.blocked : null, 'mark');
     const rng = this.rng;
     const F = { samples: out.samples, t0: this.t, target: { x: o.Cx, y: o.Cy }, thrower: h.id, receiver: r.id, team: h.team, roll: out.roll, tipped: false, mustBid: false, defReact: {}, jumpErr: {} };
@@ -572,6 +582,7 @@ export class Game {
     this.phase = 'flight';
     // the next cutter times a cut off the throw
     this.off[h.team].nextCutAt = this.t;
+    startGo(this, h, o.d, F.target);
   }
 
   // A player of the new offense is going to the disc on the ground.
@@ -598,6 +609,7 @@ export class Game {
     if (T.huck) st.huckCompletions++;
     if (T.brk) st.breakCompletions[T.brk]++;
     if (T.piv) st.pivotCompletions++;
+    if (T.key && st.opts[T.key]) st.opts[T.key][2]++;
     const from = this.players[T.from];
     const yd = Math.round((this.dir[p.team] * (s.y - T.y0)) / YD);
     this.flight = null;
@@ -735,6 +747,7 @@ export class Game {
         arms: p.id === this.holder ? (this.pending ? 'cock' : 'hold') : this.flight && p.id === this.flight.thrower && thrownAgo < 0.5 ? 'follow' : p.arms,
         role: p.team === this.offense ? p.role : 'def',
         cut: p.team === this.offense && p.oc.state === 'cut' ? p.oc.kind : null,
+        to: p.team === this.offense && p.oc.state === 'cut' && p.oc.spot ? { x: p.oc.spot.x, y: p.oc.spot.y } : null,
       })),
       stats: this.stats,
     };

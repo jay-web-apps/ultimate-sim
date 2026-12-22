@@ -5,6 +5,9 @@
 //   mark=balanced|around|io|shift   both teams' marking stance (or mark0= / mark1=)
 //   then=around at=4                from that stall count the marker changes to this stance (or then0= at0= ...)
 //   markskill=0.5  break=0.5     both teams' marking and mark-breaking skill, 0..1 (or with 0 / 1)
+//   set=vertical|horizontal|side    both teams' offensive set (or set0= / set1=)
+//   counters=0   go=1           counter cuts off; throw-and-go on (both teams)
+//   opts=1                      print how often each position's options were used
 //   start=pull|brick            how points start
 //   to=7             points to win
 //   log=1            print the first game's play-by-play
@@ -13,12 +16,15 @@
 import { tableFor } from '../src/core/flight.js';
 import { Game } from '../src/game/game.js';
 import { defaultGameConfig } from '../src/game/sets.js';
+import { OFFENSE_SETS, GO } from '../src/game/playbook.js';
 
 const args = process.argv.slice(2);
 const games = Number(args.find((a) => /^\d+$/.test(a)) || 10);
 const opt = Object.fromEntries(args.filter((a) => a.includes('=')).map((a) => a.split('=')));
 const tables = tableFor({ windSpeed: 0, windDir: 0 }, 1, 30);
 
+const optUse = {};
+let counters = 0;
 const tot = [0, 1].map(() => ({ io: 0, ioC: 0, around: 0, aroundC: 0, throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, turnovers: {} }));
 let points = 0;
 let holds = 0;
@@ -47,7 +53,16 @@ for (let g = 0; g < games; g++) {
     cfg.teams[i].skills.brk = Number(opt[`break${i}`] ?? opt.break ?? cfg.teams[i].skills.brk);
   }
   if (opt.start) cfg.start = opt.start;
-  {
+  for (const i of [0, 1]) {
+    const name = opt[`set${i}`] || opt.set || 'vertical';
+    cfg.teams[i].offense.set = name;
+    if (opt.counters != null || opt.go != null) {
+      // the preset with a switch changed: handed over whole, as the workshop does
+      const set = JSON.parse(JSON.stringify(OFFENSE_SETS[name]));
+      if (opt.counters != null) set.flow.counters = opt.counters !== '0';
+      if (opt.go === '1') set.thrower.go = { ...GO.to };
+      cfg.teams[i].offense.custom = set;
+    }
   }
   const G = new Game(cfg, tables);
   let lastEvent = 0;
@@ -85,6 +100,11 @@ for (let g = 0; g < games; g++) {
     tot[i].around += s.breaks.around;
     tot[i].aroundC += s.breakCompletions.around;
     for (const [k, v] of Object.entries(s.turnovers)) tot[i].turnovers[k] = (tot[i].turnovers[k] || 0) + v;
+    counters += s.counters;
+    for (const [k, v] of Object.entries(s.opts)) {
+      const u = (optUse[k] ??= [0, 0, 0]);
+      for (const j of [0, 1, 2]) u[j] += v[j];
+    }
   }
   for (const p of G.points) {
     points++;
@@ -101,7 +121,7 @@ const both = (k) => tot[0][k] + tot[1][k];
 const tk = (k) => (tot[0].turnovers[k] || 0) + (tot[1].turnovers[k] || 0);
 const turns = ['block', 'markBlock', 'drop', 'throwaway', 'out', 'stall'].map(tk);
 const nTurn = turns.reduce((a, b) => a + b, 0);
-console.log(`${games} games to ${opt.to || 7}, start ${opt.start || 'pull'}, mark ${opt.mark || `${opt.mark0 || 'balanced'}/${opt.mark1 || 'balanced'}`}, stance ${opt.stance || `${opt.stance0 || 'level'}/${opt.stance1 || 'level'}`}, force ${opt.force || `${opt.force0 || 'forehand'}/${opt.force1 || 'forehand'}`}`);
+console.log(`${games} games to ${opt.to || 7}, set ${opt.set || `${opt.set0 || 'vertical'}/${opt.set1 || 'vertical'}`}${opt.counters === '0' ? ', no counters' : ''}${opt.go === '1' ? ', throw-and-go' : ''}, start ${opt.start || 'pull'}, mark ${opt.mark || `${opt.mark0 || 'balanced'}/${opt.mark1 || 'balanced'}`}, stance ${opt.stance || `${opt.stance0 || 'level'}/${opt.stance1 || 'level'}`}, force ${opt.force || `${opt.force0 || 'forehand'}/${opt.force1 || 'forehand'}`}`);
 console.log(`points ${points}   wins ${wins.join('-')}   stuck ${stuck}   longest gap ${longest.toFixed(1)} s`);
 console.log(`completion       ${pct(both('completions'), both('throws'))}  (${both('completions')}/${both('throws')})`);
 console.log(`hucks (30 m+)    ${pct(both('huckCompletions'), both('hucks'))}  (${both('huckCompletions')}/${both('hucks')}), ${pct(both('hucks'), both('throws'))} of throws`);
@@ -112,3 +132,8 @@ console.log(`score per poss.  ${pct(both('goals'), both('possessions'))}`);
 console.log(`turnovers        block ${turns[0]}  hand block ${turns[1]}  drop ${turns[2]}  throwaway ${turns[3]}  out ${turns[4]}  stall ${turns[5]}`);
 console.log(`by team          ${[0, 1].map((i) => `${pct(tot[i].completions, tot[i].throws)} comp, ${tot[i].goals} goals`).join('  |  ')}`);
 console.log(`speed            ${(wall / steps).toFixed(3)} ms a step (worst ${slowest.toFixed(1)}), ${(simTime / (wall / 1000)).toFixed(0)}x real time`);
+console.log(`counter cuts     ${counters} (${(counters / points).toFixed(1)} a point)`);
+if (opt.opts) {
+  console.log('position:cut     cuts   thrown to   completed');
+  for (const [k, u] of Object.entries(optUse).sort()) console.log(`  ${k.padEnd(14)} ${String(u[0]).padStart(5)}   ${String(u[1]).padStart(5)} ${pct(u[1], u[0]).padStart(6)}   ${String(u[2]).padStart(5)} ${pct(u[2], u[1]).padStart(6)}`);
+}

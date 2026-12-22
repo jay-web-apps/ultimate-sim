@@ -110,12 +110,46 @@ Sim step average 6.4 ms, worst 74 ms (2026-12-19, after the huck fit; was 10.9 /
 
 `node tools/game.mjs [games] [key=value ...]` plays seeded games (seeds 1000+) and prints the lines below. Keys:
 `stance=level|under|deep`, `force=forehand|backhand`, `mark=balanced|around|io|shift`, `markskill=0..1`,
-`break=0..1` (each also as `stance0=` / `stance1=` etc. for one team), `start=pull|brick`, `to=7`, `log=1`.
+`break=0..1` (each also as `stance0=` / `stance1=` etc. for one team), `start=pull|brick`, `to=7`, `log=1`,
+`set=vertical|horizontal|side` (`set0=` / `set1=`), `counters=0`, `go=1`, `opts=1` (the table of cuts, thrown to
+and completed for each position's options).
 It stops and prints `STUCK` if 45 s of game time pass with no pass, turnover or goal, and throws on a NaN position.
 Run it after any change under `src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they
 share `src/core/`): checked 2026-12-22, identical.
 
-Baselines, 2026-12-22 (G3b: unsettled throws, marking skill over a wider range, marking plans). The default and
+Baselines, 2026-12-22 (G4: the playbook), 20 games a row, both teams the same, everything not named the default
+(vertical stack with counters, pull, balanced mark, level stance, forehand force, average skills). All: stuck 0.
+The default moved from the G3b row below (78.5%, 55.2%) because the vertical stack now prefers the under cut and
+counters; with `counters=0` it is close to it.
+
+| Setting | Completion | Break throws: inside-out, around, share of throws | Hucks: completed/thrown, share | Offense scores the point (clean) | Per point: throws, turnovers, s | Counters a point | Turnovers: block, hand block, drop, throwaway, out |
+|---|---|---|---|---|---|---|---|
+| default | 79.1% (1727/2184) | 141/194, 96/144, 15.5% | 36/47, 2.2% | 61.3% (30.4%) | 9.5, 1.99, 47 | 0.9 | 207, 51, 133, 59, 7 |
+| counters = 0 | 78.7% (1740/2210) | 175/223, 103/160, 17.3% | 38/54, 2.4% | 54.2% (27.6%) | 9.8, 2.09, 50 | 0 | 197, 66, 138, 67, 3 |
+| go = 1 | 80.4% (1621/2017) | 148/191, 109/133, 16.1% | 30/39, 1.9% | 57.0% (37.3%) | 8.8, 1.74, 45 | 0.8 | 184, 45, 117, 49, 1 |
+| set = horizontal | 84.1% (1257/1495) | 76/86, 161/199, 19.1% | 42/57, 3.8% | 44.1% (27.5%) | 7.1, 1.14, 39 | 3.9 | 86, 34, 91, 29, 0 |
+| set = side | 80.5% (1643/2040) | 154/190, 132/179, 18.1% | 21/34, 1.7% | 50.4% (28.1%) | 9.1, 1.77, 49 | 0.9 | 188, 49, 119, 41, 0 |
+| set0 = horizontal (against vertical) | 82.0% (1594/1944) | 131/151, 167/232, 19.7% | 52/71, 3.7% | 57.3% (34.5%) | 8.4, 1.52, 44 | 3.1 | 138, 57, 110, 45, 3 |
+| stance = under | 75.6% (1399/1850) | 82/128, 93/143, 14.6% | 57/85, 4.6% | 53.3% (26.9%) | 8.7, 2.13, 48 | 1.3 | 214, 53, 109, 73, 2 |
+| stance = deep | 79.8% (2280/2858) | 185/235, 121/177, 14.4% | 10/12, 0.4% | 48.7% (18.6%) | 12.6, 2.57, 54 | 1.4 | 234, 68, 190, 81, 7 |
+
+Still emerging: covering under sends 4.6% of throws deep, covering deep 0.4% and 12.6 throws a point.
+With `go=1`, 35 of 1542 throw-and-go runs were thrown to (2.3%), 30 completed.
+
+`node tools/setdrill.mjs [possessions] [set= counters= go= out= across= stance= force= mark=]` is the set workshop
+headless (seed 500): one possession from a start, over and over. Baselines, 2026-12-22, 300 possessions:
+
+| Set, start | Goals | Completion | Throws, s, yards a possession | Counters a possession |
+|---|---|---|---|---|
+| vertical, 45 yd out | 30% | 82% | 3.8, 19, 33 | 0.1 |
+| horizontal, 45 yd out | 48% | 83% | 3.1, 17, 39 | 2.3 |
+| side, 45 yd out | 59% | 88% | 3.3, 18, 45 | 0.3 |
+| vertical, go = 1 | 23% | 80% | 3.8, 19, 31 | 0.1 |
+| vertical, counters = 0 | 29% | 82% | 3.9, 19, 34 | 0 |
+| vertical, 15 yd out | 64% | 82% | 2.0, 11, 19 | 0.1 |
+| horizontal, 15 yd out | 81% | 89% | 1.7, 10, 20 | 0.6 |
+
+Earlier baselines, 2026-12-22 (G3b: unsettled throws, marking skill over a wider range, marking plans). The default and
 the three markskill rows are from after the fake-reading change, the others from just before it (a different run
 of random numbers; expect them to sit 1–2 points lower now). 20 games for the first row, 12 for the rest; everything not named is the default (pull, balanced mark, level stance, forehand force,
 average skills).

@@ -50,8 +50,9 @@
     </section>
 
     <aside class="panel">
-      <h1>Ultimate game lab <small>7 on 7, every player an AI · stage 3 of the plan · <a href="./">the cutting drill</a> · <a href="break.html">break the mark</a></small></h1>
-      <p class="lede">Two teams play a full game: vertical stack against person-to-person defense. The players use the drill's
+      <h1>Ultimate game lab <small>7 on 7, every player an AI · stage 4 of the plan · <a href="set.html">the set workshop</a> · <a href="break.html">break the mark</a> · <a href="./">the cutting drill</a></small></h1>
+      <p class="lede">Two teams play a full game: an offensive set (vertical, horizontal or side stack, or one you built in
+        <a href="set.html">the set workshop</a>) against person-to-person defense. The players use the drill's
         physics and disc flight; their decisions are deliberately simple. Change a team's defense or its mark while it plays and
         watch what the offense does about it. The red fan at the thrower is what the mark is taking away right now; the thrower
         pivots to line up a throw and the marker moves to stop it.</p>
@@ -62,6 +63,7 @@
           <fieldset class="teamset t0" data-team="0">
             <legend><i></i><input class="tname" data-k="name" maxlength="12" aria-label="Team 1 name" /></legend>
             <label>Offense <select data-k="set"></select></label>
+            <label>After a throw <select data-k="go"><option value="0">Stand</option><option value="1">Throw and go</option></select></label>
             <label>Defense <select data-k="dtype"><option value="man">Person to person</option><option disabled>Zone (stage 6)</option></select></label>
             <label>Force <select data-k="force"></select></label>
             <label>Covering <select data-k="stance"></select></label>
@@ -74,6 +76,7 @@
           <fieldset class="teamset t1" data-team="1">
             <legend><i></i><input class="tname" data-k="name" maxlength="12" aria-label="Team 2 name" /></legend>
             <label>Offense <select data-k="set"></select></label>
+            <label>After a throw <select data-k="go"><option value="0">Stand</option><option value="1">Throw and go</option></select></label>
             <label>Defense <select data-k="dtype"><option value="man">Person to person</option><option disabled>Zone (stage 6)</option></select></label>
             <label>Force <select data-k="force"></select></label>
             <label>Covering <select data-k="stance"></select></label>
@@ -122,9 +125,11 @@
         <ul class="plain">
           <li>The pull is one throw: as far as the arm goes, hanging, aimed at the middle. The nearest receiver catches it; out of
             bounds is played from the brick mark.</li>
-          <li>One offense (vertical stack) and one defense (person to person). Horizontal stack, poaches and zones are next stages.</li>
-          <li>Cutters follow a script: one or two go at a time, fake, then break under or deep, away from the side their defender
-            is on. Whether the cut gets open, and whether the thrower throws it, is not scripted.</li>
+          <li>One defense (person to person). Poaches and zones are later stages.</li>
+          <li>The offense runs a set: six positions, each with a place and an ordered list of cuts. A cutter takes the first
+            option their defender isn't sitting on, and goes to the next (a counter) if the defender gets ahead or no throw
+            comes. Whether a cut gets open, and whether the thrower throws it, is not scripted. The
+            <a href="set.html">set workshop</a> shows and edits all of this.</li>
           <li>The mark is a body with a reach: a throw is released a step to one side of the thrower, and is stopped if it passes
             within the marker's reach of where they stand. The thrower pivots to line up the throw they would like; the marker sees
             it a moment late and shuffles to stop it. A fake is showing one release to open the other. Height isn't modelled.

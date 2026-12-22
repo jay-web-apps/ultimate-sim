@@ -90,6 +90,12 @@ export class GameRenderer extends Renderer {
     return [this.w / 2 + (x - this.cx) * this.sc, this.h / 2 - (y - this.cam) * this.sc];
   }
 
+  // screen (CSS px) -> field
+  unP(sx, sy) {
+    if (this.wide) return [this.cx + (sy - this.h / 2) / this.sc, this.cam + (sx - this.w / 2) / this.sc];
+    return [this.cx + (sx - this.w / 2) / this.sc, this.cam - (sy - this.h / 2) / this.sc];
+  }
+
   // a field direction or velocity -> screen (x right, y down)
   V(vx, vy) {
     return this.wide ? [vy, vx] : [vx, -vy];
@@ -127,6 +133,7 @@ export class GameRenderer extends Renderer {
     if (snap.target && opts.target) this.cross(snap.target, snap.inAir);
     if (snap.look && opts.look) this.look(snap);
     if (snap.show && opts.look) this.aim(snap);
+    if (opts.cuts) this.cuts(snap);
     this.people(snap, opts);
     this.disc(snap);
   }
@@ -229,6 +236,28 @@ export class GameRenderer extends Renderer {
     g.moveTo(ax, ay);
     g.lineTo(bx, by);
     g.stroke();
+    g.setLineDash([]);
+  }
+
+  // where each cutter is going: a thin line to the spot of the cut they are on
+  cuts(snap) {
+    const g = this.g;
+    g.lineWidth = 1.5;
+    g.setLineDash([3, 4]);
+    for (const p of snap.players) {
+      if (!p.to || p.off) continue;
+      const [ax, ay] = this.P(p.x, p.y);
+      const [bx, by] = this.P(p.to.x, p.to.y);
+      g.strokeStyle = 'rgba(255,255,255,0.55)';
+      g.beginPath();
+      g.moveTo(ax, ay);
+      g.lineTo(bx, by);
+      g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.6)';
+      g.beginPath();
+      g.arc(bx, by, 3, 0, Math.PI * 2);
+      g.fill();
+    }
     g.setLineDash([]);
   }
 

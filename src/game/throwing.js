@@ -7,6 +7,7 @@ import { timeToReach, dist1D } from '../core/physics.js';
 import { reachFor, throwReactionOf } from '../core/contest.js';
 import { simulateDisc, sampleAt, RELEASE_Z } from '../core/flight.js';
 import { W, L, STALL_MAX, VALUE_CFG, sigmoid, smooth } from './rules.js';
+import { setOf } from './playbook.js';
 import { markerOf, markRead, markCost, sideThreat, releasePoint, stepOf, blockOf, unsettled } from './mark.js';
 
 const FRACS = [0.2, 0.4, 0.6, 0.8];
@@ -169,31 +170,43 @@ export function evalOption(G, h, r, L0, settle = 0) {
 const LOOK_MIN = 0.5; // a look has to be at least this likely with no marker
 const LOOK_STICK = 0.04;
 const SETTLES = [0.15, 0.3, 0.45]; // longer sets the thrower weighs when a release would be unsettled, s
+const LOOK_PREF = 0.04; // how much the first position in the thrower's order of preference is favoured, in value
 export function bestOption(G) {
   const h = G.players[G.holder];
+  // The set's order of preference among positions: a nudge between throws that are about as good, not a script.
+  const set = setOf(G, h.team);
+  const looks = set.thrower.looks;
+  const biasOf = (r) => {
+    if (!looks.length) return 0;
+    const i = looks.indexOf((set.positions[r.pos] || {}).id);
+    return i < 0 ? 0 : LOOK_PREF * (1 - i / looks.length);
+  };
   let best = null;
   let look = null;
   let kept = null;
   for (const r of G.teamPlayers(h.team)) {
     if (r === h || r.down || r.air) continue;
     const running = Math.hypot(r.vx, r.vy) >= 2.5;
+    const bias = biasOf(r);
     for (const L0 of running ? LEADS : [0]) {
       const o = evalOption(G, h, r, L0);
       if (!o) continue;
-      if (!best || o.pref > best.pref) best = o;
+      o.bias = bias;
+      if (!best || o.pref + bias > best.pref + best.bias) best = o;
       // straight off a pivot it would be wild: is it better to set first (the marker gets that long too)?
       if (o.u > 0.02)
         for (const st of SETTLES) {
           const w = evalOption(G, h, r, L0, st);
-          if (w && w.pref > best.pref) best = w;
+          if (w) w.bias = bias;
+          if (w && w.pref + bias > best.pref + best.bias) best = w;
           if (!w || w.u < 0.02) break;
         }
       if (o.pOpen < LOOK_MIN) continue;
-      if (!look || o.evOpen > look.evOpen) look = o;
+      if (!look || o.evOpen + bias > look.evOpen + look.bias) look = o;
       if (r.id === G.lookTo && (!kept || o.evOpen > kept.evOpen)) kept = o;
     }
   }
-  if (kept && kept.evOpen > look.evOpen - LOOK_STICK) look = kept;
+  if (kept && kept.evOpen + kept.bias > look.evOpen + look.bias - LOOK_STICK) look = kept;
   return { best, look };
 }
 

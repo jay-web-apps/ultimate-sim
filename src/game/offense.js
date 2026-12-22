@@ -1,77 +1,103 @@
-// Offense AI for the 7-on-7 game. Deliberately simple: a set says where
-// players stand relative to the disc; one cutter goes at a time, fakes one way
-// and breaks the other (away from the side their defender is on); a cutter who
-// isn't thrown to clears back to the stack; the reset gets open late in the count.
+// Offense AI for the 7-on-7 game. It runs a set from the playbook
+// (src/game/playbook.js): six positions for the players without the disc, each
+// with a place to stand and an ordered list of options (named cuts to a spot).
+//
+// What is a rule here: where the positions are, whose turn it is, the shape of
+// a cut (a fake toward the next option, then the run to the spot), and when a
+// cut counts as taken away. What is not: whether a cut gets open, whether it is
+// thrown, whether the counter works.
 import { steerArrive, steerVelocity, applyControl } from '../core/physics.js';
-import { OFFENSE_SETS } from './sets.js';
+import { CUTS, GO, setOf, spotOf, formation } from './playbook.js';
 import { W, L, clamp } from './rules.js';
 
-const RESET_FROM = 4.5; // stall count at which the reset starts working to get open
-const NEXT_CUT = 1.7; // the next cutter goes this long after the last one, s
-const MAX_CUTTING = 2; // cutters on the move at once
-const IN = 4; // cuts aim no closer to a sideline than this, m
+const IN = 4; // cuts aim no closer to a line than this, m
+const CROWD = 7; // an option is off while a teammate is cutting to a spot this close, m
+const TAKEN = [0.6, 1.8]; // at the start of a cut: off if the defender is this much nearer the spot (drawn each time), m
+const AHEAD = 1.5; // during a cut: countered if the defender is this much nearer the spot, m
+const COUNTER_AFTER = 0.7; // ...at least this long into the run, s
+const OUT_OF_TURN = 3; // a player with no option on waits this long for another turn, s
 
-// Where the set puts the reset and the stack, with the disc at `ref`.
-export function setSpots(G, team, ref, nStack) {
-  const set = OFFENSE_SETS[G.cfg.teams[team].offense.set] || OFFENSE_SETS.vertical;
-  const d = G.dir[team];
-  const ox = G.openX(team);
-  // The reset: behind the disc on the open side, or the other side if there's no room.
-  let side = ox;
-  if (ref.x + ox * set.reset.open < 2 || ref.x + ox * set.reset.open > W - 2) side = -ox;
-  const reset = { x: ref.x + side * set.reset.open, y: clamp(ref.y + d * set.reset.fwd, 1.5, L - 1.5), side };
-  // The stack: up the middle of the field, pulled a little toward the disc,
-  // squeezed up when the back of the end zone is close.
-  const stackX = clamp(W / 2 + 0.35 * (ref.x - W / 2), W / 2 - 7, W / 2 + 7);
-  const back = d > 0 ? L - 3 : 3;
-  const room = d * (back - ref.y);
-  const first = Math.min(set.stack.first, Math.max(3, room - 4 * 1.5));
-  const spacing = nStack > 1 ? clamp((room - first) / (nStack - 1), 1.5, set.stack.spacing) : 0;
-  const slots = [];
-  for (let i = 0; i < nStack; i++) slots.push({ x: stackX, y: ref.y + d * (first + i * spacing) });
-  return { reset, slots, stackX };
-}
+const hyp = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const cutSpot = (s) => ({ x: clamp(s.x, IN, W - IN), y: clamp(s.y, IN, L - IN) });
 
-// Who is the thrower, who is the reset, who stacks (and in what order). Called
-// whenever a new player has, or is about to pick up, the disc.
+// Who is the thrower and who is in which position. Called whenever a new player
+// has, or is about to pick up, the disc. Handlers go to the handler positions;
+// everyone else to whichever position is nearest (least running in total).
 export function assignRoles(G) {
   const team = G.offense;
-  const d = G.dir[team];
+  const set = setOf(G, team);
   const ref = G.ref();
   const tid = G.holder ?? G.picker ?? (G.flight ? G.flight.receiver : null);
   const others = G.teamPlayers(team).filter((p) => p.id !== tid);
-  const spots = setSpots(G, team, ref, others.length - 1);
-  // the handler nearest the reset spot; anyone, if no handler is near
-  let reset = null;
-  let bd = Infinity;
-  for (const p of others) {
-    const dd = Math.hypot(p.x - spots.reset.x, p.y - spots.reset.y) + (p.handler ? 0 : 12);
-    if (dd < bd) {
-      bd = dd;
-      reset = p;
+  const F = formation(G, team, ref, set);
+  const where = new Map(); // player -> position index
+  const free = new Set(others);
+  const open = [];
+  set.positions.forEach((pos, i) => {
+    if (!pos.handler) return open.push(i);
+    let best = null;
+    let bd = Infinity;
+    for (const p of free) {
+      const dd = hyp(p, F[i]) + (p.handler ? 0 : 12);
+      if (dd < bd) {
+        bd = dd;
+        best = p;
+      }
     }
-  }
-  const T = G.off[team];
+    if (!best) return open.push(i);
+    where.set(best, i);
+    free.delete(best);
+  });
+  // the rest: try every way of sharing the positions out
+  const rest = [...free];
+  const n = Math.min(rest.length, open.length);
+  let bestCost = Infinity;
+  let bestPerm = null;
+  const perm = [];
+  const used = new Array(open.length).fill(false);
+  const walk = (k, cost) => {
+    if (cost >= bestCost) return;
+    if (k === n) {
+      bestCost = cost;
+      bestPerm = [...perm];
+      return;
+    }
+    for (let j = 0; j < open.length; j++) {
+      if (used[j]) continue;
+      used[j] = true;
+      perm[k] = j;
+      walk(k + 1, cost + hyp(rest[k], F[open[j]]));
+      used[j] = false;
+    }
+  };
+  walk(0, 0);
+  for (let k = 0; k < n; k++) where.set(rest[k], open[bestPerm[k]]);
+
   for (const p of G.teamPlayers(team)) {
     const was = p.role;
-    p.role = p.id === tid ? 'thrower' : p === reset ? 'reset' : 'stack';
-    // a cut in progress carries on unless the player's job changed
-    if (p.role !== was || p.role !== 'stack') {
-      if (T.cutter === p.id) T.cutter = null;
+    const had = p.pos;
+    if (p.id === tid) {
+      p.role = 'thrower';
       p.oc = { state: 'hold' };
+      continue;
     }
+    p.pos = where.get(p) ?? 0;
+    p.role = set.positions[p.pos].handler ? 'reset' : 'stack';
+    const cutting = p.oc.state === 'cut';
+    // a cutter's cut in progress carries on (so does a throw-and-go); anyone whose job changed starts afresh
+    if (cutting && (p.oc.kind === 'go' || (p.role === 'stack' && was === 'stack'))) {
+      if (had !== p.pos) p.oc.final = true; // a different position's options now: finish this run, no counter
+    } else p.oc = { state: 'hold' };
   }
-  const stack = others.filter((p) => p !== reset).sort((a, b) => d * (a.y - b.y));
-  stack.forEach((p, i) => (p.slot = i));
 }
 
 function go(G, p, a) {
   applyControl(p, a[0], a[1], p.A, G.cfg.dt);
 }
 
-// Run the legs of a cut. A leg is {to: {x, y}} or {dir: [ux, uy]}, with a pace
-// (share of top speed) and a time it ends; `sit` = stop at the point and wait.
-// Returns false when the legs are finished.
+// Run the legs of a cut. A leg is {to: {x, y}} with a pace (share of top speed)
+// and a time it ends; `sit` = stop at the point and wait. Returns false when
+// the legs are finished.
 function runLegs(G, p) {
   const oc = p.oc;
   const A = p.A;
@@ -82,126 +108,135 @@ function runLegs(G, p) {
       continue;
     }
     const v = (leg.pace ?? 1) * A.vmax;
-    if (leg.to) {
-      const dx = leg.to.x - p.x;
-      const dy = leg.to.y - p.y;
-      const dist = Math.hypot(dx, dy);
-      if (leg.sit) {
-        go(G, p, dist < 6 ? steerArrive(p, leg.to.x, leg.to.y, A) : steerVelocity(p, (dx / dist) * v, (dy / dist) * v));
-        return true;
-      }
-      if (dist < 1.2) {
-        oc.i++;
-        continue;
-      }
-      go(G, p, steerVelocity(p, (dx / dist) * v, (dy / dist) * v));
+    const dx = leg.to.x - p.x;
+    const dy = leg.to.y - p.y;
+    const dist = Math.hypot(dx, dy);
+    if (leg.sit) {
+      go(G, p, dist < 6 ? steerArrive(p, leg.to.x, leg.to.y, A) : steerVelocity(p, (dx / dist) * v, (dy / dist) * v));
       return true;
     }
-    // a direction: don't run out of the field on it
-    const nx = p.x + leg.dir[0] * 2;
-    const ny = p.y + leg.dir[1] * 2;
-    if (nx < 1 || nx > W - 1 || ny < 1 || ny > L - 1) {
+    if (dist < 1.2) {
       oc.i++;
       continue;
     }
-    go(G, p, steerVelocity(p, leg.dir[0] * v, leg.dir[1] * v));
+    go(G, p, steerVelocity(p, (dx / dist) * v, (dy / dist) * v));
     return true;
   }
   return false;
 }
 
-// A cut from the stack: a fake one way, then the break. Under = back toward the
-// disc on the open side; deep = away downfield. The cutter goes away from the
-// side its defender is standing on.
-function startCut(G, p, ref) {
-  const team = p.team;
-  const d = G.dir[team];
-  const ox = G.openX(team);
-  const rng = G.rng;
+// Which option the player takes: the first, in order of preference, that they
+// have not tried, that has room, that no teammate is already cutting to, and
+// that their defender has not taken away. `lax` (the start of a cut): with
+// nothing clearly on, go with the first that has room anyway. -1 = none.
+function pickOption(G, p, pos, flip, ref, set, lax) {
+  const tried = p.oc.tried || [];
   const m = G.players[p.man];
-  const rel = d * (m.y - p.y); // > 0: the defender is on the deep side
-  // With the defender level, complement a teammate who is already cutting.
-  const other = G.teamPlayers(team).find((q) => q !== p && q.role === 'stack' && q.oc.state === 'cut');
-  let deep = rel < -0.4 ? true : rel > 0.4 ? false : rng() < (other ? (other.oc.kind === 'under' ? 0.7 : 0.15) : 0.3);
-  const back = d > 0 ? L - 3 : 3;
-  const fwd = d * (p.y - ref.y);
-  if (d * (back - p.y) < 14 || fwd > 32) deep = false; // no room behind, or already too far for the thrower
-  const t0 = G.t;
-  const fake = 0.4 + 0.4 * rng();
-  let legs;
-  if (deep) {
-    const to = { x: clamp(p.x + ox * (1 + 6 * rng()), IN, W - IN), y: back - d * 1 };
-    const under = { x: clamp(ref.x + ox * 8, IN, W - IN), y: ref.y + d * Math.max(3, fwd - 8) };
-    legs = [
-      { to: under, pace: 0.8, until: t0 + fake },
-      { to, pace: 1, until: t0 + fake + 3.6 },
-    ];
-  } else {
-    const to = { x: clamp(ref.x + ox * (6 + 5 * rng()), IN, W - IN), y: clamp(ref.y + d * clamp(fwd - (7 + 4 * rng()), 4, 22), 2, L - 2) };
-    legs = [
-      { dir: [0, d], pace: 0.8, until: t0 + fake },
-      { to, pace: 1, until: t0 + fake + 2.6, sit: true },
-    ];
+  const d = G.dir[p.team];
+  const taken = TAKEN[0] + (TAKEN[1] - TAKEN[0]) * G.rng();
+  const mates = G.teamPlayers(p.team);
+  let fallback = -1;
+  for (let k = 0; k < pos.options.length; k++) {
+    if (tried.includes(k)) continue;
+    const o = pos.options[k];
+    const C = CUTS[o.cut];
+    const s = cutSpot(spotOf(G, p.team, ref, set, o.to, flip));
+    const run = hyp(p, s);
+    if (run < C.room) continue;
+    if (C.maxFrom && d * (p.y - ref.y) > C.maxFrom) continue; // already too far for the thrower
+    if (mates.some((q) => q !== p && q.oc.state === 'cut' && q.oc.spot && hyp(q.oc.spot, s) < CROWD)) continue;
+    if (fallback < 0) fallback = k;
+    if (hyp(m, s) - run < -taken) continue; // the defender is sitting on it
+    return k;
   }
-  p.oc = { state: 'cut', kind: deep ? 'deep' : 'under', legs, i: 0 };
-  p.lastCut = G.t;
-  G.off[team].cutter = p.id;
-  G.off[team].nextCutAt = G.t + NEXT_CUT;
+  return lax ? fallback : -1;
 }
 
-// The reset's cut: up the line if the defender has taken away the dump behind,
-// otherwise back and away.
-function startResetCut(G, p, ref, spots) {
-  const d = G.dir[p.team];
-  const m = G.players[p.man];
-  const side = spots.reset.side;
-  const upline = d * (m.y - p.y) < 0;
-  const to = upline
-    ? { x: clamp(ref.x + side * 4, IN, W - IN), y: clamp(ref.y + d * 8, 2, L - 2) }
-    : { x: clamp(ref.x + side * 10, IN, W - IN), y: clamp(ref.y - d * 8, 2, L - 2) };
-  // a step the other way first, to move the defender
-  const fake = 0.35 + 0.2 * G.rng();
-  const away = { x: 2 * p.x - to.x, y: 2 * p.y - to.y };
-  p.oc = {
-    state: 'cut',
-    kind: upline ? 'upline' : 'back',
-    legs: [
-      { to: away, pace: 0.9, until: G.t + fake },
-      { to, pace: 1, until: G.t + fake + 2.0, sit: true },
-    ],
-    i: 0,
-  };
+// Start (or, mid-cut, switch to) an option. A first cut begins with a fake
+// toward the next option's spot: the fake and the counter are the same move.
+// Returns false if no option is on.
+function startCut(G, p, pos, flip, ref, set, counter) {
+  const k = pickOption(G, p, pos, flip, ref, set, !counter);
+  if (k < 0) return false;
+  const rng = G.rng;
+  const team = p.team;
+  const o = pos.options[k];
+  const C = CUTS[o.cut];
+  const base = spotOf(G, team, ref, set, o.to, flip);
+  const sp = C.spread || 0;
+  const spot = cutSpot({ x: base.x + sp * (2 * rng() - 1), y: base.y + 0.8 * sp * (2 * rng() - 1) });
+  const t0 = G.t;
+  const legs = [];
+  let fake = 0;
+  if (!counter) {
+    fake = C.fake[0] + (C.fake[1] - C.fake[0]) * rng();
+    const other = pos.options.length > 1 ? pos.options[(k + 1) % pos.options.length] : null;
+    // toward the counter's spot; with only one option, a step straight away from this one
+    const f = other ? cutSpot(spotOf(G, team, ref, set, other.to, flip)) : { x: 2 * p.x - spot.x, y: 2 * p.y - spot.y };
+    legs.push({ to: f, pace: other ? 0.8 : 0.9, until: t0 + fake });
+  }
+  legs.push({ to: spot, pace: 1, until: t0 + fake + C.hold, sit: C.sit });
+  const key = `${pos.id}:${o.cut}`;
+  p.oc = { state: 'cut', kind: o.cut, key, legs, i: 0, spot, runAt: t0 + fake, tried: [...(p.oc.tried || []), k], counter: !!counter };
+  p.lastCut = G.t;
+  const use = (G.stats[team].opts[key] ??= [0, 0, 0]);
+  use[0]++;
+  if (counter) G.stats[team].counters++;
+  return true;
+}
+
+// Throw-and-go: the thrower takes off as the disc leaves, for a return pass
+// (if the set says so and the throw was a short one).
+export function startGo(G, h, dist, target) {
+  const set = setOf(G, h.team);
+  const g = set.thrower.go;
+  if (!g || dist > GO.maxThrow) return;
+  // the spot is measured from where the throw is going: past the receiver, on the thrower's side of them
+  const spot = cutSpot({ x: target.x + Math.sign(h.x - target.x || 1) * g.side, y: target.y + G.dir[h.team] * g.fwd });
+  if (hyp(h, spot) < 5) return;
+  h.oc = { state: 'cut', kind: 'go', key: 'T:go', legs: [{ to: spot, pace: 1, until: G.t + GO.hold, sit: true }], i: 0, spot, runAt: G.t, tried: [], final: true };
+  const use = (G.stats[h.team].opts['T:go'] ??= [0, 0, 0]);
+  use[0]++;
 }
 
 // Move every offensive player who isn't busy with the disc. `skip` = players
 // already moved this step (going for the disc in the air).
 export function offenseTick(G, skip) {
   const team = G.offense;
+  const set = setOf(G, team);
   const T = G.off[team];
   const ref = G.ref();
-  const ox = G.openX(team);
   const mine = G.teamPlayers(team);
-  const nStack = mine.filter((p) => p.role === 'stack').length;
-  const spots = setSpots(G, team, ref, nStack);
+  const F = formation(G, team, ref, set);
   const cutting = G.phase === 'live' || (G.phase === 'flight' && G.flight.team === team && !G.flight.pull);
   const receiver = G.pending ? G.pending.to : G.flight ? G.flight.receiver : null;
+  const posOf = (p) => set.positions[p.pos] || set.positions[0];
+  const placed = (p) => p.role === 'stack' || p.role === 'reset';
 
-  // Next cutter: whoever has waited longest, the back of the stack first.
-  const cur = T.cutter != null ? G.players[T.cutter] : null;
-  if (cur && (cur.oc.state !== 'cut' || cur.role !== 'stack' || cur.id === receiver)) T.cutter = null;
-  const nCut = mine.filter((p) => p.role === 'stack' && p.oc.state === 'cut' && p.id !== receiver).length;
-  if (cutting && nCut < MAX_CUTTING && G.t >= T.nextCutAt) {
+  // Whose turn: of the positions that cut in turn, whoever has waited longest (earlier turns first).
+  let maxTurn = 0;
+  for (const pos of set.positions) if (pos.turn != null && pos.turn > maxTurn) maxTurn = pos.turn;
+  const nCut = mine.filter((p) => placed(p) && p.oc.state === 'cut' && p.oc.kind !== 'go' && p.id !== receiver && posOf(p).turn != null).length;
+  if (cutting && nCut < set.flow.most && G.t >= T.nextCutAt) {
     let best = null;
     let bs = -Infinity;
     for (const p of mine) {
-      if (p.role !== 'stack' || p.oc.state !== 'hold' || p.id === receiver || p.busy || p.down) continue;
-      const sc = Math.min(20, G.t - p.lastCut) + 0.3 * p.slot;
+      if (!placed(p) || p.oc.state !== 'hold' || p.id === receiver || p.busy || p.down) continue;
+      const pos = posOf(p);
+      if (pos.turn == null || !pos.options.length) continue;
+      const sc = Math.min(20, G.t - p.lastCut) + 0.3 * (maxTurn - pos.turn);
       if (sc > bs) {
         bs = sc;
         best = p;
       }
     }
-    if (best) startCut(G, best, ref);
+    if (best) {
+      if (startCut(G, best, posOf(best), F[best.pos].flip, ref, set, false)) T.nextCutAt = G.t + set.flow.next;
+      else {
+        best.lastCut = G.t - (20 - OUT_OF_TURN); // nothing on for them: someone else's turn
+        T.nextCutAt = G.t + 0.3;
+      }
+    }
   }
 
   for (const p of mine) {
@@ -222,36 +257,44 @@ export function offenseTick(G, skip) {
       continue;
     }
     if (p.role === 'thrower') {
-      go(G, p, steerVelocity(p, 0, 0)); // just threw it
+      // just threw it: stands, unless the set has them go
+      if (p.oc.state === 'cut' && runLegs(G, p)) continue;
+      p.oc = { state: 'hold' };
+      go(G, p, steerVelocity(p, 0, 0));
       continue;
     }
-    if (p.role === 'reset') {
-      if (p.oc.state === 'cut') {
-        if (runLegs(G, p)) continue;
-        p.oc = { state: 'hold', next: G.t + 0.4 };
-      }
-      if (G.phase === 'live' && G.stall >= RESET_FROM && G.t >= (p.oc.next || 0)) {
-        startResetCut(G, p, ref, spots);
-        runLegs(G, p);
-        continue;
-      }
-      go(G, p, steerArrive(p, spots.reset.x, spots.reset.y, A));
-      continue;
-    }
-    // the stack
+    const pos = posOf(p);
+    const home = F[p.pos] || F[0];
     if (p.oc.state === 'cut') {
+      const oc = p.oc;
+      // countered: the defender has got clearly ahead of them to the spot
+      if (set.flow.counters && !oc.final && G.t > oc.runAt + COUNTER_AFTER && p.id !== receiver) {
+        const left = hyp(p, oc.spot);
+        if (left > 3 && hyp(G.players[p.man], oc.spot) - left < -AHEAD) startCut(G, p, pos, home.flip, ref, set, true);
+      }
       if (runLegs(G, p)) continue;
-      // not thrown to: clear out on the break side, then back into the stack
-      p.oc = { state: 'clear', legs: [{ to: { x: clamp(spots.stackX - ox * 3.5, IN, W - IN), y: p.y }, pace: 0.8, until: G.t + 1.6 }], i: 0 };
-      p.lastCut = G.t;
-      if (T.cutter === p.id) T.cutter = null;
-      T.nextCutAt = Math.min(T.nextCutAt, G.t + 0.15);
+      // timed out without the disc: the next option not tried yet, or clear out
+      if (!(set.flow.counters && !p.oc.final && startCut(G, p, pos, home.flip, ref, set, true) && runLegs(G, p))) {
+        const turn = pos.turn != null && p.oc.kind !== 'go';
+        if (pos.clear && turn) {
+          const lane = spotOf(G, team, ref, set, { fwd: 0, side: pos.clear.side, from: pos.clear.from }, home.flip);
+          p.oc = { state: 'clear', legs: [{ to: { x: clamp(lane.x, IN, W - IN), y: p.y }, pace: 0.8, until: G.t + 1.6 }], i: 0 };
+        } else p.oc = { state: 'hold', next: G.t + 0.4 };
+        if (turn) {
+          p.lastCut = G.t;
+          T.nextCutAt = Math.min(T.nextCutAt, G.t + 0.15);
+        }
+      } else continue;
     }
     if (p.oc.state === 'clear') {
       if (runLegs(G, p)) continue;
       p.oc = { state: 'hold' };
     }
-    const s = spots.slots[Math.min(p.slot, spots.slots.length - 1)] || spots.reset;
-    go(G, p, steerArrive(p, s.x, s.y, A));
+    // positions that go to work late in the count (the resets)
+    if (pos.stall != null && pos.options.length && G.phase === 'live' && G.stall >= pos.stall && G.t >= (p.oc.next || 0)) {
+      if (startCut(G, p, pos, home.flip, ref, set, false) && runLegs(G, p)) continue;
+      p.oc = { state: 'hold', next: G.t + 0.4 };
+    }
+    go(G, p, steerArrive(p, home.x, home.y, A));
   }
 }

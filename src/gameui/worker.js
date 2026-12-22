@@ -5,6 +5,7 @@
 import { tableFor } from '../core/flight.js';
 import { Game } from '../game/game.js';
 import { BreakDrill, runBreakReps } from '../game/breakdrill.js';
+import { SetDrill, runSetReps } from '../game/setdrill.js';
 import { MARK_STANCES } from '../game/mark.js';
 
 let G = null;
@@ -28,10 +29,15 @@ self.onmessage = (e) => {
     // calm air for now, one arm strength: one throw table
     tables ??= tableFor({ windSpeed: 0, windDir: 0 }, 1, 30);
     gen = m.gen;
-    G = m.kind === 'break' ? new BreakDrill(m.cfg, tables) : new Game(m.cfg, tables);
+    G = m.kind === 'break' ? new BreakDrill(m.cfg, tables) : m.kind === 'set' ? new SetDrill(m.cfg, tables) : new Game(m.cfg, tables);
     sent = 0;
     acc = 0;
     post();
+  } else if (m.type === 'batch' && m.kind === 'set') {
+    // the set workshop: many possessions of the set as it stands (blocks this worker for a moment)
+    tables ??= tableFor({ windSpeed: 0, windDir: 0 }, 1, 30);
+    self.postMessage({ type: 'batch', id: m.id, reps: m.reps, s: runSetReps(m.cfg, tables, m.reps) });
+    last = performance.now();
   } else if (m.type === 'batch') {
     // the break-mark drill, many reps for each marking stance (blocks this worker for a moment)
     tables ??= tableFor({ windSpeed: 0, windDir: 0 }, 1, 30);

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const walk = (d) => readdirSync(join(root, d)).flatMap((n) => (statSync(join(root, d, n)).isDirectory() ? walk(`${d}/${n}`) : [`${d}/${n}`]));
 const version = new Date().toISOString().slice(0, 16).replace('T', ' ') + 'Z';
-const files = ['./', 'index.html', 'game.html', 'break.html', ...walk('css'), ...walk('src')];
+const files = ['./', 'index.html', 'game.html', 'break.html', 'set.html', ...walk('css'), ...walk('src')];
 writeFileSync(join(root, 'src/version.js'), `export const VERSION = '${version}';\n`);
 writeFileSync(join(root, 'version.json'), JSON.stringify({ version, files }, null, 2) + '\n');
 console.log('stamped', version, `(${files.length} files)`);

@@ -186,19 +186,83 @@ What the numbers say (`docs/TESTING.md` → Break-mark drill), average thrower a
 - Weak spot: on a wide screen the field lies sideways, so a step out is toward or away from the viewer and the body
   hides part of it. On a phone held upright the step is across the screen and reads best.
 
-### G4. Offense playbook and the set workshop (Jason: first, before zones and poaches)
+### G4. Offense playbook and the set workshop (Jason: first, before zones and poaches). Built 2026-12-22, waiting on Jason's checkpoint
 Each position gets a place to stand and an ordered list of options: the preferred cut and its backups (counters).
 How a possession flows comes from those lists, not from one hard-wired vertical-stack rule. Decided 2026-12-22:
 options are named cuts with a spot you drag; a player moves to the backup when the option is covered or has timed
-out; the thrower has a preference order, not a script; the workshop is its own page.
-- [ ] Data model in `sets.js`: positions (handlers designated), each with options `{cut, spot, when, gives way to}`.
-      The G1 vertical stack rewritten as one such set, giving the same numbers.
-- [ ] Throw-and-go as a named option for the thrower's position (Q12), set up by the pivot of stage G3.
-- [ ] A **set workshop** page (a drill): one possession from a chosen start (disc spot, force, defense), run over and
-      over, with the playbook editor beside the field. Drag positions, pick and order options, see which options
-      get used and how often each works.
-- [ ] Horizontal stack and side stack as presets built with the same editor.
-- [ ] The game page loads saved sets.
+out; the thrower has a preference order, not a script; the workshop is its own page. 2026-12-22: "go ahead with the
+playbook".
+
+**The design** (`src/game/playbook.js` holds the data and the named cuts; `offense.js` runs any set):
+- A **set** is six positions for the players without the disc, plus what the thrower does. A position has: a name,
+  handler or cutter, where it stands (metres downfield of the disc and to the open side, measured from the disc or
+  from the middle of the field), when it goes to work (its turn in the cutting order, or from a stall count), and
+  its options in order of preference.
+- An **option** is a named cut (under, deep, break-side under, up the line, back, swing, in) and the spot it goes
+  to. The name sets how long the cut lasts, whether the cutter waits at the spot, and the fake. The fake goes toward
+  the next option's spot, so a fake and its counter are the same movement.
+- **Choosing**: a player takes the first option that has room, is not where a teammate is already cutting to, and
+  is not taken away (their defender is clearly nearer the spot than they are). **Counter**: if the defender gets
+  clearly ahead during the cut, or the cut times out without a throw, they go to the next option they have not
+  tried; with none left they clear and go back to their place.
+- **Who is in which position** is settled each time the disc changes hands: handlers to the handler positions,
+  everyone else to whichever position is nearest (least total running).
+- **The thrower**: an optional order of positions they prefer (a small bonus when two throws are about as good;
+  never a script), and throw-and-go (Q12): after a short throw they run to a spot instead of standing.
+- What is a rule: where positions are, the named cuts, the order of turns, when a cut counts as covered. What is
+  not: whether a cut is open, whether it is thrown, whether the counter works.
+
+**G4a. The engine and the presets**
+- [x] `playbook.js`: the set format, the named cuts, presets: vertical stack (the G1 rules as data), horizontal
+      stack, side stack. `sets.js` keeps defenses and team defaults.
+- [x] `offense.js` runs a set: places, assignment, turns, choosing, counters, clearing. Check that the rewrite is
+      sound: the vertical stack with counters off gives 78.7% completion, 9.8 throws and 2.09 turnovers a point
+      (G3b: 78.5%, 8.9, 1.92).
+- [x] Throw-and-go for the thrower's position (`thrower.go` in a set, or `offense.go` on a team for any set). Off in
+      the presets.
+- [x] Counts per position and option: cuts started, thrown to, completed. `tools/game.mjs set= counters= go= opts=1`.
+- [x] The game page offers the three presets and a throw-and-go switch per team. Baselines in `docs/TESTING.md`;
+      drill checks unchanged (`smoke` as before, `batch 40` 87% / 90% / 83%); break drill unchanged (80% at the
+      stall-4 plan).
+
+**G4b. The set workshop** (`set.html`, `src/game/setdrill.js`, `src/gameui/setmain.js`)
+- [x] One possession from a chosen start (how far out, where across the field, force, covering, mark), run over and
+      over. It ends at a goal, a turnover, or 45 s. `tools/setdrill.mjs` is the same thing headless.
+- [x] The editor beside the field ("Edit the set" stops the drill at the start): drag a position, drag an option's
+      spot (to the downfield edge for "as deep as the field goes"), add / remove / reorder options, handler or
+      cutter, turn or stall count or stays put, counters on or off, throw-and-go, the thrower's order, how soon the
+      next cut starts and how many cut at once.
+- [x] Which options get used and how often each works, live and from a quick run of 200 possessions.
+- [x] Sets saved in the browser under a name (`localStorage`, key `ultimate-playbook-v1`); the game page lists them
+      for either team.
+- [x] Docs, release.
+- [ ] **Checkpoint with Jason.**
+
+**What came out (2026-12-22, 20 games each, both teams the same; full table in `docs/TESTING.md`):**
+- Counters help the vertical stack a little: the receiving team scores 61% of points with them, 54% without;
+  completion 79.1% against 78.7%. About one counter a point.
+- The horizontal stack completes more (84%, 7.1 throws and 1.14 turnovers a point against 9.5 and 1.99) and throws
+  more hucks (3.8% of throws against 2.2%). The side stack sits between (80.5%); its isolated cutter is thrown to
+  on 30% of their under cuts, twice any position in the vertical stack.
+- In the workshop from 45 yd out the order is the same and wider: goals on 30% of possessions for the vertical
+  stack, 48% horizontal, 59% side stack.
+- Throw-and-go is rarely thrown to: 2.3% of the thrower's runs get the disc back, 86% of those completed. Over 20
+  games the offense is a little better with it (completion 80.4%, clean holds 37% against 30%), but in the
+  workshop from 45 yd the vertical stack scores less with it (23% against 30%). Not settled either way.
+
+**Weak spots (G4):**
+- Most cuts are never thrown to. In the horizontal stack there are 3.9 counters a point and a handler's swing cut
+  gets the disc 2% of the time: players run their lists whether or not the thrower is looking. The thrower does not
+  wait for a particular cut, and cutters do not time themselves off the thrower's eyes.
+- With both teams in the horizontal stack the receiving team scores only 44% of points, though possessions score
+  more often (47%) than in the vertical stack (34%). A turnover near your own goal line is cheap for the other
+  team; not looked into further.
+- "Taken away" is one distance test (the defender clearly nearer the spot). It does not know about the mark or a
+  poacher in the lane.
+- A set is places and lists for one start. There is no separate end-zone set, no set that changes after the first
+  pass, and the positions are filled by whoever is nearest, not by named players (G7).
+- The editor has no undo, and a set edited from a preset keeps the preset's name in the list until saved.
+- The 200-possession run takes a few seconds and the field waits while it runs (one worker).
 
 ### G5. Defensive sets and marks workshop
 - [ ] Marking plans that go by where the break threat is as well as by the stall count, with teammates calling the
