@@ -85,6 +85,7 @@ export function flightMove(G, skip) {
     if (p.busy || p.id === F.thrower) continue;
     const isDef = p.team !== F.team;
     if (isDef) {
+      if (F.pull) continue; // the pulling team can't play its own pull
       if (since < F.defReact[p.id]) continue;
       const ic = intercept(G, p, true, BLOCK_EXTRA);
       // go if there's a play to be made, or it's your player's disc
@@ -148,6 +149,7 @@ export function resolveDisc(G) {
       if (p.id === F.thrower || p.attempted) continue;
       const isDef = p.team !== F.team;
       const mine = p.id === F.receiver;
+      if (isDef && F.pull) continue;
       if (ts < (isDef ? F.defReact[p.id] : mine ? p.A.reactO : BYSTANDER_REACT)) continue;
       const diving = !!p.dive && tSim - p.dive.t0 < 0.35;
       if (p.down && !diving) continue;
@@ -178,7 +180,8 @@ export function resolveDisc(G) {
         if (G.rng() < pb) return G.turnover('block', s, p, tr.e.kind);
         if (G.rng() < 0.4) F.tipped = true;
       } else {
-        const pc = p.A.catch * tr.e.q * (1 - 0.01 * Math.max(0, spd - 14)) * (F.tipped ? 0.45 : 1) * (contested ? 0.85 : 1);
+        let pc = p.A.catch * tr.e.q * (1 - 0.01 * Math.max(0, spd - 14)) * (F.tipped ? 0.45 : 1) * (contested ? 0.85 : 1);
+        if (F.pull) pc = 1 - (1 - pc) * 0.25; // nobody near, all the time in the world
         if (G.rng() < pc) return G.complete(p, s, tr.e.kind);
         return G.turnover('drop', s, p, tr.e.kind);
       }

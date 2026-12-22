@@ -24,14 +24,14 @@ export const smooth = (x, a, b) => {
 // attributes together. `reactO` = how fast they react to a throw meant for them.
 export function playerAttrs() {
   const c = defaultAttrs('cutter');
-  return { ...defaultAttrs('defender'), catch: c.catch, reactO: c.reaction };
+  return { ...defaultAttrs('defender'), catch: c.catch, reactO: c.reaction, mark: 0.5 };
 }
 
 // The drill's thrower, with a game thrower's patience: holding the disc is
 // worth a little less than its position (any pass thrown later carries risk
 // too), and early in the count only a pass rated at least pMin is thrown.
 export function throwerAttrs() {
-  return { ...defaultConfig().thrower, pMin: 0.75, margin: -0.06 };
+  return { ...defaultConfig().thrower, pMin: 0.75, margin: -0.06, brk: 0.5 };
 }
 
 export const inBounds = (x, y) => x >= 0 && x <= W && y >= 0 && y <= L;

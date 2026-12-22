@@ -108,29 +108,47 @@ Sim step average 6.4 ms, worst 74 ms (2026-12-19, after the huck fit; was 10.9 /
 
 ## Game page (7 on 7)
 
-`node tools/game.mjs [games] [stance=level|under|deep] [force=forehand|backhand] [to=7] [log=1]` plays seeded games
-(seeds 1000+) with both teams on the same settings and prints the lines below. It stops and prints `STUCK` if 45 s
-of game time pass with no pass, turnover or goal, and throws on a NaN position. Run it after any change under
-`src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they share `src/core/`).
+`node tools/game.mjs [games] [key=value ...]` plays seeded games (seeds 1000+) and prints the lines below. Keys:
+`stance=level|under|deep`, `force=forehand|backhand`, `mark=balanced|around|io|shift`, `markskill=0..1`,
+`break=0..1` (each also as `stance0=` / `stance1=` etc. for one team), `start=pull|brick`, `to=7`, `log=1`.
+It stops and prints `STUCK` if 45 s of game time pass with no pass, turnover or goal, and throws on a NaN position.
+Run it after any change under `src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they
+share `src/core/`): checked 2026-12-22, identical.
 
-Baselines, 2026-12-21 (G1: vertical stack, man defense):
+Baselines, 2026-12-22 (G2: mark as a body, pull). 20 games for the first row, 12 for the rest; everything not named
+is the default (pull, balanced mark, level stance, forehand force, average skills).
 
-| Setting | Games | Completion | Hucks (30 m+): completed, share of throws | Offense scores the point | Per point: throws, turnovers, seconds | Goals per possession |
+| Setting | Completion | Break throws: inside-out, around (completed/thrown), share of throws | Hucks: completed, share | Offense scores the point | Per point: throws, turnovers, s | Hand blocks / all turnovers |
 |---|---|---|---|---|---|---|
-| level, forehand | 20 | 83.9% (1700/2026) | 57%, 3.8% | 64.5% | 8.8, 1.41, 45 | 41.5% |
-| under, forehand | 12 | 77.7% | 67%, 7.4% | 67.1% | 5.6, 1.26, 34 | 44.3% |
-| deep, forehand | 12 | 83.7% | 71%, 1.1% | 66.0% | 9.3, 1.52, 42 | 39.7% |
-| level, backhand | 12 | 84.0% | 54%, 2.3% | 56.5% | 8.5, 1.37, 44 | 42.3% |
+| default | 82.0% (1461/1782) | 118/150, 76/104, 14.3% | 64.5%, 4.3% | 53.1% | 7.9, 1.43, 47 | 27/324 |
+| mark = around | 82.3% | 154/197, 38/57, 23.2% | 66.7%, 4.4% | 60.7% | 7.8, 1.39, 42 | 19/195 |
+| mark = io | 81.8% | 4/6, 106/148, 14.1% | 63.6%, 4.0% | 61.0% | 8.0, 1.46, 49 | 23/199 |
+| mark = shift | 81.6% | 48/55, 102/138, 18.6% | 61.0%, 3.9% | 59.0% | 7.8, 1.43, 45 | 32/191 |
+| markskill = 0.8 | 79.3% | 40/67, 71/113, 13.5% | 55.8%, 3.9% | 51.8% | 9.5, 1.97, 59 | 57/278 |
+| break = 0.8 | 80.7% | 78/107, 62/81, 17.8% | 73.9%, 4.4% | 62.2% | 7.8, 1.52, 44 | 17/205 |
+| start = brick | 84.4% | 129/162, 74/95, 18.8% | 63.3%, 2.2% | 64.3% | 9.6, 1.49, 53 | 19/213 |
+| stance = under | 77.0% | 59/99, 43/65, 15.1% | 70.5%, 7.2% | 69.3% | 7.3, 1.68, 46 | 20/252 |
+| stance = deep | 83.6% | 78/101, 42/62, 12.2% | 73.7%, 1.4% | 58.6% | 10.0, 1.65, 50 | 21/219 |
 
-Turnovers in the 20 level games: 145 blocks, 50 hand blocks by the mark, 98 drops, 28 throwaways, 5 caught out of
-bounds, 0 stalls. No stuck plays in any run; longest gap between events 14.6 s. About 0.18 ms a step (270× real time).
+No stuck plays in any run; longest gap between events 14.7 s. About 0.17 ms a step (300× real time).
 
-Thrower's estimate against results (12 level games): all throws 82% expected, 84% actual; throws rated 90%+
-complete 92%, 80–90% complete 84%, 60–80% complete 81%; under cuts 81% expected, 89% actual; resets 92% / 94%;
-clearing players 81% / 84%; players standing or jogging in the stack 83% / 77%; deep cuts 77% / 66%.
+What to look for after a change:
+- The stance should decide the break: `mark=around` mostly inside-out, `mark=io` almost all around.
+- Under stance: about twice the hucks of level; deep stance: about a third.
+- Stronger marking: fewer breaks completed, more turnovers a point.
 
-Forehand and backhand force should be mirror images; the 8-point gap in "offense scores the point" over 12 games is
-within what seeds do (the two teams in the same run differ by as much).
+Pulls (136 in 12 games): 7.2 s in the air, 57 m, 1 out of bounds, 132 caught, 3 landed, 1 dropped; caught 15 yd
+from the goal line on average; the marker arrives about 1.0 s after the catch.
 
-Checked by hand in the browser (2026-12-21): desktop pane and 375×812 phone; whole-field and follow views; a game at
-8× with the covering stance changed mid-game; no console errors.
+Thrower's estimate against results (12 default games, 1000 throws): 82% expected, 83% actual. Rated 90%+: 89%;
+80–90%: 81%; 60–80%: 83%. By what the receiver was doing: under cut 79% expected / 87% actual; deep cut 82 / 79;
+clearing 82 / 81; standing or jogging in the stack 84 / 79; reset 93 / 88.
+
+Between-run noise: 12 games is about 140 points; "offense scores the point" moves ±6 points between seeds and the
+two teams in one run differ by as much, so compare completion and the break split, not holds, at this sample size.
+
+Checked by hand in the browser (2026-12-22): desktop pane and 375×812 phone; the pull, the fan at the thrower in
+follow and whole-field views, mark stance changed mid-game, a game at 8×, the link from the drill; no console errors.
+
+G1 baseline (2026-12-21, brick start, the old angle rule for the mark), for reference: 83.9% completion, hand
+blocks 50/326, level 3.8% hucks / under 7.4% / deep 1.1%.

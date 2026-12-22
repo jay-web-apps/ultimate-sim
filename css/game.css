@@ -113,3 +113,4 @@ ul.plain { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 
   .transport { padding: 6px 8px; gap: 6px; }
   .transport .seed { width: 100%; margin: 0; }
 }
+ol.log li.pull { color: var(--muted); }

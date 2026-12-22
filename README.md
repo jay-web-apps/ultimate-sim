@@ -9,8 +9,9 @@ Headless experiments: `node tools/batch.mjs 40 [wind=15 winddir=180 gust=0.2 rai
 
 ## The 7-on-7 game (`game.html`)
 
-A second page, separate from the drill: two AI teams play a full game on the whole field. Stage 1 is a vertical stack
-against person-to-person defense, with the force and the covering stance set per team and changeable mid-game. It uses
+A second page, separate from the drill: two AI teams play a full game on the whole field. So far: a vertical stack against
+person-to-person defense; the force, the covering stance and the mark (where the marker stands, and how good the teams
+are at marking and at breaking it) set per team and changeable mid-game; points start with a pull. It uses
 the drill's player physics, disc flight and contest rules, with simple decision rules on top. What is scripted and
 what emerges, the staged plan (sets, poaches, zones, people joining) and the open questions are in
 `docs/GAME-PLAN.md` and `docs/GAME-DECISIONS.md`. Check it with `node tools/game.mjs 20`.

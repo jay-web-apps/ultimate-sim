@@ -2,7 +2,8 @@
 // itself runs in a worker (worker.js); this page only sends commands and draws
 // the snapshots that come back.
 import { VERSION } from '../version.js';
-import { OFFENSE_SETS, MAN_STANCES, FORCES, defaultGameConfig } from '../game/sets.js';
+import { OFFENSE_SETS, MAN_STANCES, FORCES, SKILL_LEVELS, defaultGameConfig, fillTeam } from '../game/sets.js';
+import { MARK_STANCES } from '../game/mark.js';
 import { GameRenderer } from './render.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,12 +12,12 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // ---- settings ----------------------------------------------------------------
 const base = defaultGameConfig();
-let S = { teams: base.teams, gameTo: base.gameTo, seed: 1, speed: 1, view: 'auto', opts: { numbers: true, look: true, target: true, openSide: true, pauseOnGoal: false } };
+let S = { teams: base.teams, gameTo: base.gameTo, start: base.start, seed: 1, speed: 1, view: 'auto', opts: { numbers: true, look: true, target: true, openSide: true, cone: true, pauseOnGoal: false } };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved && saved.teams && saved.teams.length === 2) {
     S = { ...S, ...saved, opts: { ...S.opts, ...(saved.opts || {}) } };
-    S.teams = S.teams.map((t, i) => ({ name: t.name || base.teams[i].name, offense: { ...base.teams[i].offense, ...t.offense }, defense: { ...base.teams[i].defense, ...t.defense } }));
+    S.teams = S.teams.map(fillTeam);
   }
 } catch {
   // unreadable settings: use the defaults
@@ -40,7 +41,13 @@ for (const fs of document.querySelectorAll('.teamset')) {
   fs.querySelector('[data-k="set"]').insertAdjacentHTML('beforeend', '<option disabled>Horizontal stack (stage 2)</option>');
   fill(fs.querySelector('[data-k="force"]'), FORCES, t.defense.force);
   fill(fs.querySelector('[data-k="stance"]'), MAN_STANCES, t.defense.stance);
+  fill(fs.querySelector('[data-k="mark"]'), MARK_STANCES, t.defense.mark);
+  const levels = Object.fromEntries(Object.entries(SKILL_LEVELS).map(([k, label]) => [k, { label }]));
+  fill(fs.querySelector('[data-k="markskill"]'), levels, String(t.skills.mark));
+  fill(fs.querySelector('[data-k="brk"]'), levels, String(t.skills.brk));
 }
+$('start').value = S.start;
+$('oCone').checked = S.opts.cone;
 $('gameTo').value = String(S.gameTo);
 $('seed').value = String(S.seed);
 $('speed').value = String(S.speed);
@@ -58,12 +65,16 @@ function readSettings() {
     t.offense.set = fs.querySelector('[data-k="set"]').value;
     t.defense.force = fs.querySelector('[data-k="force"]').value;
     t.defense.stance = fs.querySelector('[data-k="stance"]').value;
+    t.defense.mark = fs.querySelector('[data-k="mark"]').value;
+    t.skills.mark = Number(fs.querySelector('[data-k="markskill"]').value) || 0.5;
+    t.skills.brk = Number(fs.querySelector('[data-k="brk"]').value) || 0.5;
   }
+  S.start = $('start').value;
   S.gameTo = Number($('gameTo').value);
   S.seed = clamp(Math.round(Number($('seed').value) || 1), 1, 99999);
   S.speed = Number($('speed').value);
   S.view = $('view').value;
-  S.opts = { numbers: $('oNumbers').checked, look: $('oLook').checked, target: $('oTarget').checked, openSide: $('oOpen').checked, pauseOnGoal: $('oPause').checked };
+  S.opts = { numbers: $('oNumbers').checked, look: $('oLook').checked, target: $('oTarget').checked, openSide: $('oOpen').checked, cone: $('oCone').checked, pauseOnGoal: $('oPause').checked };
   save();
 }
 
@@ -102,7 +113,7 @@ function newGame() {
   $('log').innerHTML = '';
   $('fatal').hidden = true;
   $('seedLabel').textContent = `game #${S.seed} · v${VERSION}`;
-  worker.postMessage({ type: 'new', gen, cfg: { seed: S.seed, dt: 0.05, gameTo: S.gameTo, teams: S.teams } });
+  worker.postMessage({ type: 'new', gen, cfg: { seed: S.seed, dt: 0.05, gameTo: S.gameTo, start: S.start, teams: S.teams } });
   worker.postMessage({ type: 'speed', speed: S.speed });
   setPlaying(true);
 }
@@ -149,9 +160,10 @@ function scoreboard(s) {
   const nm = (id) => `${S.teams[s.players[id].team].name} ${s.players[id].n}`;
   const off = S.teams[s.offense].name;
   let st = '';
-  if (s.phase === 'setup') st = `${off} receive`;
+  if (s.phase === 'setup') st = s.pull != null ? `${S.teams[1 - s.offense].name} pull to ${off}` : `${off} receive`;
+  else if (s.phase === 'flight' && s.pull != null) st = 'The pull is up';
   else if (s.phase === 'live') st = `${nm(s.holder)} has it${n ? ` · stalling ${n}` : ''}`;
-  else if (s.phase === 'flight') st = `In the air to ${nm(s.receiver)}`;
+  else if (s.phase === 'flight') st = s.receiver != null ? `In the air to ${nm(s.receiver)}` : 'In the air';
   else if (s.phase === 'pickup') st = `${nm(s.picker)} going to the disc`;
   else if (s.phase === 'score') st = 'Goal';
   else if (s.phase === 'over') st = 'Game over';
@@ -167,6 +179,8 @@ function stats(s) {
     `<thead><tr><th></th><th>${S.teams[0].name}</th><th>${S.teams[1].name}</th></tr></thead><tbody>` +
     row('Passes completed', (t) => `${t.completions}/${t.throws} · ${pct(t.completions, t.throws)}`) +
     row('Long throws (33 yd+)', (t) => `${t.huckCompletions}/${t.hucks}`) +
+    row('Breaks: inside-out', (t) => `${t.breakCompletions.io}/${t.breaks.io}`) +
+    row('Breaks: around', (t) => `${t.breakCompletions.around}/${t.breaks.around}`) +
     row('Possessions', (t) => t.possessions) +
     row('Goals per possession', (t) => pct(t.goals, t.possessions)) +
     row('Turnovers', (t) => turns(t)) +
@@ -236,7 +250,7 @@ document.querySelector('.panel').addEventListener('change', (e) => {
   if (e.target.id === 'seed') return;
   readSettings();
   // sets, defenses and the target score apply to the game in progress
-  worker.postMessage({ type: 'teams', teams: S.teams, gameTo: S.gameTo });
+  worker.postMessage({ type: 'teams', teams: S.teams, gameTo: S.gameTo, start: S.start });
   if (cur) scoreboard(cur.snap), stats(cur.snap);
 });
 document.addEventListener('keydown', (e) => {

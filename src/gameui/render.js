@@ -99,6 +99,7 @@ export class GameRenderer extends Renderer {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, this.w, this.h);
     this.field(snap, opts);
+    if (snap.cone && opts.cone) this.cone(snap);
     if (snap.target && opts.target) this.cross(snap.target, snap.inAir);
     if (snap.look && opts.look) this.look(snap);
     this.people(snap, opts);
@@ -159,6 +160,32 @@ export class GameRenderer extends Renderer {
       if (this.wide) g.rotate(-Math.PI / 2);
       g.fillText(`${opts.names[team]} score here`.toUpperCase(), 0, 0);
       g.restore();
+    }
+  }
+
+  // What the mark takes away, as a fan around the thrower: red where a throw
+  // would have to go through the marker (darker = more surely stopped), pale
+  // where it gets out. It moves as the marker moves.
+  cone(snap) {
+    const g = this.g;
+    const h = snap.players[snap.holder];
+    if (!h) return;
+    const n = snap.cone.length;
+    const R = 6.5;
+    const half = Math.PI / n;
+    const [cx, cy] = this.P(h.x, h.y);
+    for (let i = 0; i < n; i++) {
+      const t = snap.cone[i];
+      const a = 2 * half * i;
+      const [ax, ay] = this.P(h.x + R * Math.cos(a - half), h.y + R * Math.sin(a - half));
+      const [bx, by] = this.P(h.x + R * Math.cos(a + half), h.y + R * Math.sin(a + half));
+      g.fillStyle = t > 0.06 ? `rgba(190,35,25,${(0.08 + 0.4 * t).toFixed(3)})` : 'rgba(255,255,255,0.09)';
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.lineTo(ax, ay);
+      g.lineTo(bx, by);
+      g.closePath();
+      g.fill();
     }
   }
 
@@ -280,7 +307,7 @@ export class GameRenderer extends Renderer {
       g.lineTo(sx, sy - lift);
       g.stroke();
     }
-    const r = r0 * (1 + d.z / 2.2);
+    const r = r0 * (1 + Math.min(d.z, 4) / 2.2); // bigger when higher, up to a point (a pull goes very high)
     g.fillStyle = COL.disc;
     g.strokeStyle = '#333';
     g.lineWidth = 1.2;

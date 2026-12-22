@@ -87,44 +87,74 @@ point, the offense scores 65% of points. That is a loose pickup game, not club u
 result already emerges: against the *under* stance teams huck twice as much (7% of throws, 67% completed) and
 points take 5.6 throws; against the *deep* stance they almost never huck (1%) and need 9.3 throws.
 
-### G2. Offensive sets
-- [ ] Horizontal stack (3 handlers, 4 cutters across) with its own cutting pattern; side stack.
-- [ ] Per-team choice; sets as data in `sets.js` so new ones are cheap.
-- [ ] Compare sets headlessly (holds, completion) and record baselines.
+### G2. The mark, the pull, the link (Jason, 2026-12-22). Built 2026-12-22, waiting on Jason's checkpoint
+- [x] The mark as a body (`src/game/mark.js`): where the marker actually stands decides what is covered. A throw
+      is released a step out to one side of the pivot (0.75–1.25 m, longer with the thrower's *break* skill); the
+      marker stops what passes within their cover of where they stand (1.15–1.85 m, wider with their *mark* skill).
+      Through the edge of the cover a throw may be hand-blocked and is less accurate. Replaces G1's fixed angle rule.
+- [x] The marker's stance per team: balanced (40° downfield of straight out to the break side), take away the
+      around (20°), take away the inside-out (58°), or shift onto the line to the nearest break-side threat.
+      A marker more than about 3 m away covers nothing.
+- [x] The fan on the field: what the mark takes away right now, around the thrower (red), and what gets out (pale).
+- [x] Mark and break skills per team (weak / average / strong / elite), stored per player. Break throws counted,
+      inside-out and around separately.
+- [x] Pull option (the default) with the brick-mark start kept: both teams on their goal lines, a pull thrown as far
+      and as hanging as the puller's arm allows, the nearest receiver catches it; out of bounds = brick mark.
+- [x] Link from the drill page to the game.
+- [x] `tools/game.mjs` options (`mark=`, `markskill=`, `break=`, `start=`) and baselines; drill checks unchanged; docs.
+- [ ] **Checkpoint with Jason**, with Q7–Q11 for the playbook.
 
-### G3. Man defense in depth
-- [ ] Forces: forehand, backhand, home / away sideline, middle, straight up.
-- [ ] Matchups chosen by the user; stance per role (handler defenders, last back).
-- [ ] Switching on crossing cuts (optional).
+What the numbers say (`docs/TESTING.md` → Game): the stance decides which break is thrown, without any rule saying
+so. Against a mark out to the side, 78% of break throws are inside-out; against a mark squarer in front, 4%.
+Strong markers cut break throws from 78%/73% complete to 60%/63% and cost the offense half a turnover more a point.
 
-### G4. Set editor
-- [ ] Drag players to make an offensive or defensive set; name, save (browser), load; presets alongside.
+### G3. Offense playbook and the set workshop (Jason: first, before zones and poaches)
+Each position gets a place to stand and an ordered list of options: the preferred cut and its backups (counters).
+How a possession flows comes from those lists, not from one hard-wired vertical-stack rule.
+- [ ] Data model in `sets.js`: positions (handlers designated), each with options `{cut, spot, when, gives way to}`.
+      The G1 vertical stack rewritten as one such set, giving the same numbers.
+- [ ] A **set workshop** page (a drill): one possession from a chosen start (disc spot, force, defense), run over and
+      over, with the playbook editor beside the field. Drag positions, pick and order options, see which options
+      get used and how often each works.
+- [ ] Horizontal stack and side stack as presets built with the same editor.
+- [ ] The game page loads saved sets.
+- Waiting on Q7–Q11.
 
-### G5. Poachers
-- [ ] A defender's job can be a lane or a space instead of a player (off the reset, in the lane, deep help).
-- [ ] The offense's answer: the thrower already punishes an uncovered player; check it does.
+### G4. Defensive sets and marks workshop
+- [ ] Which mark to set, when, and for how long (by stall count, by field position, by who has the disc);
+      matchups; stance per role; forces (home / away, middle, straight up). Same workshop format as G3.
+- [ ] Poachers: a defender's job can be a lane or a space instead of a player.
 
-### G6. Zone defenses
-- [ ] Cup zones (3-3-1, 2-3-2) as sets of zone jobs; a simple zone offense (swing, poppers, crash).
+### G5. Zone defenses
+- [ ] Cup zones (3-3-1, 2-3-2) as sets of zone jobs; a simple zone offense.
 
-### G7. The rest of the game
-- [ ] A real pull and catching it; wind and rain (the flight model has them); per-player attributes and rosters.
+### G6. Players
+- [ ] Skills per player on both teams (speed, throwing, marking, breaking, and the rest), rosters; wind and rain.
 
-### G8. A person plays
+### G7. A person plays
 - [ ] Take over any player on this device: thumbstick, jump, dive, throw (reuse the drill's controls).
 
-### G9. People join
-- [ ] One host runs the game; others join with a link or code and each drives a player. Needs a decision on how
-      devices connect (see Q2).
+### G8. People join
+- [ ] One host runs the game; others join over the internet with a link or code and each drives a player. A free
+      relay for the connection; the argoshell account if one is needed.
 
-### G10. Strategy lab
+### G9. Strategy lab
 - [ ] Many games in a worker: compare sets and defenses, like the drill's batch.
 
 ## Known simplifications and weak spots (G1)
 
-- No pull; no fouls, picks, travels, time-outs, substitutions, fatigue, wind or rain. All 14 players identical.
-- The mark has no body. A throw within 20° of the marker's direction is hand-blocked 30% of the time, fading to
-  nothing by 55°. Hand blocks are about 15% of turnovers, which is too many: real marks get far fewer.
+- No fouls, picks, travels, time-outs, substitutions, fatigue, wind or rain. All 14 players are the same apart from
+  their team's mark and break skills.
+- The pull is one throw (the farthest, most hanging release the arm has), always aimed at the middle 6 m in front of
+  the goal line, with a direction error. No roller pulls, no choice of side. The receiving team knows at once where
+  it will land; the nearest player (a handler if it is close) catches it. Dropped pulls are rare (1 in 136).
+- The mark: the marker stands where the stance says and does not react to fakes or pivots, and the thrower doesn't
+  fake. Height isn't modelled (no high releases over the mark, no low ones under it). The marker's "cover" is one
+  number standing in for arms, feet and anticipation. "Shift" picks its threat by distance alone.
+- Hand blocks are 8% of turnovers with average marks (20% with strong ones); still probably high.
+- Break throws complete nearly as often as open-side ones (78% / 73% against 82% overall): the thrower only takes
+  the break when the window is clear, and the defenders downfield don't yet sit on the open side enough to leave
+  the break side free in the way real person defense does.
 - Players read the disc perfectly (the drill's misreads aren't in the game yet).
 - A thrower who catches going out of bounds or into the end zone just stops in bounds; no "momentum" rule.
 - Throws to players who are jogging back to the stack (not cutting) are completed 77% of the time against an
@@ -152,3 +182,7 @@ points take 5.6 throws; against the *deep* stance they almost never huck (1%) an
   stall 7.
 - Break the numbers down by what the receiver was doing (cutting under, deep, clearing, standing) and by who made
   the block (the receiver's defender, the thrower's, someone else): each pointed at a different bug.
+- A body in the way beats an angle rule. With the mark as a body plus a step-out, "around" and "inside-out" came out
+  of the geometry and so did the stance trade-off; the fixed 20–55° rule could never show either. But the first
+  numbers (cover 1.25 m against a 1 m step) gave a blocked wedge only 25° wide: print the cone as a table by throw
+  direction (a few lines of script) before trusting a geometric model.

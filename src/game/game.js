@@ -1,7 +1,8 @@
 // The 7-on-7 game: rules and state machine. Headless and deterministic (seeded
 // RNG, no DOM): runs in Node for tools/game.mjs and in a worker for the page.
 //
-// Phases:  setup -> live <-> flight;  pickup after a turnover;  score;  over.
+// Phases:  setup -> (the pull: flight -> live or pickup) -> live <-> flight;
+//          pickup after a turnover;  score;  over.
 // Team 0 and team 1 each attack +y or -y (dir); they swap ends after a goal.
 //
 // step(inputs) takes one input record per player id (for a person playing; none
@@ -13,8 +14,10 @@ import { airLift, AIR_TIME, throwReactionOf } from '../core/contest.js';
 import { sampleAt } from '../core/flight.js';
 import { W, L, EZ, PER_TEAM, STALL_MAX, MARK_DIST, OUT_MARGIN, BODY, clamp, playerAttrs, throwerAttrs, inBounds } from './rules.js';
 import { setSpots, assignRoles, offenseTick } from './offense.js';
-import { defenseTick, markSpot, coverSpot } from './defense.js';
-import { MAN_STANCES } from './sets.js';
+import { defenseTick, coverSpot } from './defense.js';
+import { markSpot, markCone, releasePoint } from './mark.js';
+import { makePull } from './pull.js';
+import { MAN_STANCES, fillTeam } from './sets.js';
 import { bestOption, accepts, release, holdValue } from './throwing.js';
 import { flightMove, resolveDisc } from './discplay.js';
 
@@ -24,11 +27,12 @@ const GET_UP = 1.2; // on the ground this long after a layout, s
 const HUCK = 30; // a throw this long counts as a huck in the stats, m
 const HIST = 12; // steps of each player's past kept for defenders' delayed view
 
-const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
+const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
 
 export class Game {
   constructor(cfg, tables) {
     this.cfg = cfg;
+    cfg.start ??= 'pull';
     this.tables = tables;
     this.rng = makeRng(cfg.seed);
     this.t = 0;
@@ -48,12 +52,23 @@ export class Game {
         });
       }
     }
+    this.setTeams(cfg.teams);
     this.dir = [1, -1];
     this.score = [0, 0];
     this.stats = [newStats(), newStats()];
     this.events = [];
     this.points = []; // one record per point played
     this.startPoint(0);
+  }
+
+  // Team settings (sets, defenses, skills) can change while the game runs.
+  setTeams(teams) {
+    this.cfg.teams = teams.map(fillTeam);
+    for (const p of this.players) {
+      const sk = this.cfg.teams[p.team].skills;
+      p.A.mark = sk.mark;
+      p.th.brk = sk.brk;
+    }
   }
 
   // ---- frames and lookups ----------------------------------------------------
@@ -107,22 +122,37 @@ export class Game {
   }
 
   // ---- a point ---------------------------------------------------------------
-  // The receiving team starts with the disc at its brick mark, both teams set.
+  // A point starts with a pull, or (cfg.start = 'brick') with the receiving
+  // team already set with the disc at its brick mark.
   startPoint(receiving) {
-    const d = this.dir[receiving];
-    const own = d > 0 ? EZ : L - EZ;
-    const ref = { x: W / 2, y: own + d * 20 * YD };
     this.offense = receiving;
-    this.disc = { x: ref.x, y: ref.y };
     this.flight = null;
     this.pending = null;
     this.picker = null;
+    this.holder = null;
+    this.pulling = null;
     this.lastBest = null;
     this.lastThrow = null;
     this.off = [{ cutter: null, nextCutAt: 0 }, { cutter: null, nextCutAt: 0 }];
     for (const p of this.players) {
       Object.assign(p, { vx: 0, vy: 0, air: null, down: false, downAt: 0, dive: null, stride: 0, acc: [0, 0], attempted: false, busy: false, arms: 'run', role: 'stack', slot: 0, oc: { state: 'hold' }, lastCut: -1e9, hist: [] });
     }
+    if (this.cfg.start === 'brick') this.setAtBrick(receiving);
+    else this.lineUp(receiving);
+    for (const p of this.players) p.prev = { x: p.x, y: p.y };
+    this.phase = 'setup';
+    this.heldSince = this.t;
+    this.ready = true;
+    this.stallStart = null;
+    this.stats[receiving].possessions++;
+    this.point = { start: this.t, receiving, throws: 0, turnovers: 0 };
+  }
+
+  setAtBrick(receiving) {
+    const d = this.dir[receiving];
+    const own = d > 0 ? EZ : L - EZ;
+    const ref = { x: W / 2, y: own + d * 20 * YD };
+    this.disc = { x: ref.x, y: ref.y };
     const O = this.teamPlayers(receiving);
     const spots = setSpots(this, receiving, ref, PER_TEAM - 2);
     O[0].x = ref.x;
@@ -140,18 +170,107 @@ export class Game {
     const stance = MAN_STANCES[this.cfg.teams[1 - receiving].defense.stance] || MAN_STANCES.level;
     for (const q of this.teamPlayers(1 - receiving)) {
       const man = this.players[q.man];
-      const s = man.id === this.holder ? markSpot(this, man) : coverSpot(this, man.x, man.y, ref, stance);
+      const s = man.id === this.holder ? markSpot(this, man, 1 - receiving) : coverSpot(this, man.x, man.y, ref, stance);
       q.x = s.x;
       q.y = s.y;
     }
-    for (const p of this.players) p.prev = { x: p.x, y: p.y };
-    this.phase = 'setup';
     this.liveAt = this.t + 1.5;
-    this.heldSince = this.t;
-    this.ready = true;
-    this.stallStart = null;
-    this.stats[receiving].possessions++;
-    this.point = { start: this.t, receiving, throws: 0, turnovers: 0 };
+  }
+
+  // Both teams on their goal lines, each defender opposite the player they cover.
+  lineUp(receiving) {
+    const d = this.dir[receiving];
+    const own = d > 0 ? EZ : L - EZ;
+    const far = d > 0 ? L - EZ : EZ;
+    const ORDER = [3, 2, 4, 1, 5, 0, 6]; // the handlers in the middle
+    this.teamPlayers(receiving).forEach((p, i) => {
+      p.x = (W * (ORDER[i] + 1)) / 8;
+      p.y = own - d * 0.5;
+    });
+    for (const q of this.teamPlayers(1 - receiving)) {
+      q.x = this.players[q.man].x;
+      q.y = far + d * 0.5;
+    }
+    const puller = this.teamPlayers(1 - receiving)[3];
+    this.pulling = { puller: puller.id };
+    this.disc = { x: puller.x, y: puller.y };
+    this.liveAt = this.t + 2;
+  }
+
+  // The pull goes up. The receiving team's nearest player gets under it; if it
+  // is coming down out of bounds they leave it and set up at the brick mark.
+  pull() {
+    const p = this.players[this.pulling.puller];
+    const rec = this.offense;
+    const d = this.dir[rec];
+    const own = d > 0 ? EZ : L - EZ;
+    const out = makePull(this, p, W / 2 + this.rng.gauss() * 3, own + d * 6);
+    const land = out.samples[out.samples.length - 1];
+    const inb = inBounds(land.x, land.y);
+    let catcher = null;
+    let bt = Infinity;
+    if (inb) {
+      for (const r of this.teamPlayers(rec)) {
+        const tt = timeToReach(r, r.A, land.x, land.y, 0, 0) - (r.handler ? 1 : 0);
+        if (tt < bt) {
+          bt = tt;
+          catcher = r;
+        }
+      }
+    }
+    const F = { samples: out.samples, t0: this.t, target: inb ? { x: land.x, y: land.y } : { x: W / 2, y: own + d * 20 * YD }, thrower: p.id, receiver: catcher ? catcher.id : null, team: rec, roll: out.roll, pull: true, tipped: false, mustBid: false, defReact: {}, jumpErr: {} };
+    for (const q of this.players) {
+      q.attempted = false;
+      F.jumpErr[q.id] = 0;
+      F.defReact[q.id] = 0;
+    }
+    this.flight = F;
+    this.pulling = null;
+    this.thrownAt = this.t;
+    this.phase = 'flight';
+    this.log('pull', `${this.name(p)} pulls`, { team: p.team });
+    assignRoles(this);
+  }
+
+  // The pull is caught, lands, or goes out.
+  pullEnd(kind, p, s) {
+    const rec = this.offense;
+    const d = this.dir[rec];
+    const own = d > 0 ? EZ : L - EZ;
+    this.flight = null;
+    if (kind === 'catch' && inBounds(s.x, s.y)) {
+      const yd = Math.round((d * (s.y - own)) / YD);
+      this.log('pull', `${this.name(p)} catches the pull${yd > 0 ? `, ${yd} yd out` : ', in their own end zone'}`, { team: rec, at: { x: s.x, y: s.y } });
+      this.holder = p.id;
+      this.heldSince = this.t;
+      this.ready = false;
+      this.stallStart = null;
+      this.phase = 'live';
+      assignRoles(this);
+      return;
+    }
+    // It came down: played where it stopped, or from the brick mark if it went out.
+    const inb = kind !== 'catch' && inBounds(s.x, s.y);
+    this.disc = inb ? { x: clamp(s.x, 0.5, W - 0.5), y: clamp(s.y, EZ, L - EZ) } : { x: W / 2, y: own + d * 20 * YD };
+    this.log('pull', inb ? 'The pull lands' : 'The pull goes out: played from the brick mark', { team: rec, at: { ...this.disc } });
+    this.sendPicker();
+  }
+
+  // The nearest player of the team on offense goes to the disc on the ground.
+  sendPicker() {
+    let best = null;
+    let bt = Infinity;
+    for (const p of this.teamPlayers(this.offense)) {
+      const tt = timeToReach(p, p.A, this.disc.x, this.disc.y, p.down || p.air ? 1 : 0, 0);
+      if (tt < bt) {
+        bt = tt;
+        best = p;
+      }
+    }
+    this.holder = null;
+    this.picker = best.id;
+    this.phase = 'pickup';
+    assignRoles(this);
   }
 
   // ---- bodies ----------------------------------------------------------------
@@ -272,8 +391,11 @@ export class Game {
 
     if (this.phase === 'setup') {
       if (this.t >= this.liveAt) {
-        this.phase = 'live';
-        this.heldSince = this.t;
+        if (this.pulling) this.pull();
+        else {
+          this.phase = 'live';
+          this.heldSince = this.t;
+        }
       }
     } else if (this.phase === 'score') {
       if (this.t >= this.resumeAt) this.afterGoal();
@@ -315,7 +437,8 @@ export class Game {
     this.point.throws++;
     const huck = o.d >= HUCK;
     if (huck) st.hucks++;
-    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.role === 'stack' ? (r.oc.state === 'cut' ? r.oc.kind : r.oc.state) : r.role };
+    if (o.brk) st.breaks[o.brk]++;
+    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, side: o.side, x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.role === 'stack' ? (r.oc.state === 'cut' ? r.oc.kind : r.oc.state) : r.role };
     if (!out || out.blocked) return this.turnover('block', { x: h.x, y: h.y }, out ? out.blocked : null, 'mark');
     const rng = this.rng;
     const F = { samples: out.samples, t0: this.t, target: { x: o.Cx, y: o.Cy }, thrower: h.id, receiver: r.id, team: h.team, roll: out.roll, tipped: false, mustBid: false, defReact: {}, jumpErr: {} };
@@ -348,11 +471,13 @@ export class Game {
 
   // ---- outcomes --------------------------------------------------------------
   complete(p, s, how) {
+    if (this.flight && this.flight.pull) return this.pullEnd('catch', p, s);
     const T = this.lastThrow;
     const st = this.stats[p.team];
     if (!inBounds(s.x, s.y)) return this.turnover('out', s, p, how);
     st.completions++;
     if (T.huck) st.huckCompletions++;
+    if (T.brk) st.breakCompletions[T.brk]++;
     const from = this.players[T.from];
     const yd = Math.round((this.dir[p.team] * (s.y - T.y0)) / YD);
     this.flight = null;
@@ -377,6 +502,8 @@ export class Game {
 
   // type: block / drop / incomplete / out / stall. by = the player who made the play.
   turnover(type, at, by, how) {
+    const pull = !!(this.flight && this.flight.pull);
+    if (pull && type === 'incomplete') return this.pullEnd('land', null, at);
     const lost = this.offense;
     const st = this.stats[lost];
     const T = this.lastThrow;
@@ -392,7 +519,7 @@ export class Game {
             ? `Hand block by ${by ? this.name(by) : 'the mark'}`
             : `Block by ${this.name(by)}${how && how !== 'stand' ? ` (${how})` : ''}`
           : type === 'drop'
-            ? `Drop by ${this.name(by)}${how && how !== 'stand' ? ` (${how})` : ''}`
+            ? `${pull ? 'Dropped pull' : 'Drop'} by ${this.name(by)}${how && how !== 'stand' ? ` (${how})` : ''}`
             : type === 'out'
               ? `Caught out of bounds by ${this.name(by)}`
               : `Throwaway by ${T ? this.name(this.players[T.from]) : team}`;
@@ -405,21 +532,10 @@ export class Game {
     this.holder = null;
     this.stallStart = null;
     this.lastBest = null;
-    let best = null;
-    let bt = Infinity;
-    for (const p of this.teamPlayers(this.offense)) {
-      const tt = timeToReach(p, p.A, this.disc.x, this.disc.y, p.down || p.air ? 1 : 0, 0);
-      if (tt < bt) {
-        bt = tt;
-        best = p;
-      }
-    }
-    this.picker = best.id;
-    this.phase = 'pickup';
     this.off[this.offense] = { cutter: null, nextCutAt: this.t + 0.5 };
     for (const p of this.teamPlayers(this.offense)) p.oc = { state: 'hold' };
     this.stats[this.offense].possessions++;
-    assignRoles(this);
+    this.sendPicker();
   }
 
   afterGoal() {
@@ -438,7 +554,17 @@ export class Game {
     if (this.flight) return sampleAt(this.flight.samples, this.t - this.flight.t0);
     if (this.holder != null) {
       const h = this.players[this.holder];
+      if (this.pending) {
+        // wound up on the side it will be released from
+        const o = this.pending;
+        const [x, y] = releasePoint(h, (o.Cx - h.x) / o.d, (o.Cy - h.y) / o.d, o.side, 0.6);
+        return { x, y, z: 1.0 };
+      }
       return { x: h.x + 0.35 * this.openX(h.team), y: h.y, z: 1.0 };
+    }
+    if (this.pulling) {
+      const p = this.players[this.pulling.puller];
+      return { x: p.x + 0.35, y: p.y, z: 1.0 };
     }
     return { x: this.disc.x, y: this.disc.y, z: 0.02 };
   }
@@ -458,6 +584,9 @@ export class Game {
       picker: this.picker,
       disc: this.discNow(),
       inAir: !!this.flight,
+      pull: this.pulling ? this.pulling.puller : this.flight && this.flight.pull ? this.flight.thrower : null,
+      // how open each direction is past the mark (see mark.js)
+      cone: this.holder != null && this.phase === 'live' ? markCone(this, this.players[this.holder]) : null,
       target: this.flight ? this.flight.target : this.pending ? { x: this.pending.Cx, y: this.pending.Cy } : null,
       receiver: this.flight ? this.flight.receiver : this.pending ? this.pending.to : null,
       look: this.lastBest && this.phase === 'live' && !this.pending ? { to: this.lastBest.to, p: this.lastBest.p, x: this.lastBest.Cx, y: this.lastBest.Cy } : null,

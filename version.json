@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-22 04:58Z",
+  "version": "2026-12-22 05:53Z",
   "files": [
     "./",
     "index.html",
@@ -19,7 +19,9 @@
     "src/game/defense.js",
     "src/game/discplay.js",
     "src/game/game.js",
+    "src/game/mark.js",
     "src/game/offense.js",
+    "src/game/pull.js",
     "src/game/rules.js",
     "src/game/sets.js",
     "src/game/throwing.js",

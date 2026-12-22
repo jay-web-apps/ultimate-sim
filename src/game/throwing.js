@@ -7,7 +7,7 @@ import { timeToReach, dist1D } from '../core/physics.js';
 import { reachFor, throwReactionOf } from '../core/contest.js';
 import { simulateDisc, sampleAt, RELEASE_Z } from '../core/flight.js';
 import { W, L, STALL_MAX, VALUE_CFG, sigmoid, smooth } from './rules.js';
-import { MARK_OFF } from './defense.js';
+import { markerOf, markRead, markCost, sideThreat, releasePoint, stepOf, blockOf } from './mark.js';
 
 const FRACS = [0.2, 0.4, 0.6, 0.8];
 const FIRM = 15; // a firm pass's average speed, m/s
@@ -24,34 +24,6 @@ const MISSES = [
   [0, 1.6, 0.15],
 ];
 const SPEED_ERR = 1.0; // release-speed error as a share of aim error / distance (as in the drill)
-// The mark: a throw straight at the marker is hand-blocked MARK_BLOCK of the
-// time; the chance falls to nothing by MARK_WIDE degrees away from them. The
-// thrower respects the mark more than that (MARK_RESPECT): a throw squeezed
-// past a marker is also a worse throw.
-export const MARK_BLOCK = 0.3;
-const MARK_RESPECT = 0.55;
-const MARK_NEAR = 20;
-const MARK_WIDE = 55;
-
-export function markerOf(G, h) {
-  const m = G.players[h.man]; // man defense is symmetric: my defender is the player I'd cover
-  if (!m || m.down || Math.hypot(m.x - h.x, m.y - h.y) > MARK_OFF + 1.2) return null;
-  return m;
-}
-
-// 0..1: how much a throw from h toward (Cx, Cy) goes through the marker.
-export function markThreat(G, h, Cx, Cy) {
-  const m = markerOf(G, h);
-  if (!m) return 0;
-  const ax = Cx - h.x;
-  const ay = Cy - h.y;
-  const bx = m.x - h.x;
-  const by = m.y - h.y;
-  const c = (ax * bx + ay * by) / ((Math.hypot(ax, ay) || 1) * (Math.hypot(bx, by) || 1));
-  const ang = (Math.acos(Math.max(-1, Math.min(1, c))) * 180) / Math.PI;
-  return 1 - smooth(ang, MARK_NEAR, MARK_WIDE);
-}
-
 // A pass from h to r, led L seconds along r's run (0 = to where they stand).
 export function evalOption(G, h, r, L0) {
   const th = h.th;
@@ -93,7 +65,6 @@ export function evalOption(G, h, r, L0) {
   const tArr = rd + Tf;
 
   // Every defender: can they get a hand on it along the way, or at the catch?
-  const marker = markerOf(G, h);
   const own = G.players[r.man]; // the receiver's defender
   // A defender covering the receiver keeps following them while the disc is up,
   // so they can be near any point of the receiver's run a moment after the
@@ -142,10 +113,14 @@ export function evalOption(G, h, r, L0) {
     }
     pFree *= 1 - D.block * pb;
   }
-  const pMark = MARK_RESPECT * markThreat(G, h, Cx, Cy);
+  // The mark: which side the throw is released on, the chance of a hand block,
+  // and how much a tight window spoils the throw.
+  const read = markRead(G, h, Cx, Cy);
+  const mc = markCost(h, read);
+  const pMark = mc.pBlock;
 
   // The thrower's own error, and how far the receiver can adjust to a miss.
-  const sAim = aimSigma(th, d) / th.skill;
+  const sAim = (aimSigma(th, d) / th.skill) * mc.wide;
   const sAlong = 0.8 * sAim;
   const tau = 0.6 * Tf;
   const mx = running ? ux : tx;
@@ -169,7 +144,9 @@ export function evalOption(G, h, r, L0) {
   const p = pFree * (1 - pMark) * pAcc * pCatch;
   const yo = G.yOff(h.team, Cy);
   const ev = p * (netValue(VALUE_CFG, yo) + widthValue(Cx)) - (1 - p) * opponentValue(VALUE_CFG, yo);
-  return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running ? [ux, uy] : null, gain: G.dir[h.team] * dy };
+  // A throw to the break side: around the mark (the natural release) or inside-out (across the body).
+  const brk = read.marker && (Cx - h.x) * G.openX(h.team) < -1.5 ? (read.off ? 'io' : 'around') : null;
+  return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running ? [ux, uy] : null, gain: G.dir[h.team] * dy, side: read.side, off: read.off, brk };
 }
 
 export function bestOption(G) {
@@ -212,6 +189,7 @@ export function accepts(G, o, stall) {
 // Aim one release at the target: adjust heading and speed until the flight
 // passes through it at catchable height. Calm air (no wind in the game yet).
 function aimedFlight(h, o, S, roll, spin, power) {
+  // h = where the disc leaves the hand
   const CALM = { x: 0, y: 0 };
   let ax = o.Cx;
   let ay = o.Cy;
@@ -258,23 +236,30 @@ export function release(G) {
   const h = G.players[o.from];
   const th = h.th;
   const rng = G.rng;
-  // Right-handed: a target to the thrower's right (facing downfield) is a
+  // Released a step out to one side: to the thrower's right is a right-hander's
   // forehand (spin -1), to the left a backhand (+1).
-  const spin = (o.Cx - h.x) * G.dir[h.team] > 0 ? -1 : 1;
+  const spin = -o.side;
+  const ux = (o.Cx - h.x) / o.d;
+  const uy = (o.Cy - h.y) / o.d;
+  const [rx, ry] = releasePoint(h, ux, uy, o.side, 0.8 * stepOf(th));
+  const from = { x: rx, y: ry };
   let best = null;
   for (const c of o.tab.candidates(o.d, o.Tf, 3)) {
     const S = o.tab.sims[c.sim];
     const roll = (S.roll || 0) * spin; // the table's release roll is for a clockwise spin
-    const traj = aimedFlight(h, o, S, roll, spin, th.power);
+    const traj = aimedFlight(from, o, S, roll, spin, th.power);
     if (!traj.rel) continue;
     const zc = sampleAt(traj, traj.tClose).z;
     const score = -2 * Math.max(0, traj.miss - 0.5) - Math.max(0, zc - 1.9) - 0.3 * Math.abs(traj.tClose - o.Tf);
     if (!best || score > best.score) best = { rel: traj.rel, score };
   }
   if (!best) return null;
+  // The mark, where the marker is now: the thrower is committed to the side they chose.
   const marker = markerOf(G, h);
-  if (marker && rng() < MARK_BLOCK * markThreat(G, h, o.Cx, o.Cy)) return { blocked: marker };
-  const sigma = aimSigma(th, o.d) / th.skill;
+  const threat = marker ? sideThreat(h, marker, ux, uy, o.side) : 0;
+  if (marker && rng() < blockOf(marker.A) * threat) return { blocked: marker };
+  const mc = markCost(h, { marker, threat, off: o.off });
+  const sigma = (aimSigma(th, o.d) / th.skill) * mc.wide;
   const rel = { ...best.rel };
   const angErr = (rng.gauss() * sigma) / o.d;
   const ca = Math.cos(angErr);

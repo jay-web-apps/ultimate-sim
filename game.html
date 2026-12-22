@@ -50,10 +50,10 @@
     </section>
 
     <aside class="panel">
-      <h1>Ultimate game lab <small>7 on 7, every player an AI · stage 1 of the plan · <a href="./">the cutting drill</a></small></h1>
+      <h1>Ultimate game lab <small>7 on 7, every player an AI · stage 2 of the plan · <a href="./">the cutting drill</a></small></h1>
       <p class="lede">Two teams play a full game: vertical stack against person-to-person defense. The players use the drill's
-        physics and disc flight; their decisions are deliberately simple. Change a team's defense while it plays and watch what the
-        offense does about it.</p>
+        physics and disc flight; their decisions are deliberately simple. Change a team's defense or its mark while it plays and
+        watch what the offense does about it. The red fan at the thrower is what the mark is taking away right now.</p>
 
       <details open>
         <summary>Teams</summary>
@@ -64,6 +64,9 @@
             <label>Defense <select data-k="dtype"><option value="man">Person to person</option><option disabled>Zone (stage 6)</option></select></label>
             <label>Force <select data-k="force"></select></label>
             <label>Covering <select data-k="stance"></select></label>
+            <label>The mark <select data-k="mark"></select></label>
+            <label>Marking skill <select data-k="markskill"></select></label>
+            <label>Breaking the mark <select data-k="brk"></select></label>
           </fieldset>
           <fieldset class="teamset t1" data-team="1">
             <legend><i></i><input class="tname" data-k="name" maxlength="12" aria-label="Team 2 name" /></legend>
@@ -71,9 +74,14 @@
             <label>Defense <select data-k="dtype"><option value="man">Person to person</option><option disabled>Zone (stage 6)</option></select></label>
             <label>Force <select data-k="force"></select></label>
             <label>Covering <select data-k="stance"></select></label>
+            <label>The mark <select data-k="mark"></select></label>
+            <label>Marking skill <select data-k="markskill"></select></label>
+            <label>Breaking the mark <select data-k="brk"></select></label>
           </fieldset>
         </div>
-        <p class="note">Changes apply straight away, mid-point. Force is for a right-handed thrower facing downfield.</p>
+        <p class="note">Changes apply straight away, mid-point. Force is for a right-handed thrower facing downfield. The mark:
+          out to the side stops the around break and leaves the inside-out; squarer in front does the reverse. Skills are for every
+          player on the team for now.</p>
       </details>
 
       <details open>
@@ -81,12 +89,14 @@
         <div class="grid">
           <label>Game to <select id="gameTo"><option>3</option><option>5</option><option selected>7</option><option>11</option><option>15</option></select></label>
           <label>Game number <input type="number" id="seed" min="1" max="99999" value="1" /></label>
+          <label>Points start with <select id="start"><option value="pull">A pull</option><option value="brick">The disc at the brick mark</option></select></label>
         </div>
         <div class="checks">
           <label><input type="checkbox" id="oNumbers" checked /> Player numbers</label>
           <label><input type="checkbox" id="oLook" checked /> Thrower's best look</label>
           <label><input type="checkbox" id="oTarget" checked /> Where the throw is going</label>
           <label><input type="checkbox" id="oOpen" checked /> Shade the open side</label>
+          <label><input type="checkbox" id="oCone" checked /> What the mark takes away</label>
           <label><input type="checkbox" id="oPause" /> Pause after each goal</label>
         </div>
         <p class="note">The same game number always plays out the same way with the same settings.</p>
@@ -105,11 +115,13 @@
       <details>
         <summary>What is simple here (so far)</summary>
         <ul class="plain">
-          <li>No pull yet: the receiving team starts with the disc at its brick mark, both teams set.</li>
+          <li>The pull is one throw: as far as the arm goes, hanging, aimed at the middle. The nearest receiver catches it; out of
+            bounds is played from the brick mark.</li>
           <li>One offense (vertical stack) and one defense (person to person). Horizontal stack, poaches and zones are next stages.</li>
           <li>Cutters follow a script: one or two go at a time, fake, then break under or deep, away from the side their defender
             is on. Whether the cut gets open, and whether the thrower throws it, is not scripted.</li>
-          <li>The mark has no body: a throw toward the marker is more likely to be blocked, so break throws are rare but happen.</li>
+          <li>The mark is a body with a reach: a throw is released a step to one side of the thrower, and is stopped if it passes
+            within the marker's reach of where they stand. The marker does not react to fakes or pivots yet.</li>
           <li>No fouls, picks, travels, time-outs, substitutions, tiredness or wind. All fourteen players are identical.</li>
           <li>Nobody misreads a disc in the air (the drill's players do).</li>
         </ul>

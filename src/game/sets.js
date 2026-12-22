@@ -32,7 +32,9 @@ export function defaultTeam(name) {
   return {
     name,
     offense: { set: 'vertical' },
-    defense: { type: 'man', force: 'forehand', stance: 'level' },
+    defense: { type: 'man', force: 'forehand', stance: 'level', mark: 'balanced' },
+    // 0..1, 0.5 = average. Every player on the team for now (per player later).
+    skills: { mark: 0.5, brk: 0.5 },
   };
 }
 
@@ -41,6 +43,15 @@ export function defaultGameConfig() {
     seed: 1,
     dt: 0.05,
     gameTo: 7,
+    start: 'pull', // how a point starts: 'pull', or 'brick' = the offense set at its brick mark
     teams: [defaultTeam('Blue'), defaultTeam('Red')],
   };
 }
+
+// A team's settings with anything missing filled in (settings saved by an older version).
+export function fillTeam(t, i) {
+  const b = defaultTeam(i ? 'Red' : 'Blue');
+  return { name: (t && t.name) || b.name, offense: { ...b.offense, ...(t && t.offense) }, defense: { ...b.defense, ...(t && t.defense) }, skills: { ...b.skills, ...(t && t.skills) } };
+}
+
+export const SKILL_LEVELS = { 0.2: 'Weak', 0.5: 'Average', 0.8: 'Strong', 1: 'Elite' };

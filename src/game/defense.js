@@ -1,20 +1,10 @@
 // Defense AI for the 7-on-7 game. Each defender has a job. G1 has one job,
 // `man`: hold a spot relative to your player (open side; under, level or deep),
 // seeing them a reaction time late; if your player has the disc, mark them on
-// the side that sends the throw to the force.
+// the break side, where the team's marking stance says (src/game/mark.js).
 import { steerArrive, steerVelocity, applyControl } from '../core/physics.js';
 import { MAN_STANCES } from './sets.js';
-
-export const MARK_OFF = 1.1; // how far the marker stands from the thrower, m
-const C30 = Math.cos(Math.PI / 6);
-const S30 = Math.sin(Math.PI / 6);
-
-// Where the marker stands: on the break side, a little downfield, so the open
-// side and straight downfield are free and the break side is covered.
-export function markSpot(G, at) {
-  const o = G.offense;
-  return { x: at.x - G.openX(o) * C30 * MARK_OFF, y: at.y + G.dir[o] * S30 * MARK_OFF };
-}
+import { markSpot } from './mark.js';
 
 // The spot a man defender wants, for their player seen at (px, py).
 export function coverSpot(G, px, py, ref, stance) {
@@ -45,7 +35,7 @@ export function defenseTick(G, skip) {
     const A = q.A;
     q.arms = 'out';
     if (marked && q.man === marked.id) {
-      const s = markSpot(G, at);
+      const s = markSpot(G, at, team);
       const a = steerArrive(q, s.x, s.y, A);
       applyControl(q, a[0], a[1], A, dt);
       q.arms = 'mark';

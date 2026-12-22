@@ -38,7 +38,7 @@ export function assignRoles(G) {
   const team = G.offense;
   const d = G.dir[team];
   const ref = G.ref();
-  const tid = G.holder ?? G.picker;
+  const tid = G.holder ?? G.picker ?? (G.flight ? G.flight.receiver : null);
   const others = G.teamPlayers(team).filter((p) => p.id !== tid);
   const spots = setSpots(G, team, ref, others.length - 1);
   // the handler nearest the reset spot; anyone, if no handler is near
@@ -183,7 +183,7 @@ export function offenseTick(G, skip) {
   const mine = G.teamPlayers(team);
   const nStack = mine.filter((p) => p.role === 'stack').length;
   const spots = setSpots(G, team, ref, nStack);
-  const cutting = G.phase === 'live' || (G.phase === 'flight' && G.flight.team === team);
+  const cutting = G.phase === 'live' || (G.phase === 'flight' && G.flight.team === team && !G.flight.pull);
   const receiver = G.pending ? G.pending.to : G.flight ? G.flight.receiver : null;
 
   // Next cutter: whoever has waited longest, the back of the stack first.

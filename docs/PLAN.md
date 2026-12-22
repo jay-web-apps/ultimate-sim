@@ -4,9 +4,9 @@ Read this first after any reset. Update it as work lands, not at the end.
 
 ## Where things stand (2026-12-21)
 
-**The 7-on-7 game is a separate page with its own plan: `docs/GAME-PLAN.md` and `docs/GAME-DECISIONS.md`.** Stage G1
-(vertical stack against man defense, AI on both teams) is built and waiting on Jason's checkpoint. Nothing in the
-drill changed for it. The rest of this file is the drill.
+**The 7-on-7 game is a separate page with its own plan: `docs/GAME-PLAN.md` and `docs/GAME-DECISIONS.md`.** Stages G1
+(vertical stack against man defense, AI on both teams) and G2 (the mark as a body, the pull) are built; G3, the
+offense playbook, waits on Jason's answers. The only drill change for it is a link to the game in the page title. The rest of this file is the drill.
 
 
 The docs setup is done, and the template additions (1–9) were approved and pushed to both Jay web app templates.

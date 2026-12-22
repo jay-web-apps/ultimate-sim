@@ -2,6 +2,9 @@
 //   games            how many seeded games to play (default 10)
 //   stance=level|under|deep     both teams' man stance (or stance0= / stance1= for one team)
 //   force=forehand|backhand     both teams' force (or force0= / force1=)
+//   mark=balanced|around|io|shift   both teams' marking stance (or mark0= / mark1=)
+//   markskill=0.5  break=0.5     both teams' marking and mark-breaking skill, 0..1 (or with 0 / 1)
+//   start=pull|brick            how points start
 //   to=7             points to win
 //   log=1            print the first game's play-by-play
 // Prints completion, turnovers by kind, holds, throws per point, and flags
@@ -15,7 +18,7 @@ const games = Number(args.find((a) => /^\d+$/.test(a)) || 10);
 const opt = Object.fromEntries(args.filter((a) => a.includes('=')).map((a) => a.split('=')));
 const tables = tableFor({ windSpeed: 0, windDir: 0 }, 1, 30);
 
-const tot = [0, 1].map(() => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, turnovers: {} }));
+const tot = [0, 1].map(() => ({ io: 0, ioC: 0, around: 0, aroundC: 0, throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, turnovers: {} }));
 let points = 0;
 let holds = 0;
 let pointTime = 0;
@@ -36,6 +39,12 @@ for (let g = 0; g < games; g++) {
   for (const i of [0, 1]) {
     cfg.teams[i].defense.stance = opt[`stance${i}`] || opt.stance || cfg.teams[i].defense.stance;
     cfg.teams[i].defense.force = opt[`force${i}`] || opt.force || cfg.teams[i].defense.force;
+    cfg.teams[i].defense.mark = opt[`mark${i}`] || opt.mark || cfg.teams[i].defense.mark;
+    cfg.teams[i].skills.mark = Number(opt[`markskill${i}`] ?? opt.markskill ?? cfg.teams[i].skills.mark);
+    cfg.teams[i].skills.brk = Number(opt[`break${i}`] ?? opt.break ?? cfg.teams[i].skills.brk);
+  }
+  if (opt.start) cfg.start = opt.start;
+  {
   }
   const G = new Game(cfg, tables);
   let lastEvent = 0;
@@ -68,6 +77,10 @@ for (let g = 0; g < games; g++) {
   for (const i of [0, 1]) {
     const s = G.stats[i];
     for (const k of ['throws', 'completions', 'hucks', 'huckCompletions', 'goals', 'possessions']) tot[i][k] += s[k];
+    tot[i].io += s.breaks.io;
+    tot[i].ioC += s.breakCompletions.io;
+    tot[i].around += s.breaks.around;
+    tot[i].aroundC += s.breakCompletions.around;
     for (const [k, v] of Object.entries(s.turnovers)) tot[i].turnovers[k] = (tot[i].turnovers[k] || 0) + v;
   }
   for (const p of G.points) {
@@ -85,10 +98,11 @@ const both = (k) => tot[0][k] + tot[1][k];
 const tk = (k) => (tot[0].turnovers[k] || 0) + (tot[1].turnovers[k] || 0);
 const turns = ['block', 'markBlock', 'drop', 'throwaway', 'out', 'stall'].map(tk);
 const nTurn = turns.reduce((a, b) => a + b, 0);
-console.log(`${games} games to ${opt.to || 7}, stance ${opt.stance || `${opt.stance0 || 'level'}/${opt.stance1 || 'level'}`}, force ${opt.force || `${opt.force0 || 'forehand'}/${opt.force1 || 'forehand'}`}`);
+console.log(`${games} games to ${opt.to || 7}, start ${opt.start || 'pull'}, mark ${opt.mark || `${opt.mark0 || 'balanced'}/${opt.mark1 || 'balanced'}`}, stance ${opt.stance || `${opt.stance0 || 'level'}/${opt.stance1 || 'level'}`}, force ${opt.force || `${opt.force0 || 'forehand'}/${opt.force1 || 'forehand'}`}`);
 console.log(`points ${points}   wins ${wins.join('-')}   stuck ${stuck}   longest gap ${longest.toFixed(1)} s`);
 console.log(`completion       ${pct(both('completions'), both('throws'))}  (${both('completions')}/${both('throws')})`);
 console.log(`hucks (30 m+)    ${pct(both('huckCompletions'), both('hucks'))}  (${both('huckCompletions')}/${both('hucks')}), ${pct(both('hucks'), both('throws'))} of throws`);
+console.log(`break throws     inside-out ${pct(both('ioC'), both('io'))} (${both('ioC')}/${both('io')})   around ${pct(both('aroundC'), both('around'))} (${both('aroundC')}/${both('around')})   ${pct(both('io') + both('around'), both('throws'))} of throws`);
 console.log(`holds            ${pct(holds, points)}   clean holds ${pct(cleanHolds, points)}`);
 console.log(`per point        ${(pointThrows / points).toFixed(1)} throws, ${(nTurn / points).toFixed(2)} turnovers, ${(pointTime / points).toFixed(0)} s`);
 console.log(`score per poss.  ${pct(both('goals'), both('possessions'))}`);
