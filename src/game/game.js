@@ -15,7 +15,7 @@ import { sampleAt } from '../core/flight.js';
 import { W, L, EZ, PER_TEAM, STALL_MAX, MARK_DIST, OUT_MARGIN, BODY, clamp, playerAttrs, throwerAttrs, inBounds } from './rules.js';
 import { setSpots, assignRoles, offenseTick } from './offense.js';
 import { defenseTick, coverSpot } from './defense.js';
-import { markSpot, markCone, showFor, markNow, stepOf, pivotSpeedOf, markReactOf, NEUTRAL, UNSET_WIN } from './mark.js';
+import { markSpot, markCone, showFor, markNow, stepOf, pivotSpeedOf, markReactOf, readFakeOf, NEUTRAL, UNSET_WIN, ANTICIPATE } from './mark.js';
 import { makePull } from './pull.js';
 import { MAN_STANCES, fillTeam } from './sets.js';
 import { bestOption, accepts, release, holdValue } from './throwing.js';
@@ -430,6 +430,8 @@ export class Game {
     this.showAt = this.t;
     this.showJit = 1;
     this.showBite = 0;
+    this.showRead = 1; // below the marker's chance of reading a fake = they read this one
+    this.prevRead = null; // the same draw for the show before, if that was a fake
     this.lookTo = null;
     this.pivHist = []; // how far the disc moved, tick by tick, lately
     this.lastSwitch = -1e9;
@@ -460,6 +462,8 @@ export class Game {
       this.lastSwitch = this.t;
       this.switches++;
     }
+    this.prevRead = cur && cur.fake ? this.showRead : null;
+    this.showRead = this.rng();
     // it has to get there and be seen before they move it again
     const h = this.players[this.holder];
     const step = stepOf(h.th);
@@ -498,7 +502,9 @@ export class Game {
   // What marker q sees the thrower lining up: a change takes them a reaction
   // time to pick up; after that they follow it.
   shownTo(q) {
-    if (this.t - this.showAt >= markReactOf(q.A) * this.showJit) this.seen = this.show;
+    // a marker who saw the last fake for what it was is waiting for what comes next
+    const ready = this.prevRead != null && this.prevRead < readFakeOf(q.A) ? ANTICIPATE : 1;
+    if (this.t - this.showAt >= markReactOf(q.A) * this.showJit * ready) this.seen = this.show;
     return this.seen;
   }
 

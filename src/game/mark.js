@@ -61,6 +61,11 @@ export const markShiftOf = (A) => SHIFT_BY[0] + SHIFT_BY[1] * (A.mark ?? 0.5); /
 // to the next (too little: the throw shown is still there; too much: the other
 // one is). This much either way; a better marker is steadier.
 export const biteSpreadOf = (A) => BITE[0] - BITE[1] * (A.mark ?? 0.5);
+// How often the marker sees a fake for what it is. Then they go only part of
+// the way for it (READ_BITE) and are quicker onto what follows (ANTICIPATE x their reaction).
+export const readFakeOf = (A) => READ[0] * Math.pow(A.mark ?? 0.5, READ[1]);
+export const READ_BITE = 0.3;
+export const ANTICIPATE = 0.3;
 // [at skill 0, added by skill 1]
 const HURRY = [1.6, 1.7]; // [at skill 0, how fast it falls away with skill]
 const COVER = [0.9, 0.5];
@@ -69,6 +74,7 @@ const REACT = [0.3, 0.2];
 const ACC = [6, 6];
 const SHIFT_BY = [0.3, 0.6];
 const BITE = [0.6, 0.5];
+const READ = [0.9, 3]; // [at skill 1, how fast it falls away below that]
 
 // How unsettled a release is, 0..1, from how far the disc moved just before it.
 export const unsettled = (moved) => smooth(moved, UNSET[0], UNSET[1]);

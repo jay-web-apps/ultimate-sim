@@ -141,7 +141,7 @@ about 1.3 s into the cut, the rest the around about a second later. That order w
 where the cutter is. A thrower who settles for a 65% look throws at 0.6 s and is hand-blocked on one rep in five.
 The marker's skill matters mostly when they are better than the thrower (elite marker, weak thrower: 72%).
 
-### G3b. After the G3 checkpoint (Jason, 2026-12-22): a marking plan by stall count, the unsettled throw, marking that bites. Built 2026-12-22, waiting on Jason's checkpoint
+### G3b. After the G3 checkpoint (Jason, 2026-12-22): a marking plan by stall count, the unsettled throw, marking that bites. Done 2026-12-22
 Jason, after watching the drill: a policy for where the marker denies the break at different stages of the stall
 count (deny the inside-out, then shift to the around); a thrower, weaker ones most, is less accurate right after a
 pivot; marking skill should be able to bring completion in the drill down a lot.
@@ -160,7 +160,14 @@ pivot; marking skill should be able to bring completion in the drill down a lot.
 - [x] `tools/breakdrill.mjs`: plans (`mark= then= at=`), the skill table run against the plan; `tools/game.mjs`
       `then= at=`; baselines again; the cutting drill's checks unchanged.
 - [x] Pages (drill and game) have the plan controls; the drill's status line says what the marker is on. Docs, release.
-- [ ] **Checkpoint with Jason** (Q14: what completion he expects for elite against average and average against average).
+- [x] **Checkpoint with Jason, 2026-12-22:** 80% for average against average and 40% for elite against average are
+      about right; the elite marker should respond faster and anticipate fakes; the block rate stays (breaks are hard
+      until you are elite); a plan that reads the cutter needs teammates calling the break threat (stage G5).
+- [x] Elite marking to his numbers: the marker reads some fakes (2% of them weak, 11% average, 46% strong, 90%
+      elite), goes 30% of the way for those and picks up what follows in 30% of their usual reaction time. Average
+      against average 80%, elite marker against average thrower 43%. In the game a better marker now mostly removes
+      the break throws (21 / 16 / 10 / 7% of throws for weak / average / strong / elite marks) and completion stays
+      about 79% from average up: throwers stop trying breaks they would not complete.
 
 What the numbers say (`docs/TESTING.md` → Break-mark drill), average thrower and marker, 400 reps:
 - A balanced mark, or one on the around, gives up the inside-out the moment the cut starts: 95% and 98%.
@@ -169,8 +176,8 @@ What the numbers say (`docs/TESTING.md` → Break-mark drill), average thrower a
   93% (the marker leaves the inside-out while it is still there), from stall 5 it is 85% (too late to matter). So
   Jason's plan helps, and when to change matters as much as changing. Nothing tells the marker when the cutter is
   where; the stall count stands in for it because the drill's cut always takes about the same time.
-- Skill, against that plan: weak marker 83–97%, average 73–97%, strong 53–85%, elite 38–86% (weak to elite thrower).
-  Elite marker against an average thrower: 47%, 189 hand blocks in 400.
+- Skill, against that plan (after the checkpoint's change): weak marker 87–96%, average 71–96%, strong 50–86%,
+  elite 39–88% (weak to elite thrower). Elite marker against an average thrower: 43%, 206 hand blocks in 400.
 
 ### G4. Offense playbook and the set workshop (Jason: first, before zones and poaches)
 Each position gets a place to stand and an ordered list of options: the preferred cut and its backups (counters).
@@ -187,6 +194,8 @@ out; the thrower has a preference order, not a script; the workshop is its own p
 - [ ] The game page loads saved sets.
 
 ### G5. Defensive sets and marks workshop
+- [ ] Marking plans that go by where the break threat is as well as by the stall count, with teammates calling the
+      threatening break angle to the marker (Jason, 2026-12-22): a call takes time and can be late or wrong.
 - [ ] Which mark to set, when, and for how long (by stall count, by field position, by who has the disc); how far
       the marker moves for a fake (Q13); matchups; stance per role; forces (home / away, middle, straight up).
       Same workshop format as G4.
@@ -229,10 +238,9 @@ out; the thrower has a preference order, not a script; the workshop is its own p
   being quick this time.
 - With a thrower who takes a 65% look, or against a strong or elite marker, the thrower's estimate and the result
   part company by 10–15 points in either direction (see the tables).
-- The game got harder for the offense with G3b: completion 80.4% (83.2% before), hand blocks twice as many (58 of
-  366 turnovers at the default, 16%; real games have far fewer), drops up by half. Under stance: 72% (76% before).
-  The hand-block share of a throw through the marker's reach (35% average, 60% elite) was set by the drill; the
-  game says it is too high, or throwers in the game throw into the mark too readily.
+- The game got harder for the offense with G3b: completion 78.5% (83.2% before), hand blocks up (47 of 428
+  turnovers at the default, against 27 of 305), drops up by half. Under stance: 72% (76% before). Jason, asked
+  whether to bring the marker's block rate down: no, breaks are hard until you are elite.
 - Break throws complete nearly as often as open-side ones in the game (about 75% against 80% overall) and are 17%
   of throws: the defenders downfield don't yet sit on the open side enough to leave the break side free in the way
   real person defense does, so this share may be off in either direction.
