@@ -159,7 +159,7 @@ export class BreakDrill extends Game {
     const st = this.stats[0];
     st.completions++;
     if (T.brk) st.breakCompletions[T.brk]++;
-    if (T.bend) st.curvedCompletions++;
+    if (T.bend) st[T.brk === 'io' ? 'curvedIOCompletions' : 'curvedCompletions']++;
     if (T.piv) st.pivotCompletions++;
     this.holder = p.id;
     this.pivFor = null;
@@ -175,7 +175,7 @@ export class BreakDrill extends Game {
   }
 
   endRep(result, T) {
-    const rep = { result, ang: T ? T.ang : null, lead: T ? T.lead : null, d: T ? T.d : null, brk: T ? T.brk : null, bend: T ? T.bend || 0 : 0, piv: T ? T.piv : false, switches: T ? T.switches : this.switches || 0, held: (T ? T.at : this.t) - (this.cutAt ?? this.t), p: T ? T.p : null };
+    const rep = { result, ang: T ? T.ang : null, lead: T ? T.lead : null, d: T ? T.d : null, brk: T ? T.brk : null, bend: T ? T.bend || 0 : 0, stall: T ? T.stall : null, piv: T ? T.piv : false, switches: T ? T.switches : this.switches || 0, held: (T ? T.at : this.t) - (this.cutAt ?? this.t), p: T ? T.p : null };
     this.reps.push(rep);
     const what = ({ io: 'Inside-out', around: 'Around' }[rep.brk] || 'Throw') + (rep.bend ? `, curved ${rep.bend}°` : '');
     const res = { complete: 'complete', markBlock: 'hand-blocked by the mark', block: 'blocked by the defender', drop: 'dropped', throwaway: 'thrown away', out: 'caught out of bounds', stall: 'stalled' }[result];
@@ -205,7 +205,11 @@ export class BreakDrill extends Game {
       complete: count((r) => r.result === 'complete'),
       io: kind('io'),
       around: kind('around'),
-      curved: [count((r) => r.bend), count((r) => r.bend && r.result === 'complete'), mean(R.filter((r) => r.bend).map((r) => r.bend))],
+      // curved arounds and curved inside-outs: thrown, completed, mean degrees off the straight line
+      curved: [count((r) => r.bend && r.brk !== 'io'), count((r) => r.bend && r.brk !== 'io' && r.result === 'complete'), mean(R.filter((r) => r.bend && r.brk !== 'io').map((r) => r.bend))],
+      curvedIO: [count((r) => r.bend && r.brk === 'io'), count((r) => r.bend && r.brk === 'io' && r.result === 'complete'), mean(R.filter((r) => r.bend && r.brk === 'io').map((r) => r.bend))],
+      // the stall count the throws left at: [before 2, 2 to 4, 4 to 6, 6 on], and the mean
+      stalls: [count((r) => r.stall != null && r.stall < 2), count((r) => r.stall >= 2 && r.stall < 4), count((r) => r.stall >= 4 && r.stall < 6), count((r) => r.stall >= 6), mean(thrown.filter((r) => r.stall != null).map((r) => r.stall))],
       other: [count((r) => r.result !== 'stall' && !r.brk), count((r) => !r.brk && r.result === 'complete')],
       pivot: [count((r) => r.piv), count((r) => r.piv && r.result === 'complete')],
       straight: [count((r) => r.result !== 'stall' && !r.piv), count((r) => r.result === 'complete' && !r.piv)],

@@ -42,11 +42,11 @@ function run(mark, markskill, brk, log, plan) {
   return G.summary();
 }
 
-const head = `${pad('', 26)}${pad('done', 6)}${pad('inside-out', 13)}${pad('around', 13)}${pad('curved', 16)}${pad('other', 10)}${pad('off a pivot', 14)}${pad('straight', 12)}${pad('hand blk', 9)}${pad('away', 6)}${pad('drop', 6)}${pad('held', 7)}${pad('pivots', 8)}est / got`;
+const head = `${pad('', 26)}${pad('done', 6)}${pad('inside-out', 13)}${pad('around', 13)}${pad('curved around', 16)}${pad('curved i-o', 14)}${pad('other', 10)}${pad('off a pivot', 14)}${pad('straight', 12)}${pad('hand blk', 9)}${pad('away', 6)}${pad('drop', 6)}${pad('held', 7)}${pad('pivots', 8)}est / got   stall at the throw: <2, 2-4, 4-6, 6+ (mean)`;
 const row = (label, s) => {
   const thrown = s.reps - s.stall;
   const c = ([n, k]) => `${k}/${n} ${pct(k, n)}`;
-  return `${pad(label, 26)}${pad(pct(s.complete, s.reps), 6)}${pad(c(s.io), 13)}${pad(c(s.around), 13)}${pad(s.curved[0] ? `${c(s.curved)} ${s.curved[2].toFixed(0)}°` : '–', 16)}${pad(c(s.other), 10)}${pad(c(s.pivot), 14)}${pad(c(s.straight), 12)}${pad(s.handBlock, 9)}${pad(s.throwaway, 6)}${pad(s.drop + s.block, 6)}${pad(`${s.held.toFixed(1)} s`, 7)}${pad(s.switches.toFixed(1), 8)}${Math.round(100 * s.expected)}% / ${pct(s.complete, thrown)}`;
+  return `${pad(label, 26)}${pad(pct(s.complete, s.reps), 6)}${pad(c(s.io), 13)}${pad(c(s.around), 13)}${pad(s.curved[0] ? `${c(s.curved)} ${s.curved[2].toFixed(0)}°` : '–', 16)}${pad(s.curvedIO[0] ? `${c(s.curvedIO)} ${s.curvedIO[2].toFixed(0)}°` : '–', 14)}${pad(c(s.other), 10)}${pad(c(s.pivot), 14)}${pad(c(s.straight), 12)}${pad(s.handBlock, 9)}${pad(s.throwaway, 6)}${pad(s.drop + s.block, 6)}${pad(`${s.held.toFixed(1)} s`, 7)}${pad(s.switches.toFixed(1), 8)}${pad(`${Math.round(100 * s.expected)}% / ${pct(s.complete, thrown)}`, 14)}${s.stalls.slice(0, 4).join(', ')} (${s.stalls[4].toFixed(1)})`;
 };
 
 const ms = Number(opt.markskill ?? 0.5);

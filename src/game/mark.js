@@ -39,7 +39,15 @@ const UNSET = [1.0, 2.2]; // no effect below the first (a normal wind-up), full 
 // receiver. The marker stops (or not) the line it leaves on. How far off the
 // straight line a thrower can start it is their skill at breaking the mark,
 // within what the flight allows (a floated pass bends more than a firm one);
-// the tilt makes the throw harder to place. Used for the around break.
+// the tilt makes the throw harder to place.
+//
+// Both break throws can be curved, and the turn is the same way for both: off
+// the straight line toward the break side, bending back. For the around (let
+// go on the break side of the marker) that is away from the marker: less of it
+// is taken away. For the inside-out (let go on the open side, passing the
+// marker's other hand) it is toward the marker: more of it is taken away. What
+// the curve does downfield is the same for both: the path bows to the break
+// side, away from a defender on the open side of the receiver.
 const BEND = [14, 0.5, 0.9]; // the most, degrees; none at or below the second (skill: 0.5 = average), all of it from the third
 const BEND_FLIGHT = [6, 14]; // what the flight gives: degrees for a firm pass, and this much more per unit of touch
 const BEND_GAIN = 0.05; // used only if it takes this much more of the throw away from the marker
@@ -238,14 +246,34 @@ export function markRead(G, h, Cx, Cy, settle = 0, bendMax = 0) {
     : { threat: tn, side: natural, off: false, marker: m, tRel: nat.t, u: nat.u, ux, uy, hx: nat.hx, hy: nat.hy, bend: nat.bend, other: to };
 }
 
+// The inside-out toward (Cx, Cy), curved: the across-the-body release, leaving
+// `bend` radians off the straight line (toward the break side, so toward the
+// marker). Same fields as markRead. Null with no marker (nothing to break).
+export function ioRead(G, h, Cx, Cy, settle, bend) {
+  const m = markerOf(G, h);
+  if (!m) return null;
+  const d = Math.hypot(Cx - h.x, Cy - h.y) || 1;
+  const ux = (Cx - h.x) / d;
+  const uy = (Cy - h.y) / d;
+  const natural = (Cx - h.x) * G.dir[h.team] > 0 ? 1 : -1;
+  const way = -Math.sign(ux * G.dir[h.team]) || 1;
+  const [bx, by] = turned(ux, uy, way * bend);
+  const B = timeToRelease(G, h, bx, by, -natural, settle);
+  const pb = markerAtRelease(G, h, m, bx, by, -natural, B.t);
+  const N = timeToRelease(G, h, ux, uy, natural, settle);
+  const pn = markerAtRelease(G, h, m, ux, uy, natural, N.t);
+  return { threat: threatAt(h, pb[0], pb[1], m.A, bx, by, -natural), side: -natural, off: true, marker: m, tRel: B.t, u: B.u, ux, uy, hx: bx, hy: by, bend: way * bend, other: threatAt(h, pn[0], pn[1], m.A, ux, uy, natural) };
+}
+
 // What the thrower lines up while they wait for a throw toward (Cx, Cy). If a
 // release is on, that one. If the mark has both, a fake: show the release they
 // don't mean to use, so the marker moves to it, then come back to the other.
 // Which one is the fake follows from where the marker would end up: the throw
 // they would be left farther from, once they have gone for the fake and the
 // thrower has pivoted across.
-export function showFor(G, h, Cx, Cy, bendMax = 0) {
-  const r = markRead(G, h, Cx, Cy, 0, bendMax);
+// `io` > 0: the throw they want is the curved inside-out, that far off the line.
+export function showFor(G, h, Cx, Cy, bendMax = 0, io = 0) {
+  const r = (io > 0 && ioRead(G, h, Cx, Cy, 0, io)) || markRead(G, h, Cx, Cy, 0, bendMax);
   const ux = r.hx; // the line it would leave on (curved or not)
   const uy = r.hy;
   const m = r.marker;

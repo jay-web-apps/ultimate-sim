@@ -13,7 +13,7 @@ import { steerVelocity, timeToReach } from '../core/physics.js';
 import { push, setFooting } from './move.js';
 import { airLift, AIR_TIME, throwReactionOf } from '../core/contest.js';
 import { sampleAt } from '../core/flight.js';
-import { W, L, EZ, PER_TEAM, STALL_MAX, MARK_DIST, OUT_MARGIN, BODY, clamp, playerAttrs, throwerAttrs, inBounds } from './rules.js';
+import { W, L, EZ, PER_TEAM, STALL_MAX, MARK_DIST, OUT_MARGIN, BODY, WET_DISC, clamp, playerAttrs, throwerAttrs, inBounds } from './rules.js';
 import { assignRoles, offenseTick, startGo } from './offense.js';
 import { setOf, formation } from './playbook.js';
 import { defenseTick, coverSpot } from './defense.js';
@@ -36,7 +36,7 @@ const CATCH_WAIT = 3; // and a caught pull is held this long at most for the lin
 const GOAL_NEAR = 20 * YD; // a turnover this close to the goal line being attacked gets the goal-line play, m
 const FILLED = new WeakMap(); // a team's play as given -> cleaned up (worked out once)
 
-const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, curved: 0, curvedCompletions: 0, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, plays: { run: 0, set: 0, throws: 0, completions: 0, goals: 0, turnovers: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
+const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, curved: 0, curvedCompletions: 0, curvedIO: 0, curvedIOCompletions: 0, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, plays: { run: 0, set: 0, throws: 0, completions: 0, goals: 0, turnovers: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
 
 export class Game {
   constructor(cfg, tables) {
@@ -77,6 +77,10 @@ export class Game {
     const body = playerAttrs();
     for (const p of this.players) {
       setFooting(p.A, body, this.cfg.field);
+      // rain is on the disc too: harder to hold on to, harder to throw
+      const wet = this.cfg.field === 'wet';
+      p.A.catch = wet ? 1 - (1 - body.catch) * WET_DISC.drops : body.catch;
+      p.th.slip = wet ? WET_DISC.aim : 1;
       const sk = this.cfg.teams[p.team].skills;
       p.A.mark = sk.mark;
       p.th.brk = sk.brk;
@@ -660,7 +664,7 @@ export class Game {
     } else {
       // line up the throw they would like, or a fake that would open it
       this.lookTo = look ? look.to : null;
-      this.setShow(look ? showFor(this, h, look.Cx, look.Cy, look.bend ? Math.abs(look.bend) : 0) : null, false);
+      this.setShow(look ? showFor(this, h, look.Cx, look.Cy, look.bend && !look.off ? Math.abs(look.bend) : 0, look.bend && look.off ? Math.abs(look.bend) : 0) : null, false);
     }
     this.pivot(h);
   }
@@ -677,7 +681,7 @@ export class Game {
     const huck = o.d >= HUCK;
     if (huck) st.hucks++;
     if (o.brk) st.breaks[o.brk]++;
-    if (o.bend) st.curved++;
+    if (o.bend) st[o.off ? 'curvedIO' : 'curved']++; // curved arounds, curved inside-outs
     const piv = this.t - this.lastSwitch < OFF_PIVOT; // the disc changed sides just before
     if (piv) st.pivotThrows++;
     // thrown while the team's play is on (and which of its looks, if one)
@@ -737,7 +741,7 @@ export class Game {
     st.completions++;
     if (T.huck) st.huckCompletions++;
     if (T.brk) st.breakCompletions[T.brk]++;
-    if (T.bend) st.curvedCompletions++;
+    if (T.bend) st[T.brk === 'io' ? 'curvedIOCompletions' : 'curvedCompletions']++;
     if (T.piv) st.pivotCompletions++;
     if (T.key && st.opts[T.key]) st.opts[T.key][2]++;
     if (T.play) st.plays.completions++;

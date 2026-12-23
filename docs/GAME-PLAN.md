@@ -445,7 +445,7 @@ throws being thrown, so a second pass can be stepped through ("3 yes").
 - The situation is all that chooses a play: no choice by field position beyond the 20 yd line, by score, or
   now and then.
 
-### G4f. Cuts that plant, and the curved around break (Jason, 2026-12-23). Built 2026-12-23, waiting on Jason's checkpoint
+### G4f. Cuts that plant, and the curved around break (Jason, 2026-12-23). Built 2026-12-23; checkpoint answered the same day (G4g)
 His words are in `docs/GAME-DECISIONS.md`. Two things, both about the model and not the playbook.
 
 **What was wrong with the running (measured before any change, `tools/turns.mjs`).** A cutter told to turn only
@@ -479,7 +479,7 @@ planning the turn.
       release found by flying it). The pages draw the line a thrown disc is flying.
 - [x] Baselines: every table re-run and recorded (`docs/TESTING.md`). Jason's targets checked; not re-tuned.
 - [x] Drill untouched (`smoke`, `batch 40`: 87 / 90 / 83), browser check, docs, release.
-- [ ] **Checkpoint with Jason.**
+- [x] **Checkpoint with Jason** (answered 2026-12-23: see G4g).
 
 **What came out (2026-12-23; `docs/TESTING.md`):**
 - A turn's cost from a sprint: 45° 0.10 s (was 0.30), 90° 0.80 s (was 1.70), 180° 1.30 s (was 2.05). Before, a
@@ -512,6 +512,59 @@ planning the turn.
   for elite against elite), not as more completions.
 - The wet field changes footing only, and its two numbers are mine. The loss of hucks was not looked into.
 - The disc's line on the page runs on past the target to where it would land.
+
+### G4g. The inside-out's curve, and rain on the disc (Jason, 2026-12-23). Built 2026-12-23, waiting on Jason's checkpoint
+
+Jason's answers at the G4f checkpoint: the inside-out gets a curve too, "but it is at a disadvantage for breaking
+the mark since the angle moves it closer to the mark"; the break drill's 84% for average against average is fine,
+"especially if most come late in the stall"; rain should change the disc too.
+
+**The inside-out's curve.** The inside-out is the across-the-body release (for a break-side target under a
+forehand force: a forehand let go on the open side, passing the marker on their open-side hand). Curved, it leaves
+on a line turned further toward the break side, which is toward the marker, and bends back. So the marker takes
+away more of it than of the straight one: that is Jason's point, and it follows from the same geometry as the
+around (same turn, other release point). What the curve buys is downfield: the disc's path bows to the break side,
+away from a defender who is on the open side of the receiver or of the lane. So the thrower weighs it as a whole
+throw: the inside-out rated straight and curved, the curved one thrown only when the estimate is better by a
+margin. Nothing says "curve the inside-out"; where it is not better it is not thrown.
+- Same thrower's limits as the around (none at average skill, the flight's room, the cost in accuracy).
+- The release is found by flying it, as for the around; the mark check at release uses the line it left on.
+
+**Rain on the disc.** The "Field" setting becomes "Weather: dry / rain". Rain is the wet field plus a wet disc:
+more drops and less accurate throws, for everyone, and the thrower's estimate knows it. Wind is not in the game
+yet; it joins this setting when it comes (G7 as planned, or sooner if Jason wants).
+
+- [x] Decisions recorded; where in the stall count the break drill's throws come (a column in `tools/breakdrill.mjs`).
+- [x] `mark.js` `ioRead`; `throwing.js` rates the inside-out straight and curved; release, show, counts
+      (curved arounds and curved inside-outs apart), the drill's log.
+- [x] Rain on the disc: `rules.js` `WET_DISC`, `setTeams`, the estimate and the release; the setting's name.
+- [x] Baselines re-run (rows without good throwers or rain are unchanged to the digit); drill untouched;
+      browser check; docs; release.
+- [ ] **Checkpoint with Jason.**
+
+**What came out (2026-12-23; `docs/TESTING.md`):**
+- Curving the inside-out does what Jason said at the mark: for a target 6 m to the break side and 8 m upfield,
+  against a marker on the inside-out, the marker takes away 0.15 of the straight one, 0.29 of one bent 6°, 0.45
+  of one bent 12°.
+- So it is thrown rarely: 8 of 180 inside-outs by strong throwers in 20 games, 4 of 159 by elite throwers against
+  strong markers; in the break drill never with the cutter uncovered. A tilted forehand bends the same way and as
+  far as a tilted backhand in the disc model (checked: 5–7° at 8 m, up to 13° at 12–16 m).
+- Rain, with the disc: completion per throw stays about 80% (the thrower knows and throws shorter), but a point
+  takes 16.4 throws and 109 s with 3.36 turnovers (dry: 9.2, 47 s, 1.85), drops go from 119 to 329 in 20 games,
+  and hucks disappear.
+- The break drill's throws leave at stall 2 to 4 (mean 2.9 for average against average), not late.
+
+**Weak spots (G4g):**
+- **Rain makes the teams play short, which is backwards.** The thrower takes a throw early in the count only if it
+  is rated at least 75%, and rates each throw alone. In rain no long throw reaches 75%, so they dump and swing
+  until someone drops it. A real team throws long and plays defense, because it knows the chain of short passes
+  will not hold. Needs the thrower to weigh a throw against what holding the disc is really worth in the
+  conditions (Q19); best done with wind.
+- The inside-out's curve has one benefit in the model (the path's bow) and it is small. If it should be thrown
+  more, the model is missing why throwers choose it.
+- The rain numbers (drops × 2, aim × 1.2) are guesses, and 20 games is a noisy sample in rain (16.4 throws a point
+  with average throwers, 12.5 with strong ones).
+- The break drill's marking plan by stall count mostly acts after the throw has gone (Q20).
 
 ### G5. Defensive sets and marks workshop
 - [ ] Marking plans that go by where the break threat is as well as by the stall count, with teammates calling the
@@ -578,6 +631,11 @@ planning the turn.
 
 ## Lessons (game)
 
+- Look at how the teams play, not only at completion. Rain left completion at 80% and looked harmless; throws a
+  point (9 → 16) and hucks (56 → 2) showed the teams had changed to a style no real team plays in rain. A condition
+  that changes every throw's odds tests the thrower's decision rule, not only the throws.
+- When Jason accepts a number with a condition ("fine, especially if most come late in the stall"), measure the
+  condition before recording the acceptance. It was false here (mean stall 2.9).
 - A new control's id can collide with an old one (`field` was the canvas). `getElementById` then returns the
   canvas, setting `.value` on it "works", and a test that sets the value by script passes. Check pages for
   duplicate ids, and test a control through the element the person would touch. Caught after the first push of

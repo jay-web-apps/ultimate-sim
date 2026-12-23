@@ -9,6 +9,9 @@ export const STALL_MAX = 10;
 export const MARK_DIST = 3; // the stall count runs while a defender is this close, m
 export const OUT_MARGIN = 4; // how far past the lines a player can run, m
 export const BODY = 0.7; // two players can't be closer than this, m
+// Rain, on the disc (on the feet: FOOTING in move.js): a catch is dropped this many times as often, and a throw's
+// aim error is this many times as large. For everyone.
+export const WET_DISC = { drops: 2, aim: 1.2 };
 
 // The value of field position, as the drill's thrower judges it.
 export const VALUE_CFG = { value: defaultConfig().value };

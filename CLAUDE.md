@@ -51,7 +51,7 @@ no build step. Live: https://jay-web-apps.github.io/ultimate-sim/ (GitHub Pages,
   looks: `n:until` when open (`!` = don't move on when covered), `n@time` thrown at a time, `from>n` for another
   thrower). `node tools/game.mjs 20 play0=example goalplay0=example` runs plays in the game.
 - `node tools/turns.mjs [wet]`: what a 45°/90°/180° cut costs in the game's movement (`src/game/move.js`), against the
-  rule before it. `node tools/game.mjs 20 field=wet` plays on a wet field.
+  rule before it. `node tools/game.mjs 20 field=wet` plays in the rain (wet field, wet disc).
 - `node tools/shots.mjs <url> <scratch dir> tools/scenes/<scene>.json`: headless screenshots (`MOBILE=1` for a phone).
   `tools/figures.html` draws every figure pose side by side.
 - Release: `node tools/stamp.mjs`, commit, push to `main`, then check `version.json` on the live site (about 30–60 s).

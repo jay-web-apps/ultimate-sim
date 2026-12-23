@@ -8,7 +8,7 @@ import { reachFor, throwReactionOf } from '../core/contest.js';
 import { simulateDisc, sampleAt, RELEASE_Z } from '../core/flight.js';
 import { W, L, STALL_MAX, VALUE_CFG, sigmoid, smooth } from './rules.js';
 import { setOf } from './playbook.js';
-import { markerOf, markRead, markCost, sideThreat, releasePoint, stepOf, blockOf, unsettled, bendRoom, turned } from './mark.js';
+import { markerOf, markRead, ioRead, markCost, sideThreat, releasePoint, stepOf, blockOf, unsettled, bendRoom, turned } from './mark.js';
 
 const FRACS = [0.2, 0.4, 0.6, 0.8];
 const FIRM = 15; // a firm pass's average speed, m/s
@@ -26,6 +26,11 @@ const MISSES = [
   [0, 1.6, 0.15],
 ];
 const SPEED_ERR = 1.0; // release-speed error as a share of aim error / distance (as in the drill)
+// The inside-out can be curved too. That costs at the mark (its line is nearer
+// the marker) and gains downfield (its path bows away from a defender on the
+// open side), so it is rated as a whole throw against the straight one.
+const IO_NEED = 0.97; // weighed only if the defenders downfield take at least this much off the straight one (1 - this)
+const IO_GAIN = 0.03; // and thrown only if it is this much likelier to be completed
 // A pass from h to r, led L seconds along r's run (0 = to where they stand).
 // `settle` = how long the thrower sets after the disc gets to the release point, beyond the least.
 export function evalOption(G, h, r, L0, settle = 0) {
@@ -69,8 +74,9 @@ export function evalOption(G, h, r, L0, settle = 0) {
   // marker, bending back), as far as the thrower's skill and this flight allow.
   const bx = -(Cx - h.x) * G.openX(h.team); // metres to the break side
   const breakSide = read.marker && bx > 1.5 && bx > 0.18 * d;
+  let room = 0;
   if (breakSide) {
-    const room = bendRoom(th, e.t / tFirm);
+    room = bendRoom(th, e.t / tFirm);
     if (room > 0.01) {
       read = markRead(G, h, Cx, Cy, settle, room);
       if (read.bend && Math.abs(read.tRel - rd) > 0.02) {
@@ -79,107 +85,121 @@ export function evalOption(G, h, r, L0, settle = 0) {
       }
     }
   }
-  if (e.t > TOUCH * tFirm + 0.2) return null; // would have to hang too long
-  if (running && e.t < Lc - rd - 0.15) return null; // even with touch it beats the receiver there
-  if (running && rd + e.t > Lc + LATE) return null; // the receiver would be past it by the time it got there
-  const Tf = e.t;
-  const tArr = rd + Tf;
-
-  // Every defender: can they get a hand on it along the way, or at the catch?
-  const own = G.players[r.man]; // the receiver's defender
-  // A defender covering the receiver keeps following them while the disc is up,
-  // so they can be near any point of the receiver's run a moment after the
-  // receiver passes it (as in the drill's estimate).
-  const runLen = Math.hypot(Cx - r.x, Cy - r.y);
-  const gap = Math.hypot(own.x - r.x, own.y - r.y) / Math.max(s, 5) + 0.1;
-  const shadowT = (Px, Py) => {
-    let q = runLen > 0.1 ? ((Px - r.x) * (Cx - r.x) + (Py - r.y) * (Cy - r.y)) / (runLen * runLen) : 1;
-    q = q < 0 ? 0 : q > 1 ? 1 : q;
-    const off = Math.hypot(Px - (r.x + (Cx - r.x) * q), Py - (r.y + (Cy - r.y) * q));
-    return Lc * q + gap + off / own.A.vmax;
-  };
-  // The last check on the path is just in front of the receiver: a defender who
-  // gets there first has cut the throw off, whoever is standing at the catch.
-  const fracs = [...FRACS, Math.max(0.85, 1 - FRONT / d)];
-  // a curved throw's path: out to the side it leaves on, and back
-  const sag = read.bend ? d * Math.tan(Math.abs(read.bend)) : 0;
-  const sx = -ty * Math.sign(read.bend || 0) * sag;
-  const sy = tx * Math.sign(read.bend || 0) * sag;
-  let pFree = 1;
-  for (const q of G.teamPlayers(1 - h.team)) {
-    if (q.down) continue;
-    const D = q.A;
-    const qs = Math.hypot(q.vx, q.vy);
-    const delay = rd + throwReactionOf(D, q, h);
-    const reachT = (Px, Py, hr) => {
-      const td = timeToReach(q, D, Px, Py, delay, hr);
-      return q === own ? Math.min(td, shadowT(Px, Py) - hr / D.vmax) : td;
-    };
-    let pb = 0;
-    // also where the throw passes closest to this defender, now and once they've reacted
-    const along = (x, y) => Math.min(0.97, Math.max(0.08, ((x - h.x) * tx + (y - h.y) * ty) / d));
-    const mine = [along(q.x, q.y), along(q.x + q.vx * delay, q.y + q.vy * delay)];
-    for (let i = 0; i < fracs.length + 2; i++) {
-      const f = i < fracs.length ? fracs[i] : mine[i - fracs.length];
-      const zt = table.at(e.sim, d * f);
-      if (!zt) continue;
-      const hr = reachFor(D, Math.max(0.3, zt.z - 0.25), qs);
-      if (hr <= 0) continue;
-      const bow = f * (1 - f);
-      let pi = sigmoid((rd + zt.t - reachT(h.x + dx * f + sx * bow, h.y + dy * f + sy * bow, hr)) / 0.12);
-      if (zt.z > D.standZ) pi *= 0.7;
-      if (pi > pb) pb = pi;
+  let out = rate(read, rd, e);
+  if (out && room > 0.01 && read.off && out.pFree < IO_NEED) {
+    for (const share of [0.5, 1]) {
+      const rb = ioRead(G, h, Cx, Cy, settle, share * room);
+      if (!rb) break;
+      const ob = rate(rb, rb.tRel, Math.abs(rb.tRel - rd) > 0.02 ? table.pick(d, Math.max(Lc - rb.tRel, 0.9 * tFirm)) || e : e);
+      if (ob && ob.p > out.p + (out.bend ? 0 : IO_GAIN)) out = ob;
     }
-    const hrEnd = reachFor(D, e.z, qs);
-    if (hrEnd > 0) {
-      const td = reachT(Cx, Cy, hrEnd);
-      let pd = sigmoid((tArr - td) / 0.12);
-      pd *= 1 - 0.75 * sigmoid((td - Lc - 0.15) / 0.12); // the receiver is there first and has position
-      if (pd > pb) pb = pd;
-    }
-    pFree *= 1 - D.block * pb;
   }
-  // The chance of a hand block, and how much a tight window spoils the throw.
-  const mc = markCost(h, read);
-  const pMark = mc.pBlock;
+  return out;
 
-  // The thrower's own error, and how far the receiver can adjust to a miss.
-  const sFree = aimSigma(th, d) / th.skill;
-  const tau = 0.6 * Tf;
-  const mx = running ? ux : tx;
-  const my = running ? uy : ty;
-  const free = Math.min(0.5 * A.aAcc * tau * tau, 0.6 * A.vmax * tau);
-  const Rahead = A.reach + (running ? 1.0 * tau : free);
-  const Rback = A.reach + (running ? 0.7 * s * tau : free);
-  const Rside = A.reach + (running ? Math.min(0.25 * A.aGrip * tau * tau, 0.5 * s * tau + 0.5) : free);
-  const accuracy = (sAim) => {
-    const sAlong = 0.8 * sAim;
-    let pa = 0;
-    for (const [ma, ml, wt] of MISSES) {
-      const ox = tx * ma * sAlong - ty * ml * sAim;
-      const oy = ty * ma * sAlong + tx * ml * sAim;
-      if (Cx + ox < 0.2 || Cx + ox > W - 0.2 || Cy + oy < 0.2 || Cy + oy > L - 0.2) continue; // out of bounds
-      const da = ox * mx + oy * my;
-      const dl = ox * my - oy * mx;
-      const m = Math.hypot(da / (da >= 0 ? Rahead : Rback), dl / Rside);
-      pa += wt * sigmoid((1 - m) / 0.15);
+  // The throw as released this way: `read` = past the mark, rd = decision to release, e = the flight.
+  function rate(read, rd, e) {
+    if (e.t > TOUCH * tFirm + 0.2) return null; // would have to hang too long
+    if (running && e.t < Lc - rd - 0.15) return null; // even with touch it beats the receiver there
+    if (running && rd + e.t > Lc + LATE) return null; // the receiver would be past it by the time it got there
+    const Tf = e.t;
+    const tArr = rd + Tf;
+
+    // Every defender: can they get a hand on it along the way, or at the catch?
+    const own = G.players[r.man]; // the receiver's defender
+    // A defender covering the receiver keeps following them while the disc is up,
+    // so they can be near any point of the receiver's run a moment after the
+    // receiver passes it (as in the drill's estimate).
+    const runLen = Math.hypot(Cx - r.x, Cy - r.y);
+    const gap = Math.hypot(own.x - r.x, own.y - r.y) / Math.max(s, 5) + 0.1;
+    const shadowT = (Px, Py) => {
+      let q = runLen > 0.1 ? ((Px - r.x) * (Cx - r.x) + (Py - r.y) * (Cy - r.y)) / (runLen * runLen) : 1;
+      q = q < 0 ? 0 : q > 1 ? 1 : q;
+      const off = Math.hypot(Px - (r.x + (Cx - r.x) * q), Py - (r.y + (Cy - r.y) * q));
+      return Lc * q + gap + off / own.A.vmax;
+    };
+    // The last check on the path is just in front of the receiver: a defender who
+    // gets there first has cut the throw off, whoever is standing at the catch.
+    const fracs = [...FRACS, Math.max(0.85, 1 - FRONT / d)];
+    // a curved throw's path: out to the side it leaves on, and back
+    const sag = read.bend ? d * Math.tan(Math.abs(read.bend)) : 0;
+    const sx = -ty * Math.sign(read.bend || 0) * sag;
+    const sy = tx * Math.sign(read.bend || 0) * sag;
+    let pFree = 1;
+    for (const q of G.teamPlayers(1 - h.team)) {
+      if (q.down) continue;
+      const D = q.A;
+      const qs = Math.hypot(q.vx, q.vy);
+      const delay = rd + throwReactionOf(D, q, h);
+      const reachT = (Px, Py, hr) => {
+        const td = timeToReach(q, D, Px, Py, delay, hr);
+        return q === own ? Math.min(td, shadowT(Px, Py) - hr / D.vmax) : td;
+      };
+      let pb = 0;
+      // also where the throw passes closest to this defender, now and once they've reacted
+      const along = (x, y) => Math.min(0.97, Math.max(0.08, ((x - h.x) * tx + (y - h.y) * ty) / d));
+      const mine = [along(q.x, q.y), along(q.x + q.vx * delay, q.y + q.vy * delay)];
+      for (let i = 0; i < fracs.length + 2; i++) {
+        const f = i < fracs.length ? fracs[i] : mine[i - fracs.length];
+        const zt = table.at(e.sim, d * f);
+        if (!zt) continue;
+        const hr = reachFor(D, Math.max(0.3, zt.z - 0.25), qs);
+        if (hr <= 0) continue;
+        const bow = f * (1 - f);
+        let pi = sigmoid((rd + zt.t - reachT(h.x + dx * f + sx * bow, h.y + dy * f + sy * bow, hr)) / 0.12);
+        if (zt.z > D.standZ) pi *= 0.7;
+        if (pi > pb) pb = pi;
+      }
+      const hrEnd = reachFor(D, e.z, qs);
+      if (hrEnd > 0) {
+        const td = reachT(Cx, Cy, hrEnd);
+        let pd = sigmoid((tArr - td) / 0.12);
+        pd *= 1 - 0.75 * sigmoid((td - Lc - 0.15) / 0.12); // the receiver is there first and has position
+        if (pd > pb) pb = pd;
+      }
+      pFree *= 1 - D.block * pb;
     }
-    return pa;
-  };
-  const pAcc = accuracy(sFree * mc.wide);
-  const spd = (1.1 * d) / Math.max(0.3, Tf);
-  const pCatch = A.catch * (1 - 0.01 * Math.max(0, spd - 14));
-  const p = pFree * (1 - pMark) * pAcc * pCatch;
-  const yo = G.yOff(h.team, Cy);
-  const win = netValue(VALUE_CFG, yo) + widthValue(Cx);
-  const lose = opponentValue(VALUE_CFG, yo);
-  const ev = p * win - (1 - p) * lose;
-  // what it would be worth with no marker: what the thrower would like to throw
-  const pOpen = pFree * (mc.wide > mc.rush + 0.001 ? accuracy(sFree * mc.rush) : pAcc) * pCatch;
-  const evOpen = pOpen * win - (1 - pOpen) * lose;
-  // A throw to the break side: around the mark (the natural release) or inside-out (across the body).
-  const brk = breakSide ? (read.off ? 'io' : 'around') : null;
-  return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running ? [ux, uy] : null, gain: G.dir[h.team] * dy, side: read.side, off: read.off, brk, tRel: rd, threat: read.threat, u: read.u, pOpen, evOpen, hx: read.hx, hy: read.hy, bend: read.bend };
+    // The chance of a hand block, and how much a tight window spoils the throw.
+    const mc = markCost(h, read);
+    const pMark = mc.pBlock;
+
+    // The thrower's own error, and how far the receiver can adjust to a miss.
+    const sFree = (aimSigma(th, d) / th.skill) * (th.slip ?? 1); // slip: a wet disc
+    const tau = 0.6 * Tf;
+    const mx = running ? ux : tx;
+    const my = running ? uy : ty;
+    const free = Math.min(0.5 * A.aAcc * tau * tau, 0.6 * A.vmax * tau);
+    const Rahead = A.reach + (running ? 1.0 * tau : free);
+    const Rback = A.reach + (running ? 0.7 * s * tau : free);
+    const Rside = A.reach + (running ? Math.min(0.25 * A.aGrip * tau * tau, 0.5 * s * tau + 0.5) : free);
+    const accuracy = (sAim) => {
+      const sAlong = 0.8 * sAim;
+      let pa = 0;
+      for (const [ma, ml, wt] of MISSES) {
+        const ox = tx * ma * sAlong - ty * ml * sAim;
+        const oy = ty * ma * sAlong + tx * ml * sAim;
+        if (Cx + ox < 0.2 || Cx + ox > W - 0.2 || Cy + oy < 0.2 || Cy + oy > L - 0.2) continue; // out of bounds
+        const da = ox * mx + oy * my;
+        const dl = ox * my - oy * mx;
+        const m = Math.hypot(da / (da >= 0 ? Rahead : Rback), dl / Rside);
+        pa += wt * sigmoid((1 - m) / 0.15);
+      }
+      return pa;
+    };
+    const pAcc = accuracy(sFree * mc.wide);
+    const spd = (1.1 * d) / Math.max(0.3, Tf);
+    const pCatch = A.catch * (1 - 0.01 * Math.max(0, spd - 14));
+    const p = pFree * (1 - pMark) * pAcc * pCatch;
+    const yo = G.yOff(h.team, Cy);
+    const win = netValue(VALUE_CFG, yo) + widthValue(Cx);
+    const lose = opponentValue(VALUE_CFG, yo);
+    const ev = p * win - (1 - p) * lose;
+    // what it would be worth with no marker: what the thrower would like to throw
+    const pOpen = pFree * (mc.wide > mc.rush + 0.001 ? accuracy(sFree * mc.rush) : pAcc) * pCatch;
+    const evOpen = pOpen * win - (1 - pOpen) * lose;
+    // A throw to the break side: around the mark (the natural release) or inside-out (across the body).
+    const brk = breakSide ? (read.off ? 'io' : 'around') : null;
+    return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running ? [ux, uy] : null, gain: G.dir[h.team] * dy, side: read.side, off: read.off, brk, tRel: rd, threat: read.threat, u: read.u, pOpen, evOpen, hx: read.hx, hy: read.hy, bend: read.bend, pFree };
+  }
 }
 
 // The best throw as things stand (`best`), and the one the thrower would most
@@ -343,7 +363,7 @@ export function release(G) {
   const threat = marker ? sideThreat(h, marker, lx, ly, o.side) : 0;
   if (marker && rng() < blockOf(marker.A) * threat) return { blocked: marker };
   const mc = markCost(h, { marker, threat, off: o.off, u: unsettled(G.pivMoved()), bend });
-  const sigma = (aimSigma(th, o.d) / th.skill) * mc.wide;
+  const sigma = (aimSigma(th, o.d) / th.skill) * (th.slip ?? 1) * mc.wide;
   const rel = { ...best.rel };
   const angErr = (rng.gauss() * sigma) / o.d;
   const ca = Math.cos(angErr);

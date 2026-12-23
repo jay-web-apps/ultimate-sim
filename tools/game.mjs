@@ -12,7 +12,7 @@
 //   playon=pull                 ...off the pull only
 //   goalplay=example|<file>     the play off a turnover within 20 yd of the goal line (or goalplay0= / goalplay1=)
 //   start=pull|brick            how points start
-//   field=wet                   a wet field: less grip (src/game/move.js)
+//   field=wet                   rain: less grip (src/game/move.js) and a wet disc (WET_DISC in src/game/rules.js)
 //   to=7             points to win
 //   log=1            print the first game's play-by-play
 // Prints completion, turnovers by kind, holds, throws per point, and flags
@@ -112,6 +112,8 @@ for (let g = 0; g < games; g++) {
     tot[i].aroundC += s.breakCompletions.around;
     tot[i].curved = (tot[i].curved || 0) + s.curved;
     tot[i].curvedC = (tot[i].curvedC || 0) + s.curvedCompletions;
+    tot[i].curvedIO = (tot[i].curvedIO || 0) + s.curvedIO;
+    tot[i].curvedIOC = (tot[i].curvedIOC || 0) + s.curvedIOCompletions;
     for (const [k, v] of Object.entries(s.turnovers)) tot[i].turnovers[k] = (tot[i].turnovers[k] || 0) + v;
     counters += s.counters;
     for (const k of Object.keys(plays)) plays[k] += s.plays[k];
@@ -139,7 +141,7 @@ console.log(`${games} games to ${opt.to || 7}, set ${opt.set || `${opt.set0 || '
 console.log(`points ${points}   wins ${wins.join('-')}   stuck ${stuck}   longest gap ${longest.toFixed(1)} s`);
 console.log(`completion       ${pct(both('completions'), both('throws'))}  (${both('completions')}/${both('throws')})`);
 console.log(`hucks (30 m+)    ${pct(both('huckCompletions'), both('hucks'))}  (${both('huckCompletions')}/${both('hucks')}), ${pct(both('hucks'), both('throws'))} of throws`);
-console.log(`break throws     inside-out ${pct(both('ioC'), both('io'))} (${both('ioC')}/${both('io')})   around ${pct(both('aroundC'), both('around'))} (${both('aroundC')}/${both('around')}), of them curved ${both('curvedC')}/${both('curved')}   ${pct(both('io') + both('around'), both('throws'))} of throws`);
+console.log(`break throws     inside-out ${pct(both('ioC'), both('io'))} (${both('ioC')}/${both('io')}), of them curved ${both('curvedIOC')}/${both('curvedIO')}   around ${pct(both('aroundC'), both('around'))} (${both('aroundC')}/${both('around')}), of them curved ${both('curvedC')}/${both('curved')}   ${pct(both('io') + both('around'), both('throws'))} of throws`);
 console.log(`holds            ${pct(holds, points)}   clean holds ${pct(cleanHolds, points)}`);
 console.log(`per point        ${(pointThrows / points).toFixed(1)} throws, ${(nTurn / points).toFixed(2)} turnovers, ${(pointTime / points).toFixed(0)} s`);
 console.log(`score per poss.  ${pct(both('goals'), both('possessions'))}`);

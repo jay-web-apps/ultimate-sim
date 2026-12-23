@@ -245,6 +245,7 @@ function stats(s) {
     row('Passes completed', (t) => `${t.completions}/${t.throws} · ${pct(t.completions, t.throws)}`) +
     row('Long throws (33 yd+)', (t) => `${t.huckCompletions}/${t.hucks}`) +
     row('Breaks: inside-out', (t) => `${t.breakCompletions.io}/${t.breaks.io}`) +
+    row('· of them curved', (t) => `${t.curvedIOCompletions ?? 0}/${t.curvedIO ?? 0}`) +
     row('Breaks: around', (t) => `${t.breakCompletions.around}/${t.breaks.around}`) +
     row('· of them curved', (t) => `${t.curvedCompletions ?? 0}/${t.curved ?? 0}`) +
     row('Thrown off a pivot', (t) => `${t.pivotCompletions}/${t.pivotThrows}`) +

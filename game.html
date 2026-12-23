@@ -107,7 +107,7 @@
           <label>Game to <select id="gameTo"><option>3</option><option>5</option><option selected>7</option><option>11</option><option>15</option></select></label>
           <label>Game number <input type="number" id="seed" min="1" max="99999" value="1" /></label>
           <label>Points start with <select id="start"><option value="pull">A pull</option><option value="brick">The disc at the brick mark</option></select></label>
-          <label title="A wet field is less grip: players take longer to stop and turn, defenders react more slowly with their feet. It changes footing only, not throws or catches.">Field <select id="footing"><option value="dry">Dry</option><option value="wet">Wet (rain)</option></select></label>
+          <label title="Rain is a wet field and a wet disc. Less grip: players take longer to stop and turn, and the marker is slower on their feet. More drops and less accurate throws. Wind is not in the game yet.">Weather <select id="footing"><option value="dry">Dry</option><option value="wet">Rain</option></select></label>
         </div>
         <div class="checks">
           <label><input type="checkbox" id="oNumbers" checked /> Player numbers</label>
@@ -148,12 +148,14 @@
           <li>The mark is a body with a reach: a throw is released a step to one side of the thrower, and is stopped if it passes
             within the marker's reach of where they stand. The thrower pivots to line up the throw they would like; the marker sees
             it a moment late and shuffles to stop it. A fake is showing one release to open the other. A thrower good at
-            breaking the mark can curve the around: let go on a line wider of the marker, bending back. Height isn't modelled.
+            breaking the mark can curve the around: let go on a line wider of the marker, bending back. They can curve the
+            inside-out too, but its curve starts toward the marker, so it is thrown only when it gets the disc past a
+            defender downfield. Height isn't modelled.
             The <a href="break.html">break the mark drill</a> shows this close up.</li>
           <li>Running: a player has a top speed, a push-off, and one grip for braking and turning. A cutter who knows a
             turn is coming slows for it beforehand and takes it at the speed its angle allows: a shallow turn nearly flat
-            out, a square one at a jog, a reversal from a stop. A defender has to react, so they cannot. A wet field is
-            less grip for everyone (footing only: throws and catches are as on a dry day).</li>
+            out, a square one at a jog, a reversal from a stop. A defender has to react, so they cannot. Rain is less
+            grip for everyone, and a wet disc: more drops and less accurate throws.</li>
           <li>No fouls, picks, travels, time-outs, substitutions, tiredness or wind. All fourteen players are identical.</li>
           <li>Nobody misreads a disc in the air (the drill's players do).</li>
         </ul>

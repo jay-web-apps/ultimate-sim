@@ -119,6 +119,54 @@ It stops and prints `STUCK` if 45 s of game time pass with no pass, turnover or 
 Run it after any change under `src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they
 share `src/core/`): checked 2026-12-22, identical.
 
+**2026-12-23 (G4g: the inside-out's curve, rain on the disc).** Every row below without rain and without
+throwers above average at breaking the mark is unchanged to the digit (default 1647/2060, horizontal 1511/1838,
+one team with the example 1434/1740; set drill, play drill; `smoke`, `batch 40` 87 / 90 / 83). These three rows
+replace theirs in the G4f table:
+
+| Setting | Completion | Break throws: inside-out (of them curved), around (of them curved), share | Hucks | Offense scores the point (clean) | Per point: throws, turnovers, s | Goal per possession | Turnovers: block, hand block, drop, throwaway, out |
+|---|---|---|---|---|---|---|---|
+| break = 0.8 | 80.8% (1376/1703) | 149/180 (6/8), 153/193 (82/97), 21.9% | 42/56, 3.3% | 58.2% (34.9%) | 7.3, 1.41, 36 | 41.5% | 150, 23, 87, 56, 11 |
+| break = 1, markskill = 0.8 | 78.2% (1457/1864) | 120/159 (3/4), 164/211 (110/138), 19.8% | 40/65, 3.5% | 60.6% (32.4%) | 8.6, 1.88, 41 | 34.7% | 194, 50, 102, 57, 4 |
+| field = wet (now rain: wet field and wet disc) | 79.6% (2883/3623) | 197/270, 203/254, 14.5% | 0/2, 0.1% | 55.2% (17.2%) | 16.4, 3.36, 109 | 22.9% | 245, 34, 329, 131, 4 |
+
+- The curved inside-out is rare: 8 of 180 inside-outs by strong throwers, 4 of 159 by elite ones against strong
+  markers (9 of 160 against average ones). Too few to say whether they are completed more often. The other
+  numbers in those two rows moved because one different throw changes the rest of a seeded game, not because of
+  the curve: 20 games is one sample (7.3 throws a point here against 8.4 in the G4f run of the same setting).
+- Rain against the wet field alone (the G4f row: 77.4%, 10.7 throws, 2.42 turnovers, 57 s a point, drops 173):
+  completion per throw is no lower (79.6%), because the thrower knows the disc is wet and takes shorter throws;
+  there are half as many again of them (16.4 a point), drops double (329), turnovers a point go to 3.36 and a
+  point lasts 109 s. Hucks are gone (2 in 20 games). With strong throwers (`break=0.8`) the same rain gave 81.2%,
+  12.5 throws, 2.35 turnovers and 76 s a point, so the spread between runs is wide.
+- **This is not how teams play in rain** (they throw long and play defense). The thrower's rule takes a throw
+  early in the count only if it is rated at least 75%; it does not reason that fifteen short passes in a row will
+  not all be caught. See GAME-PLAN, weak spots (G4g).
+
+Break drill, 2026-12-23 (G4g): every row of the G4f tables below is unchanged (average against average; the skill
+grid; strong against strong; covered). Curved inside-outs in 400 reps a row: none, except 3 (all completed, 12°)
+for an elite thrower with the cutter covered and the marker on the around then the inside-out from stall 2. With
+the cutter not covered nothing is in the way downfield, so the curve never pays.
+
+New column, the stall count when the thrower decides to throw (Jason, 2026-12-23: higher than 80% is fine
+"especially if most come late in the stall"). **They do not come late.** 400 reps, how many before 2, from 2 to 4,
+from 4 to 6, from 6 on, and the mean:
+
+| Marker, thrower; mark | < 2 | 2–4 | 4–6 | 6+ | Mean |
+|---|---|---|---|---|---|
+| Average, average; inside-out then around from 4 (the 84% row) | 41 | 359 | 0 | 0 | 2.9 |
+| Average, average; balanced | 312 | 88 | 0 | 0 | 1.8 |
+| Average, average; take away the inside-out | 43 | 357 | 0 | 0 | 2.8 |
+| Average, average, cutter covered; inside-out then around from 4 | 26 | 374 | 0 | 0 | 2.9 |
+| Strong marker, average thrower; inside-out then around from 4 (74%) | 0 | 388 | 5 | 7 | 3.5 |
+| Elite marker, average thrower; the same (43%) | 0 | 214 | 15 | 171 | 5.9 |
+| Strong marker, weak thrower; the same (54%) | 0 | 217 | 6 | 177 | 5.9 |
+| Elite marker, elite thrower; the same (90%) | 9 | 391 | 0 | 0 | 2.9 |
+
+The cutter gets to the spot at about stall 1.5 to 2 and an average thrower has an 80% look within a second of
+that; the marker's change at stall 4 comes after nearly every throw. Only against a strong or elite marker does
+an average thrower have to wait into the high counts.
+
 **Baselines, 2026-12-23 (G4f: the game's own running, the curved around, the read of a marker running in).** Every
 number on the game pages moved; these replace the tables below, which are kept as the record of what was there
 before. The drill is untouched: `smoke` the same outcomes, `batch 40` 87% / 90% / 83%. 20 games a row, stuck 0.
