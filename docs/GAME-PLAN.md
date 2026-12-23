@@ -578,6 +578,10 @@ planning the turn.
 
 ## Lessons (game)
 
+- A new control's id can collide with an old one (`field` was the canvas). `getElementById` then returns the
+  canvas, setting `.value` on it "works", and a test that sets the value by script passes. Check pages for
+  duplicate ids, and test a control through the element the person would touch. Caught after the first push of
+  G4f (the wet field did nothing from the page for a few minutes).
 - "They look like they are on ice" was not too little grip. The grip (8 m/s²) is an athlete's. It was two rules:
   nobody slowed before a turn they knew was coming, and the drill's motion rule (`applyControl`) gives braking the
   whole grip before any turning, which the drill's planner works around and a "steer at the new direction" rule

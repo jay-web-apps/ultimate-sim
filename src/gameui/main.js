@@ -104,7 +104,7 @@ for (const fs of document.querySelectorAll('.teamset')) {
   fill(fs.querySelector('[data-k="brk"]'), levels, String(t.skills.brk));
 }
 $('start').value = S.start;
-$('field').value = S.field === 'wet' ? 'wet' : 'dry';
+$('footing').value = S.field === 'wet' ? 'wet' : 'dry';
 $('oCone').checked = S.opts.cone;
 $('gameTo').value = String(S.gameTo);
 $('seed').value = String(S.seed);
@@ -133,7 +133,7 @@ function readSettings() {
     t.skills.brk = Number(fs.querySelector('[data-k="brk"]').value) || 0.5;
   }
   S.start = $('start').value;
-  S.field = $('field').value;
+  S.field = $('footing').value;
   S.gameTo = Number($('gameTo').value);
   S.seed = clamp(Math.round(Number($('seed').value) || 1), 1, 99999);
   S.speed = Number($('speed').value);
