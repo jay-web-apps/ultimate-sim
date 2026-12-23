@@ -21,6 +21,7 @@ import { makePull } from './pull.js';
 import { MAN_STANCES, fillTeam } from './sets.js';
 import { bestOption, accepts, release, holdValue } from './throwing.js';
 import { flightMove, resolveDisc } from './discplay.js';
+import { fillPlay, playSpot, newRun, seatRun, linedUp, playLineUp, playTick, playCall } from './plays.js';
 
 const DIVE_AIR = 0.3; // a dive's time off the ground, s
 const SLIDE = 9; // how fast a diver slows on the ground, m/s^2
@@ -29,8 +30,10 @@ const HUCK = 30; // a throw this long counts as a huck in the stats, m
 const HIST = 12; // steps of each player's past kept for defenders' delayed view
 const DWELL = 0.12; // the thrower holds the disc where they have lined it up at least this long before moving it, s
 const OFF_PIVOT = 1; // a throw this soon after the disc changed sides came off a pivot, s
+const LINE_WAIT = 10; // a disc on the ground is picked up after this long even if the team's play is not lined up, s
+const CATCH_WAIT = 3; // and a caught pull is held this long at most for the line-up, s
 
-const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
+const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, plays: { run: 0, set: 0, throws: 0, completions: 0, goals: 0, turnovers: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
 
 export class Game {
   constructor(cfg, tables) {
@@ -142,6 +145,7 @@ export class Game {
     this.show = null;
     this.seen = null;
     this.threw = null;
+    this.run = null; // the set play being lined up for or run, if any (plays.js)
     this.off = [{ cutter: null, nextCutAt: 0 }, { cutter: null, nextCutAt: 0 }];
     for (const p of this.players) {
       Object.assign(p, { vx: 0, vy: 0, air: null, down: false, downAt: 0, dive: null, stride: 0, acc: [0, 0], attempted: false, busy: false, arms: 'run', role: 'stack', pos: 0, oc: { state: 'hold' }, lastCut: -1e9, hist: [] });
@@ -184,7 +188,64 @@ export class Game {
       p.role = pos.handler ? 'reset' : 'stack';
     });
     this.holder = O[0].id;
+    // with a set play: lined up for it instead, and it starts when the disc is checked in
+    const play = this.playFor(receiving, 'pull');
+    if (play) {
+      this.run = newRun(this, receiving, play, O[0].id);
+      O.forEach((p, i) => {
+        if (!i) return;
+        const s = playSpot(this, receiving, ref, play.players[i].at);
+        p.x = s.x;
+        p.y = s.y;
+      });
+    }
     this.coverUp(receiving, ref);
+  }
+
+  // ---- a set play on a dead disc (plays.js) ------------------------------------
+  // The play a team runs when it gets a dead disc, if it has one. `after`: 'pull'
+  // (a pull, or the brick start) or 'turnover'.
+  playFor(team, after) {
+    const o = this.cfg.teams[team].offense;
+    if (!o.play || (after === 'turnover' && o.playOn === 'pull')) return null;
+    if (!o.playFilled) Object.defineProperty(o, 'playFilled', { value: fillPlay(o.play), enumerable: false }); // worked out once, not saved with the settings
+    return o.playFilled;
+  }
+
+  // The team now on offense is to line up for its play (if it has one) around
+  // the disc. `first` = who has, or is going to, the disc, if known yet.
+  callPlay(after, first) {
+    const play = this.playFor(this.offense, after);
+    this.run = play ? newRun(this, this.offense, play, first) : null;
+  }
+
+  // The disc is in: the play's clock starts, measured from where the disc is.
+  startPlay(at, t0 = this.t) {
+    const run = this.run;
+    run.t0 = t0;
+    run.ref = { x: at.x, y: at.y };
+    const st = this.stats[run.team];
+    st.plays.run++;
+    for (let n = 1; n <= 7; n++) (st.opts[`P${n}`] ??= [0, 0, 0])[0]++;
+    this.log('play', `${this.cfg.teams[run.team].name} run a play: ${run.play.label}`, { team: run.team });
+  }
+
+  // The play's time is up: the team's set takes over, from wherever everyone is.
+  endPlay() {
+    const team = this.run.team;
+    this.run = null;
+    for (const p of this.teamPlayers(team)) {
+      p.oc = { state: 'hold' };
+      p.lastCut = -1e9;
+    }
+    assignRoles(this);
+    this.off[team].nextCutAt = this.t;
+  }
+
+  // The team on offense's play, while they are still lining up for it.
+  liningUp() {
+    const run = this.run;
+    return run && run.t0 == null && run.team === this.offense ? run : null;
   }
 
   // The defense in place on a set offense: the marker on the thrower, everyone else in their stance.
@@ -251,6 +312,7 @@ export class Game {
     this.phase = 'flight';
     this.log('pull', `${this.name(p)} pulls`, { team: p.team });
     assignRoles(this);
+    this.callPlay('pull', catcher ? catcher.id : null);
   }
 
   // The pull is caught, lands, or goes out.
@@ -268,6 +330,10 @@ export class Game {
       this.stallStart = null;
       this.phase = 'live';
       assignRoles(this);
+      if (this.run) {
+        seatRun(this, this.run, p.id);
+        this.run.since = this.t;
+      }
       return;
     }
     // It came down: played where it stopped, or from the brick mark if it went out.
@@ -292,6 +358,11 @@ export class Game {
     this.picker = best.id;
     this.phase = 'pickup';
     assignRoles(this);
+    const run = this.liningUp();
+    if (run) {
+      seatRun(this, run, best.id);
+      run.since = this.t;
+    }
   }
 
   // ---- bodies ----------------------------------------------------------------
@@ -416,6 +487,10 @@ export class Game {
         else {
           this.phase = 'live';
           this.heldSince = this.t;
+          if (this.liningUp()) {
+            this.stats[this.offense].plays.set++; // placed in their line-up
+            this.startPlay(this.disc, this.liveAt);
+          }
         }
       }
     } else if (this.phase === 'score') {
@@ -427,6 +502,12 @@ export class Game {
 
   // The team AIs, as methods so a drill can script its own.
   moveOffense(skip) {
+    const run = this.run;
+    if (run && run.team === this.offense) {
+      if (run.t0 == null) return playLineUp(this, skip, run);
+      if (this.t - run.t0 < run.play.length - 1e-9) return playTick(this, skip, run);
+      this.endPlay();
+    }
     offenseTick(this, skip);
   }
 
@@ -539,11 +620,23 @@ export class Game {
     }
     if (this.stall >= STALL_MAX) return this.turnover('stall', h, null, null);
     if (!this.ready) return this.pivot(h);
+    // a caught pull with a play to run: held until the team is lined up, but not for long
+    let wait = this.noThrow;
+    if (this.liningUp()) {
+      const set = linedUp(this, this.run);
+      if (set || this.t - this.run.since >= CATCH_WAIT) {
+        if (set) this.stats[h.team].plays.set++;
+        this.startPlay(h);
+      } else wait = true;
+    }
+    // a play's look: throw to that player or hold; or its throw for a set time
+    const call = playCall(this, h);
+    this.throwOnlyTo = call ? call.only : null;
     const { best, look } = bestOption(this);
     this.lastBest = best;
-    if (!this.noThrow && accepts(this, best, this.stall)) {
+    if (!wait && !(call && call.hold) && (call && call.must ? !!best : accepts(this, best, this.stall))) {
       // the throw: pivot to its release point and let go
-      this.pending = { ...best, from: h.id, decidedAt: this.t, stall: this.stall };
+      this.pending = { ...best, from: h.id, decidedAt: this.t, stall: this.stall, look: call ? call.k : null };
       this.releaseAt = this.t + best.tRel;
       this.setShow({ ux: (best.Cx - h.x) / best.d, uy: (best.Cy - h.y) / best.d, side: best.side }, true);
     } else {
@@ -568,10 +661,14 @@ export class Game {
     if (o.brk) st.breaks[o.brk]++;
     const piv = this.t - this.lastSwitch < OFF_PIVOT; // the disc changed sides just before
     if (piv) st.pivotThrows++;
+    // thrown while the team's play is on (and which of its looks, if one)
+    const run = this.run && this.run.t0 != null && this.run.team === h.team ? this.run : null;
+    if (run) st.plays.throws++;
+    if (run && o.look != null) run.done.add(o.look);
     // for drawing the follow-through: who let it go, from where, which way
     this.threw = { id: h.id, t: this.t, piv: this.piv ? { ...this.piv } : { x: 0, y: 0 }, ux: (o.Cx - h.x) / o.d, uy: (o.Cy - h.y) / o.d };
     this.pivFor = null;
-    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, side: o.side, piv, switches: this.switches, held: this.t - this.heldSince, at: this.t, ang: Math.round((Math.atan2(-(o.Cx - h.x) * this.openX(h.team), this.dir[h.team] * (o.Cy - h.y)) * 180) / Math.PI), x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.oc.state === 'cut' ? r.oc.kind : r.role === 'stack' ? r.oc.state : r.role, key: r.oc.state === 'cut' ? r.oc.key : null };
+    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, side: o.side, piv, switches: this.switches, held: this.t - this.heldSince, at: this.t, ang: Math.round((Math.atan2(-(o.Cx - h.x) * this.openX(h.team), this.dir[h.team] * (o.Cy - h.y)) * 180) / Math.PI), x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.oc.state === 'cut' ? r.oc.kind : r.role === 'stack' ? r.oc.state : r.role, key: r.oc.state === 'cut' ? r.oc.key : null, play: !!run, look: run ? (o.look ?? null) : null };
     if (this.lastThrow.key && st.opts[this.lastThrow.key]) st.opts[this.lastThrow.key][1]++;
     if (!out || out.blocked) return this.turnover('block', { x: h.x, y: h.y }, out ? out.blocked : null, 'mark');
     const rng = this.rng;
@@ -594,6 +691,10 @@ export class Game {
   pickup() {
     const p = this.players[this.picker];
     if (Math.hypot(p.x - this.disc.x, p.y - this.disc.y) < 0.8 && Math.hypot(p.vx, p.vy) < 3 && !p.down) {
+      // with a play to run they stand over the disc until the team is lined up (or it has been long enough)
+      const run = this.liningUp();
+      const set = run && linedUp(this, run);
+      if (run && !set && this.t - run.since < LINE_WAIT) return;
       this.holder = p.id;
       this.picker = null;
       this.heldSince = this.t;
@@ -601,6 +702,10 @@ export class Game {
       this.stallStart = null;
       this.phase = 'live';
       assignRoles(this);
+      if (run) {
+        if (set) this.stats[p.team].plays.set++;
+        this.startPlay(this.disc);
+      }
     }
   }
 
@@ -615,11 +720,13 @@ export class Game {
     if (T.brk) st.breakCompletions[T.brk]++;
     if (T.piv) st.pivotCompletions++;
     if (T.key && st.opts[T.key]) st.opts[T.key][2]++;
+    if (T.play) st.plays.completions++;
     const from = this.players[T.from];
     const yd = Math.round((this.dir[p.team] * (s.y - T.y0)) / YD);
     this.flight = null;
     if (this.inEndzone(p.team, s.y)) {
       st.goals++;
+      if (T.play) st.plays.goals++;
       this.score[p.team]++;
       this.log('goal', `Goal ${this.cfg.teams[p.team].name}! ${this.name(from)} to ${this.name(p)}`, { team: p.team, at: { x: s.x, y: s.y } });
       this.points.push({ ...this.point, end: this.t, scorer: p.team, hold: p.team === this.point.receiving });
@@ -647,6 +754,8 @@ export class Game {
     const key = type === 'block' ? (how === 'mark' ? 'markBlock' : 'block') : type === 'incomplete' ? 'throwaway' : type;
     st.turnovers[key]++;
     this.point.turnovers++;
+    // lost on the play: a stall while it was on, or a throw made during it
+    if (type === 'stall' ? this.run && this.run.t0 != null : T && T.play && !pull) st.plays.turnovers++;
     const team = this.cfg.teams[lost].name;
     const text =
       type === 'stall'
@@ -673,6 +782,7 @@ export class Game {
     this.off[this.offense] = { cutter: null, nextCutAt: this.t + 0.5 };
     for (const p of this.teamPlayers(this.offense)) p.oc = { state: 'hold' };
     this.stats[this.offense].possessions++;
+    this.callPlay('turnover', null); // the new offense's play, if it runs one off a turnover
     this.sendPicker();
   }
 
@@ -734,6 +844,8 @@ export class Game {
       receiver: this.flight ? this.flight.receiver : this.pending ? this.pending.to : null,
       look: this.lastBest && this.phase === 'live' && !this.pending ? { to: this.lastBest.to, p: this.lastBest.p, x: this.lastBest.Cx, y: this.lastBest.Cy } : null,
       hold: this.holder != null && this.phase === 'live' ? holdValue(this, this.players[this.holder], this.stall) : null,
+      // a set play: being lined up for (on: false) or run
+      play: this.run ? { team: this.run.team, on: this.run.t0 != null, tau: this.run.t0 != null ? this.t - this.run.t0 : null, label: this.run.play.label } : null,
       players: this.players.map((p) => ({
         id: p.id,
         off: !!p.off,

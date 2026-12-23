@@ -33,6 +33,8 @@
       </div>
       <div class="transport editing" id="transport">
         <button id="edit" class="primary">Run it</button>
+        <button id="undo" class="editonly" title="Undo the last change to the play (Ctrl+Z)" disabled>Undo</button>
+        <button id="redo" class="editonly" title="Redo (Ctrl+Y)" disabled>Redo</button>
         <button id="play" class="runonly">Pause</button>
         <button id="step" class="runonly" title="One step (0.05 s)">Step</button>
         <button id="newgame" class="runonly">Start again</button>
@@ -62,7 +64,8 @@
         play. On <b>Line up</b>, drag players to where they start. Step on, then <b>drag from a player to where they should
         run from that moment</b>; step on again and turn them, or send someone else. The defenders you see are the real
         ones reacting to the play so far (the thrower just holds the disc while you edit). Press <b>Run it</b> and the
-        thrower is free to throw: what gets open, and what gets thrown, is not scripted.</p>
+        disc is live: what gets open is not scripted, and what gets thrown is the thrower's choice unless you give the play
+        looks. A saved play can be given to a team in <a href="game.html">the 7-on-7 game</a>.</p>
 
       <details open>
         <summary>The play</summary>
@@ -77,11 +80,18 @@
         <div class="grid">
           <label>The play lasts <select id="pLen"></select></label>
           <label>then the team runs <select id="pBase"></select></label>
-          <label>The thrower waits for <select id="pFirst"></select></label>
-          <label>until <select id="pUntil"></select></label>
         </div>
-        <p class="note">Waiting for a player: until that time the thrower throws to them if they are open, or holds the disc.
-          After it (or past stall 7) any throw is on. With nobody named the thrower takes the best throw on offer all along.</p>
+      </details>
+
+      <details open>
+        <summary>The looks: who the disc goes to</summary>
+        <ol class="looks" id="looks"></ol>
+        <div class="btnrow"><button id="addLook">Add a look</button></div>
+        <p class="note">With no looks the thrower takes the best throw on offer all along. A look says who the player with
+          the disc throws to, in order. <b>When open, until</b>: they throw to that player as soon as they judge it is on,
+          or hold; at that time they move on to the next look. <b>Thrown at</b>: they hold until that time and throw it
+          whatever they think of it. After the last look (or past stall 7) any throw is on. A look for another player
+          counts once that player has the disc: that is how a second pass is called.</p>
       </details>
 
       <details open>
@@ -113,6 +123,7 @@
       <details open>
         <summary>Possessions so far</summary>
         <table class="stats one" id="stats"></table>
+        <div class="scroll"><table class="stats wide" id="lookTable"></table></div>
         <div class="scroll"><table class="stats wide" id="optTable"></table></div>
       </details>
 
@@ -121,6 +132,7 @@
         <p class="note">The play as it stands, run quickly from this start against this defense (a few seconds; the field waits meanwhile).</p>
         <button id="batch">Run 200 possessions</button>
         <table class="stats one" id="batchStats"></table>
+        <div class="scroll"><table class="stats wide" id="batchLooks"></table></div>
         <div class="scroll"><table class="stats wide" id="batchTable"></table></div>
       </details>
 
@@ -132,12 +144,14 @@
       <details>
         <summary>What is simple here</summary>
         <ul class="plain">
-          <li>What you set is a script for the offense's running: who goes where, when, and how fast. What you don't set, and
-            what the numbers measure: what the defenders do about it, whether anyone is open, what the thrower throws and
-            whether it is caught.</li>
+          <li>What you set is a script for the offense's running: who goes where, when, and how fast; and, with looks, who the
+            disc goes to. What you don't set, and what the numbers measure: what the defenders do about it, whether anyone
+            is open, and whether a throw is caught. A throw scripted for a time goes even into coverage; if no throw is
+            physically there (too close, too far, or leading off the field) it is tried for a second and then dropped.</li>
           <li>Players run as fast as their legs allow: a sharp turn costs speed, and a player sent somewhere far gets there
             late. The paths drawn on the field are where they actually get to, not straight lines to the spots.</li>
-          <li>While you edit, the thrower holds the disc so the whole play can be seen. When it runs, a completed pass does not
+          <li>While you edit, the thrower holds the disc so the whole play can be seen (so the picture after a scripted
+            throw's time is the play as if it had not been thrown). When it runs, a completed pass does not
             stop the play: everyone stays on their script until the play's time is up, then the team's ordinary set takes
             over from wherever they are.</li>
           <li>Places are measured from where the disc starts, toward the open side, so a play mirrors when you change the force.</li>

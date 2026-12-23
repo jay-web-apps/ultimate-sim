@@ -8,6 +8,8 @@
 //   set=vertical|horizontal|side    both teams' offensive set (or set0= / set1=)
 //   counters=0   go=1           counter cuts off; throw-and-go on (both teams)
 //   opts=1                      print how often each position's options were used
+//   play=example|<file.json>    both teams run this set play off a dead disc (or play0= / play1=)
+//   playon=dead|pull            after a pull and after a turnover (default), or after a pull only
 //   start=pull|brick            how points start
 //   to=7             points to win
 //   log=1            print the first game's play-by-play
@@ -17,6 +19,8 @@ import { tableFor } from '../src/core/flight.js';
 import { Game } from '../src/game/game.js';
 import { defaultGameConfig } from '../src/game/sets.js';
 import { OFFENSE_SETS, GO } from '../src/game/playbook.js';
+import { PLAYS } from '../src/game/plays.js';
+import { readFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const games = Number(args.find((a) => /^\d+$/.test(a)) || 10);
@@ -25,6 +29,7 @@ const tables = tableFor({ windSpeed: 0, windDir: 0 }, 1, 30);
 
 const optUse = {};
 let counters = 0;
+const plays = { run: 0, set: 0, throws: 0, completions: 0, goals: 0, turnovers: 0 };
 const tot = [0, 1].map(() => ({ io: 0, ioC: 0, around: 0, aroundC: 0, throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, turnovers: {} }));
 let points = 0;
 let holds = 0;
@@ -62,6 +67,11 @@ for (let g = 0; g < games; g++) {
       if (opt.counters != null) set.flow.counters = opt.counters !== '0';
       if (opt.go === '1') set.thrower.go = { ...GO.to };
       cfg.teams[i].offense.custom = set;
+    }
+    const play = opt[`play${i}`] || opt.play;
+    if (play) {
+      cfg.teams[i].offense.play = PLAYS[play] ? JSON.parse(JSON.stringify(PLAYS[play])) : JSON.parse(readFileSync(play, 'utf8'));
+      cfg.teams[i].offense.playOn = opt.playon || 'dead';
     }
   }
   const G = new Game(cfg, tables);
@@ -101,6 +111,7 @@ for (let g = 0; g < games; g++) {
     tot[i].aroundC += s.breakCompletions.around;
     for (const [k, v] of Object.entries(s.turnovers)) tot[i].turnovers[k] = (tot[i].turnovers[k] || 0) + v;
     counters += s.counters;
+    for (const k of Object.keys(plays)) plays[k] += s.plays[k];
     for (const [k, v] of Object.entries(s.opts)) {
       const u = (optUse[k] ??= [0, 0, 0]);
       for (const j of [0, 1, 2]) u[j] += v[j];
@@ -133,6 +144,7 @@ console.log(`turnovers        block ${turns[0]}  hand block ${turns[1]}  drop ${
 console.log(`by team          ${[0, 1].map((i) => `${pct(tot[i].completions, tot[i].throws)} comp, ${tot[i].goals} goals`).join('  |  ')}`);
 console.log(`speed            ${(wall / steps).toFixed(3)} ms a step (worst ${slowest.toFixed(1)}), ${(simTime / (wall / 1000)).toFixed(0)}x real time`);
 console.log(`counter cuts     ${counters} (${(counters / points).toFixed(1)} a point)`);
+if (plays.run) console.log(`set plays        run ${plays.run} (${(plays.run / points).toFixed(1)} a point), lined up in time ${pct(plays.set, plays.run)}; passes on the play ${plays.completions}/${plays.throws} (${pct(plays.completions, plays.throws)}), goals off it ${plays.goals}, turnovers on it ${plays.turnovers}`);
 if (opt.opts) {
   console.log('position:cut     cuts   thrown to   completed');
   for (const [k, u] of Object.entries(optUse).sort()) console.log(`  ${k.padEnd(14)} ${String(u[0]).padStart(5)}   ${String(u[1]).padStart(5)} ${pct(u[1], u[0]).padStart(6)}   ${String(u[2]).padStart(5)} ${pct(u[2], u[1]).padStart(6)}`);

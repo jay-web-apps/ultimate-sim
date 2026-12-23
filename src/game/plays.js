@@ -5,8 +5,14 @@
 // a second. Places are metres downfield of where the disc starts (fwd) and
 // toward the open side (side), so a play mirrors with the force.
 //
-// What a play scripts: the offense's running. What it does not: the defense,
-// whether anyone is open, what the thrower throws, whether it is caught.
+// What a play scripts: the offense's running, and (if it has looks) who the
+// thrower looks to and when. What it does not: the defense, whether anyone is
+// open, whether a throw is caught.
+//
+// Looks: an ordered list, each {from, n, until, at}. While player `from` has
+// the disc and it is before `until`, they throw to player `n` or hold: when
+// their own judgment says the throw is on (at = null), or at the time `at`
+// whatever they think of it (a scripted throw). Then the next look.
 import { steerArrive, steerVelocity, applyControl, avoidObstacles } from '../core/physics.js';
 import { OFFENSE_SETS, formation } from './playbook.js';
 import { W, L, clamp } from './rules.js';
@@ -20,6 +26,11 @@ export const PACES = {
   run: { label: 'Run', v: 0.8 },
   jog: { label: 'Jog', v: 0.55 },
 };
+
+export const CALL_STALL = 7; // from this stall count the thrower forgets the looks: a call is not worth a stall
+export const TIMED_FOR = 1; // a throw scripted for a time is tried for this long after it (it may not be there), s
+export const MOST_LOOKS = 8;
+const LINE_NEAR = 2.5; // lined up = everyone within this of their place, m
 
 const IN = 1.5; // nobody is sent closer to a line than this, m
 const half = (v) => Math.round(v * 2) / 2;
@@ -49,7 +60,7 @@ export function playFromSet(base, label) {
     const n = pos.handler ? (hs.shift() ?? cs.shift()) : (cs.shift() ?? hs.shift());
     players[n - 1] = { at: { fwd: half(F[i].y - ref.y), side: half(F[i].x - ref.x) }, moves: [] };
   });
-  return { label: label || `${set.label} play`, base: OFFENSE_SETS[base] ? base : 'vertical', length: 6, first: null, players };
+  return { label: label || `${set.label} play`, base: OFFENSE_SETS[base] ? base : 'vertical', length: 6, looks: [], players };
 }
 
 // An example to start from: out of a vertical stack, the front of the stack
@@ -88,17 +99,123 @@ export function fillPlay(play) {
     for (const m of moves) last = Math.max(last, m.t);
     return { at: i === 0 ? { fwd: 0, side: 0 } : at(p && p.at, b.at), moves };
   });
+  // The looks. A play saved before there was a list has `first`: one look for the thrower.
+  const step = (v, d) => Math.round(num(v, d) / STEP) * STEP;
+  const raw = Array.isArray(play.looks) ? play.looks : play.first ? [{ from: 1, n: play.first.n, until: play.first.until }] : [];
+  const who = (v, d) => Math.round(num(v, d));
+  const looks = raw
+    .filter((q) => q)
+    .map((q) => {
+      const timed = q.at != null && q.at !== '';
+      const at = timed ? clamp(step(q.at, 3), STEP, LONGEST - TIMED_FOR) : null;
+      return { from: who(q.from, 1), n: who(q.n, 0), until: timed ? at + TIMED_FOR : clamp(step(q.until, 3), STEP, LONGEST), at };
+    })
+    .filter((q) => q.from >= 1 && q.from <= 7 && q.n >= 1 && q.n <= 7 && q.n !== q.from)
+    // in order of time for each thrower: a look starts when that thrower's look before it ends
+    .sort((a, c) => a.from - c.from || a.until - c.until)
+    .slice(0, MOST_LOOKS);
+  looks.forEach((q, i) => {
+    const before = i && looks[i - 1].from === q.from ? looks[i - 1].until : 0;
+    if (q.at != null) {
+      q.at = Math.max(q.at, before || STEP);
+      q.until = q.at + TIMED_FOR;
+    } else q.until = Math.max(q.until, before + STEP);
+  });
+  while (looks.length && looks.some((q) => q.until > LONGEST)) looks.splice(looks.findIndex((q) => q.until > LONGEST), 1);
+  for (const q of looks) last = Math.max(last, q.until - STEP);
   const length = clamp(Math.round(Math.max(num(play.length, 6), last + STEP) / STEP) * STEP, 2, LONGEST);
-  const f = play.first;
-  const n = f ? Math.round(num(f.n, 0)) : 0;
   return {
     label: String(play.label || 'My play'),
     base: typeof play.base === 'string' && play.base ? play.base : 'vertical',
     length,
-    // the thrower's first look: until this time they throw to this player or hold
-    first: n >= 2 && n <= 7 ? { n, until: clamp(Math.round(num(f.until, 3) / STEP) * STEP, STEP, length) } : null,
+    looks,
     players,
   };
+}
+
+// When look k of a play starts: when the same thrower's look before it ends (0 for their first).
+export function lookFrom(play, k) {
+  let t = 0;
+  for (let j = 0; j < k; j++) if (play.looks[j].from === play.looks[k].from) t = play.looks[j].until;
+  return t;
+}
+
+// The look the player in place `slot` (0 = the play's player 1) is on at play
+// time tau: the first of theirs that is not over and has not been thrown. -1 = none.
+export function lookOn(play, tau, slot, done) {
+  for (let k = 0; k < play.looks.length; k++) {
+    const q = play.looks[k];
+    if (q.from - 1 === slot && !done.has(k) && tau < q.until - 1e-9) return k;
+  }
+  return -1;
+}
+
+// ---- a play being run by a team ------------------------------------------------
+// `first` = the player who has, or is going to, the disc: they are the play's
+// player 1; the others take places 2..7 in number order. t0 = when the play's
+// clock started (null while the team is still lining up), ref = where the disc was then.
+export function newRun(G, team, play, first) {
+  const run = { team, play, t0: null, ref: null, since: G.t, ids: [], slotOf: {}, done: new Set() };
+  seatRun(G, run, first);
+  return run;
+}
+
+export function seatRun(G, run, first) {
+  const T = G.teamPlayers(run.team);
+  const one = T.find((p) => p.id === first) || T[0];
+  run.ids = [one.id, ...T.filter((p) => p !== one).map((p) => p.id)];
+  run.slotOf = {};
+  run.ids.forEach((id, k) => (run.slotOf[id] = k));
+}
+
+// Is everyone in their place for the play (around the disc where it is now)?
+export function linedUp(G, run) {
+  const ref = G.ref();
+  for (const p of G.teamPlayers(run.team)) {
+    const k = run.slotOf[p.id];
+    if (!k) continue;
+    const s = playSpot(G, run.team, ref, run.play.players[k].at);
+    if (Math.hypot(p.x - s.x, p.y - s.y) > LINE_NEAR) return false;
+  }
+  return true;
+}
+
+// Before the play starts: everyone to their place, measured from where the disc
+// is (or is coming down). The player going to the disc goes to it.
+export function playLineUp(G, skip, run) {
+  const team = run.team;
+  const ref = G.ref();
+  const dt = G.cfg.dt;
+  for (const p of G.teamPlayers(team)) {
+    if (skip.has(p.id) || p.busy) continue;
+    const A = p.A;
+    const go = (a) => applyControl(p, a[0], a[1], A, dt);
+    p.oc = { state: 'hold' };
+    if (p.id === G.holder) go(steerVelocity(p, 0, 0));
+    else if (G.phase === 'pickup' && p.id === G.picker) go(steerArrive(p, G.disc.x, G.disc.y, A));
+    else {
+      const s = playSpot(G, team, ref, run.play.players[run.slotOf[p.id]].at);
+      go(steerArrive(p, s.x, s.y, A));
+    }
+  }
+}
+
+// What the play tells the thrower h right now: null (nothing: throw as you
+// see fit), or {k: the look, only: the player to throw to, hold: not yet,
+// must: throw it now whatever you think}.
+export function playCall(G, h) {
+  const run = G.run;
+  if (!run || run.t0 == null || run.team !== h.team || G.stall >= CALL_STALL) return null;
+  const tau = G.t - run.t0;
+  const k = lookOn(run.play, tau, run.slotOf[h.id], run.done);
+  if (k < 0) return null;
+  const q = run.play.looks[k];
+  const only = run.ids[q.n - 1];
+  if (q.at == null) return { k, only, hold: false, must: false };
+  // a throw for a set time leaves the hand then: start the pivot that much sooner
+  const lead = G.lastBest && G.lastBest.to === only ? G.lastBest.tRel : 0.3;
+  const due = tau >= q.at - lead - 1e-9;
+  return { k, only, hold: !due, must: due };
 }
 
 // The move a player is on at play time tau (the latest one that has started).
@@ -111,13 +228,12 @@ export function moveAt(P, tau) {
   return m;
 }
 
-// Move the offense through the play: `t0` = when the disc was checked in,
-// `ref` = where it was. The player with the disc stands; a player being thrown
-// to runs the line the throw is led to; everyone else is on their script. A
-// player who has thrown picks their script up at the current time.
-export function playTick(G, skip, play, t0, ref) {
-  const team = G.offense;
-  const tau = G.t - t0;
+// Move the offense through the play. The player with the disc stands; a
+// player being thrown to runs the line the throw is led to; everyone else is
+// on their script. A player who has thrown picks their script up at the current time.
+export function playTick(G, skip, run) {
+  const { team, play, ref } = run;
+  const tau = G.t - run.t0;
   const dt = G.cfg.dt;
   const others = G.players.filter((q) => !q.down);
   for (const p of G.teamPlayers(team)) {
@@ -134,14 +250,15 @@ export function playTick(G, skip, play, t0, ref) {
       go(c ? steerVelocity(p, c[0] * A.vmax, c[1] * A.vmax) : steerVelocity(p, 0, 0));
       continue;
     }
-    const P = play.players[p.n - 1];
+    const slot = run.slotOf[p.id];
+    const P = play.players[slot];
     const m = moveAt(P, tau);
-    const oc = { state: 'cut', kind: 'play', key: `P${p.n}`, legs: [], i: 0, spot: null, final: true };
+    const oc = { state: 'cut', kind: 'play', key: `P${slot + 1}`, legs: [], i: 0, spot: null, final: true };
     p.oc = oc;
     if (!m) {
       // nothing to do yet: stay where they lined up (a player who has thrown stays where they are)
       const home = playSpot(G, team, ref, P.at);
-      go(p.n === 1 ? steerVelocity(p, 0, 0) : steerArrive(p, home.x, home.y, A));
+      go(slot === 0 ? steerVelocity(p, 0, 0) : steerArrive(p, home.x, home.y, A));
       continue;
     }
     const to = playSpot(G, team, ref, m.to);

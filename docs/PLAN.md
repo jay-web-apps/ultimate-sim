@@ -8,7 +8,8 @@ Read this first after any reset. Update it as work lands, not at the end.
 to G3 are built (G3, 2026-12-22: the thrower's pivot, the marker who reacts, and a break-mark drill on its own page,
 `break.html`; G3b the same day: a marking plan by stall count, less accuracy straight off a pivot, marking skill that
 costs the thrower much more; G4 the same day: the offense playbook, three preset sets and the set workshop page,
-`set.html`; G4c the same day: the set play workshop, `play.html`); G5, defensive sets and poachers, is next. The only change to
+`set.html`; G4c the same day: the set play workshop, `play.html`; G4d, 2026-12-23: ordered looks and timed throws
+in a play, undo, and set plays run by a team in the game off a dead disc); G5, defensive sets and poachers, is next. The only change to
 this drill for any of it is a link to the game in the page title. The rest of this file is the drill.
 
 

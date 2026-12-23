@@ -10,7 +10,7 @@ import { FIELD, YD } from '../core/config.js';
 import { MAN_STANCES, FORCES } from '../game/sets.js';
 import { MARK_STANCES } from '../game/mark.js';
 import { OFFENSE_SETS, BOOK_KEY, fillSet } from '../game/playbook.js';
-import { PLAYS, PLAY_KEY, PACES, STEP, LONGEST, fillPlay, playFromSet, playSpot, playAt } from '../game/plays.js';
+import { PLAYS, PLAY_KEY, PACES, STEP, LONGEST, TIMED_FOR, MOST_LOOKS, fillPlay, playFromSet, playSpot, playAt, lookFrom, lookOn } from '../game/plays.js';
 import { defaultPlayDrillConfig } from '../game/playdrill.js';
 import { GameRenderer } from './render.js';
 
@@ -98,17 +98,34 @@ function showPlay() {
     (sets.length ? `<optgroup label="From the set workshop">${sets.map((n) => `<option value="saved:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>` : '');
   $('pBase').value = S.play.base;
   if ($('pBase').value !== S.play.base) $('pBase').value = 'vertical';
-  const f = S.play.first;
-  $('pFirst').innerHTML = '<option value="0">nobody</option>' + [2, 3, 4, 5, 6, 7].map((n) => `<option value="${n}">player ${n}</option>`).join('');
-  $('pFirst').value = String(f ? f.n : 0);
-  o = '';
-  for (let t = STEP; t <= S.play.length; t += STEP) o += `<option value="${t}">${sec(t)}</option>`;
-  $('pUntil').innerHTML = o;
-  $('pUntil').value = String(f ? f.until : Math.min(3, S.play.length));
-  $('pUntil').disabled = !f;
   $('tRange').max = String(S.play.length);
+  showLooks();
   showTime();
   showWho();
+}
+
+// The looks, in order: who has the disc, who they throw to, and when.
+const NO_LOOKS = new Set();
+const lookText = (q) => `${q.from} to ${q.n}, ${q.at != null ? `at ${sec(q.at)}` : `${q.start != null ? q.start.toFixed(1) : ''}–${sec(q.until)}`}`;
+function showLooks() {
+  const P = S.play;
+  const opt = (v, label, cur) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${label}</option>`;
+  const who = (cur, not) => [1, 2, 3, 4, 5, 6, 7].filter((n) => n !== not).map((n) => opt(n, `player ${n}`, cur)).join('');
+  $('looks').innerHTML = P.looks
+    .map((q, k) => {
+      const timed = q.at != null;
+      let times = '';
+      for (let t = STEP; t <= LONGEST - (timed ? TIMED_FOR : 0); t += STEP) times += opt(t, sec(t), timed ? q.at : q.until);
+      const on = S.ts >= lookFrom(P, k) - 1e-6 && S.ts < q.until - 1e-6;
+      return (
+        `<li data-k="${k}" class="${on ? 'now' : ''}"><b>${k + 1}</b><select data-a="from" aria-label="Who has the disc">${who(q.from, q.n)}</select><span>to</span>` +
+        `<select data-a="n" aria-label="Who they throw to">${who(q.n, q.from)}</select>` +
+        `<select data-a="mode" aria-label="How">${opt('open', 'when open, until', timed ? 'at' : 'open')}${opt('at', 'thrown at', timed ? 'at' : 'open')}</select>` +
+        `<select data-a="t" aria-label="Time">${times}</select><small>from ${sec(lookFrom(P, k))}</small><button data-a="del" title="Remove this look">✕</button></li>`
+      );
+    })
+    .join('');
+  $('addLook').disabled = P.looks.length >= MOST_LOOKS;
 }
 
 const PACE_OPTIONS = Object.entries(PACES).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
@@ -137,7 +154,10 @@ function showTime() {
   $('tBack').disabled = S.ts <= LINE_UP;
   $('tLine').disabled = S.ts <= LINE_UP;
   $('tFwd').disabled = S.ts >= S.play.length;
-  if (S.edit) $('status').textContent = S.ts < 0 ? 'Line up: drag players to where they start' : S.ts > LONGEST - STEP ? `${sec(S.ts)}: the end of the play` : `${sec(S.ts)}: drag from a player to where they run from now`;
+  const k = S.ts < 0 ? -1 : lookOn(S.play, S.ts, 0, NO_LOOKS);
+  const q = k < 0 ? null : S.play.looks[k];
+  const look = !q ? '' : q.at == null ? ` · the thrower looks to player ${q.n}` : S.ts < q.at ? ` · the thrower holds it for player ${q.n} at ${sec(q.at)}` : ` · thrown to player ${q.n}`;
+  if (S.edit) $('status').textContent = S.ts < 0 ? 'Line up: drag players to where they start' : (S.ts > LONGEST - STEP ? `${sec(S.ts)}: the end of the play` : `${sec(S.ts)}: drag from a player to where they run from now`) + look;
 }
 
 // ---- the drill, in the worker ----------------------------------------------------
@@ -198,6 +218,7 @@ function start() {
   toast = null;
   $('log').innerHTML = '';
   $('stats').innerHTML = '';
+  $('lookTable').innerHTML = '';
   $('optTable').innerHTML = '';
   $('fatal').hidden = true;
   $('seedLabel').textContent = `run #${S.seed} · v${VERSION}`;
@@ -213,6 +234,32 @@ function changed() {
   save();
   if (S.edit) requestPreview();
   else start();
+}
+
+// ---- undo ----------------------------------------------------------------------
+// Every change to the play is remembered (this visit only): call remember() before making one.
+const past = [];
+const ahead = [];
+const here = () => ({ play: clone(S.play), pick: S.pick });
+function showUndo() {
+  $('undo').disabled = !past.length;
+  $('redo').disabled = !ahead.length;
+}
+function remember() {
+  past.push(here());
+  if (past.length > 200) past.shift();
+  ahead.length = 0;
+  showUndo();
+}
+function goBack(from, to) {
+  if (!from.length || !S.edit) return;
+  to.push(here());
+  const was = from.pop();
+  S.play = fillPlay(was.play);
+  S.pick = was.pick;
+  changed();
+  showPlay();
+  showUndo();
 }
 
 const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '–');
@@ -248,6 +295,15 @@ function optRows(d) {
   return `<thead><tr><th>During the play</th><th>Thrown to</th><th>Completed</th></tr></thead><tbody>${body}</tbody>`;
 }
 
+// Each look: how often it was thrown, caught, and when it left the hand.
+function lookRows(d) {
+  if (!d.looks || !d.looks.length) return '';
+  const body = d.looks
+    .map((q, k) => `<tr><td>${k + 1}. Player ${lookText(q)}</td><td>${q.thrown}<small> ${pct(q.thrown, d.reps)}</small></td><td>${q.completed}<small> ${pct(q.completed, q.thrown)}</small></td><td>${q.release == null ? '–' : `${q.release.toFixed(1)} s`}</td></tr>`)
+    .join('');
+  return `<thead><tr><th>Look</th><th>Thrown</th><th>Completed</th><th>Left the hand</th></tr></thead><tbody>${body}</tbody>`;
+}
+
 function onMessage(m) {
   if (m.type === 'preview') {
     pv.busy = false;
@@ -260,6 +316,7 @@ function onMessage(m) {
     $('batch').disabled = false;
     $('batch').textContent = `Run ${m.reps} possessions`;
     $('batchStats').innerHTML = summaryRows(m.s);
+    $('batchLooks').innerHTML = lookRows(m.s);
     $('batchTable').innerHTML = optRows(m.s);
     return;
   }
@@ -281,6 +338,7 @@ function onMessage(m) {
   $('status').textContent = `Possession ${s.drill.reps + (s.phase === 'score' ? 0 : 1)} · ${s.phase === 'score' ? 'over' : s.tau < 0 ? 'lined up' : on ? `the play, ${s.tau.toFixed(1)} s` : 'the play is over: the set'}`;
   if (m.events.length || !$('stats').innerHTML) {
     $('stats').innerHTML = summaryRows(s.drill);
+    $('lookTable').innerHTML = lookRows(s.drill);
     $('optTable').innerHTML = optRows(s.drill);
   }
 }
@@ -425,6 +483,28 @@ function drawPlay() {
     handles.push({ k, sx: b[0], sy: b[1] });
   });
 
+  // the looks that are on at this moment: from whoever would have the disc to who they throw to
+  if (S.ts >= 0) {
+    const BLUE = '#8cd2ff';
+    S.play.looks.forEach((q, k) => {
+      if (S.ts < lookFrom(S.play, k) - 1e-6 || S.ts >= q.until - 1e-6) return;
+      const a = bodies[q.from - 1];
+      const b = bodies[q.n - 1];
+      if (!a || !b) return;
+      const go = q.at != null && S.ts >= q.at - 1e-6; // a scripted throw, and its time has come
+      arrow(g, [a.sx, a.sy], [b.sx, b.sy], go ? BLUE : 'rgba(140,210,255,0.75)', go ? 3.5 : 2, go ? null : q.at != null ? [2, 7] : [9, 6]);
+      const mx = a.sx + (b.sx - a.sx) * 0.5;
+      const my = a.sy + (b.sy - a.sy) * 0.5;
+      g.fillStyle = BLUE;
+      g.beginPath();
+      g.arc(mx, my, 9, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#10324a';
+      g.font = '700 11px system-ui, sans-serif';
+      g.fillText(String(k + 1), mx, my + 0.5);
+    });
+  }
+
   // who is chosen
   const c = bodies[S.sel];
   if (c) {
@@ -499,8 +579,9 @@ $('field').addEventListener('pointermove', (e) => {
   const p = S.play.players[drag.i];
   if (!drag.moved) {
     if (drag.kind === 'start' && drag.i === 0) return (drag = null); // the disc's start is set in the panel
+    if (drag.kind === 'new' && S.ts > LONGEST - STEP) return (drag = null); // no room for another move
+    remember();
     if (drag.kind === 'new') {
-      if (S.ts > LONGEST - STEP) return (drag = null); // no room for another move
       // this player's move at this moment: the one already there, or a new one at the pace they were on
       let m = p.moves.find((q) => Math.abs(q.t - S.ts) < 1e-6);
       if (!m) {
@@ -534,6 +615,7 @@ function setTime(t) {
   S.ts = clamp(Math.round(t / STEP) * STEP, LINE_UP, S.play.length);
   showTime();
   showWho();
+  showLooks();
   save();
   requestPreview();
 }
@@ -623,6 +705,7 @@ $('playPick').onchange = () => {
   const v = $('playPick').value;
   const src = v.startsWith('saved:') ? readStore(PLAY_KEY)[v.slice(6)] : v.startsWith('ex:') ? PLAYS[v.slice(3)] : playFromSet(v.slice(4), 'My play');
   if (!src) return;
+  remember();
   S.pick = v;
   S.play = fillPlay(clone(src));
   S.sel = 2;
@@ -655,16 +738,57 @@ $('del').onclick = () => {
   save();
   showPlay();
 };
-for (const id of ['pLen', 'pBase', 'pFirst', 'pUntil']) {
+for (const id of ['pLen', 'pBase']) {
   $(id).onchange = () => {
+    remember();
     S.play.length = Number($('pLen').value);
     S.play.base = $('pBase').value;
-    const n = Number($('pFirst').value);
-    S.play.first = n ? { n, until: Number($('pUntil').value) } : null;
     changed();
     showPlay();
   };
 }
+
+// the looks
+$('addLook').onclick = () => {
+  remember();
+  const mine = S.play.looks.filter((q) => q.from === 1);
+  const after = mine.length ? mine[mine.length - 1].until : 0;
+  // to the chosen player, or else to someone the thrower does not look to yet; after the thrower's looks so far
+  const n = [S.sel + 1, 7, 6, 5, 4, 3, 2].find((v) => v > 1 && !mine.some((q) => q.n === v)) || 7;
+  S.play.looks.push({ from: 1, n, until: Math.min(LONGEST, after ? after + 1.5 : 3), at: null });
+  changed();
+  showPlay();
+};
+$('looks').addEventListener('click', (e) => {
+  if (e.target.dataset.a !== 'del') return;
+  remember();
+  S.play.looks.splice(Number(e.target.closest('li').dataset.k), 1);
+  changed();
+  showPlay();
+});
+$('looks').addEventListener('change', (e) => {
+  const li = e.target.closest('li');
+  const a = e.target.dataset.a;
+  if (!li || !a) return;
+  remember();
+  const q = S.play.looks[Number(li.dataset.k)];
+  const v = e.target.value;
+  if (a === 'from') q.from = Number(v);
+  else if (a === 'n') q.n = Number(v);
+  else if (a === 'mode') {
+    // the same moment, as the other kind of look
+    if (v === 'at') q.at = Math.min(q.until, LONGEST - TIMED_FOR);
+    else {
+      q.until = q.at;
+      q.at = null;
+    }
+  } else if (q.at != null) q.at = Number(v);
+  else q.until = Number(v);
+  changed();
+  showPlay();
+});
+$('undo').onclick = () => goBack(past, ahead);
+$('redo').onclick = () => goBack(ahead, past);
 
 // the players and their moves
 $('pickPlayer').addEventListener('click', (e) => {
@@ -680,14 +804,16 @@ $('who').addEventListener('click', (e) => {
     if (!S.edit) setEdit(true);
     return setTime(p.moves[Number(li.dataset.k)].t);
   }
+  if (a !== 'del' && a !== 'clear') return;
+  remember();
   if (a === 'del') p.moves.splice(Number(li.dataset.k), 1);
-  else if (a === 'clear') p.moves = [];
-  else return;
+  else p.moves = [];
   changed();
   showWho();
 });
 $('who').addEventListener('change', (e) => {
   if (e.target.dataset.a !== 'pace') return;
+  remember();
   S.play.players[S.sel].moves[Number(e.target.closest('li').dataset.k)].pace = e.target.value;
   changed();
 });
@@ -699,6 +825,12 @@ $('batch').onclick = () => {
 };
 document.addEventListener('keydown', (e) => {
   if (e.target.matches('input, select, textarea')) return;
+  if (S.edit && (e.ctrlKey || e.metaKey) && (e.code === 'KeyZ' || e.code === 'KeyY')) {
+    e.preventDefault();
+    if (e.code === 'KeyY' || e.shiftKey) goBack(ahead, past);
+    else goBack(past, ahead);
+    return;
+  }
   if (S.edit && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
     e.preventDefault();
     setTime(S.ts + (e.code === 'ArrowLeft' ? -STEP : STEP));

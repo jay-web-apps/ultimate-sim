@@ -112,7 +112,8 @@ Sim step average 6.4 ms, worst 74 ms (2026-12-19, after the huck fit; was 10.9 /
 `stance=level|under|deep`, `force=forehand|backhand`, `mark=balanced|around|io|shift`, `markskill=0..1`,
 `break=0..1` (each also as `stance0=` / `stance1=` etc. for one team), `start=pull|brick`, `to=7`, `log=1`,
 `set=vertical|horizontal|side` (`set0=` / `set1=`), `counters=0`, `go=1`, `opts=1` (the table of cuts, thrown to
-and completed for each position's options).
+and completed for each position's options), `play=example|file.json` (`play0=` / `play1=`: a set play off a dead
+disc), `playon=dead|pull`.
 It stops and prints `STUCK` if 45 s of game time pass with no pass, turnover or goal, and throws on a NaN position.
 Run it after any change under `src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they
 share `src/core/`): checked 2026-12-22, identical.
@@ -136,6 +137,22 @@ counters; with `counters=0` it is close to it.
 Still emerging: covering under sends 4.6% of throws deep, covering deep 0.4% and 12.6 throws a point.
 With `go=1`, 35 of 1542 throw-and-go runs were thrown to (2.3%), 30 completed.
 
+Set plays in the game, 2026-12-23 (G4d), 20 games a row, the example play, everything else the default. With no
+play set the default row above is unchanged (79.1%, 1727/2184: checked). All: stuck 0.
+
+| Setting | Completion (team 0, team 1) | Wins | Offense scores the point (clean) | Per point: throws, turnovers, s | Goal per possession | Plays run a point, lined up in time | Passes while a play is on |
+|---|---|---|---|---|---|---|---|
+| no play (the default row) | 79.1% | 9–11 | 61.3% (30.4%) | 9.5, 1.99, 47 | 33.5% | – | – |
+| play = example (both teams, every dead disc) | 84.2% (83.1%, 85.2%) | 8–12 | 57.0% (38.0%) | 8.5, 1.35, 58 | 42.5% | 2.3, 96.1% | 520/566 (91.9%) |
+| play0 = example (team 0 only) | 81.8% (84.7%, 78.6%) | 18–2 | 57.8% (32.2%) | 9.4, 1.71, 56 | 36.9% | 1.4, 98.0% | 295/314 (93.9%) |
+| play = example, playon = pull | 80.7% (81.8%, 79.5%) | 10–10 | 65.5% (37.1%) | 10.1, 1.94, 56 | 34.0% | 1.0, 95.7% | 232/266 (87.2%) |
+| play0 = a line-up only (vertical stack, 2 s, no moves): the control | 80.4% (81.0%, 79.7%) | 9–11 | 49.8% (27.3%) | 10.4, 2.04, 61 | 32.9% | 1.5, 96.8% | 6/13 |
+| start = brick, no play | 80.7% (1796/2225) | 10–10 | 47.9% (23.0%) | 10.4, 2.01, 49 | 33.2% | – | – |
+| start = brick, play0 = example | 82.1% (1849/2251) | 12–8 | 51.8% (25.4%) | 10.0, 1.79, 54 | 35.8% | 1.4, 99.7% | 304/323 (94.1%) |
+
+The control row is why the 18–2 is put down to the play and not to taking time to line up. "Offense scores the
+point" falls when both teams have the play off turnovers, because the defense scores off its turnovers more too.
+
 `node tools/setdrill.mjs [possessions] [set= counters= go= out= across= stance= force= mark=]` is the set workshop
 headless (seed 500): one possession from a start, over and over. Baselines, 2026-12-22, 300 possessions:
 
@@ -149,8 +166,10 @@ headless (seed 500): one possession from a start, over and over. Baselines, 2026
 | vertical, 15 yd out | 64% | 82% | 2.0, 11, 19 | 0.1 |
 | horizontal, 15 yd out | 81% | 89% | 1.7, 10, 20 | 0.6 |
 
-`node tools/playdrill.mjs [possessions] [play=example|none|file.json first=7 until=4 length= base= out= across= stance= force= mark=]`
+`node tools/playdrill.mjs [possessions] [play=example|none|file.json looks=7:4,3@5 first=7 until=4 length= base= out= across= stance= force= mark=]`
 is the play workshop headless (seed 500): one possession that starts with a set play, then the base set.
+`looks=` is the list in order: `n:until` (to player n when open, until that time), `n@time` (thrown at that time),
+`from>n...` for a look by another player; `first=7 until=4` is the same as `looks=7:4`.
 Baselines, 2026-12-22, 300 possessions, the example play (front of the stack deep, back of the stack under):
 
 | Play, start | Goals | Completion | Throws, s, yards a possession | Ended on the play: turnovers | Player 7 during the play: thrown to, completed |
@@ -162,6 +181,19 @@ Baselines, 2026-12-22, 300 possessions, the example play (front of the stack dee
 | example, waits for 7 until 4 s, 30 yd out | 73% | 90% | 2.7, 13, 32 | 6% | 299, 282 (94%) |
 
 Player 3 (the deep cut) was not thrown to during the play in any row.
+
+The five rows above were identical after the play machinery moved into `game.js` (2026-12-23, G4d). Looks, the same
+day, 300 possessions, the example from 45 yd out:
+
+| Looks | Goals | Completion | Ended on the play: turnovers | The look: thrown, completed, left the hand (middle) |
+|---|---|---|---|---|
+| `7:4` (when open until 4 s) | 48% | 86% | 3% | 298, 290 (97%), 3.85 s |
+| `7:4,3@5` | 48% | 86% | 3% | first as above; the second never came up (the first was thrown) |
+| `7@3.5` (thrown at 3.5 s) | 53% | 86% | 4% | 300, 287 (96%), 3.50 s |
+| `7@3` (200 possessions, from the page) | 10% | 41% | 81% | 200, 40 (20%), 3.0 s |
+| `3@2.5` (the deep cut, thrown at 2.5 s) | 26% | 79% | 38% | 297, 196 (66%), 2.55 s |
+| `7@3.5,7>5:6` (then player 7 to 5 when open) | 51% | 85% | 4% | 299, 286 (96%), 3.50 s; the second 0 thrown |
+| `7:3,5:5,2:6` | 41% | 85% | 0% | none of the three thrown |
 
 Earlier baselines, 2026-12-22 (G3b: unsettled throws, marking skill over a wider range, marking plans). The default and
 the three markskill rows are from after the fake-reading change, the others from just before it (a different run

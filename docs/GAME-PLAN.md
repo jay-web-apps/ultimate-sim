@@ -264,7 +264,7 @@ playbook".
 - The editor has no undo, and a set edited from a preset keeps the preset's name in the list until saved.
 - The 200-possession run takes a few seconds and the field waits while it runs (one worker).
 
-### G4c. The set play workshop (Jason, 2026-12-22). Built 2026-12-22, waiting on Jason's checkpoint
+### G4c. The set play workshop (Jason, 2026-12-22). Done 2026-12-22; checkpoint answered 2026-12-23 (see G4d)
 His words: "drag and drop custom cuts for each player to define set plays for all 7 players with a paused mode to
 step through 0.5 sec at a time and pick players to move in different directions. This should be a special set play
 workshop". A set (G4) is positions with lists to choose from; a **play** is a script: who runs where, and when.
@@ -294,7 +294,7 @@ workshop". A set (G4) is positions with lists to choose from; a **play** is a sc
 - [x] Run mode with the counts, live and from a quick run of 200; links from the other game pages.
 - [x] Checks: drill `smoke` and `batch 40` unchanged, `game.mjs 20` identical (79.1%, 1727/2184), set drill and
       break drill unchanged. Docs, release.
-- [ ] **Checkpoint with Jason.**
+- [x] **Checkpoint with Jason** (2026-12-23): his answers are G4d below.
 
 **What came out (2026-12-22, `tools/playdrill.mjs 300`, the example play from 45 yd out; `docs/TESTING.md`):**
 - Timing matters, unscripted. The example sends the front of the stack deep and brings the back of the stack under.
@@ -318,6 +318,72 @@ workshop". A set (G4) is positions with lists to choose from; a **play** is a sc
   little.
 - Plays are not in the 7-on-7 game yet: only this page runs them (Q15).
 - No undo; no copy of a move from one player to another; spots far downfield need the whole-field view to drag.
+
+### G4d. Ordered looks, timed throws, undo, and plays in the 7-on-7 game (Jason, 2026-12-23). Built 2026-12-23, waiting on Jason's checkpoint
+His words: "I want an ordered set of looks to be thrown to with the option of a scripted throw at a time. Add an
+undo button. I like the suggestions for set plays on dead disks. Counters can be left to sets for now".
+
+**The design:**
+- **Looks.** A play's `first` (one player to wait for) becomes `looks`, a list in order. Each look: who has the
+  disc (player 1 unless set otherwise), who they look to, and either *when open, until a time* (throw to that
+  player if the thrower's own judgment says yes, else hold; then on to the next look) or *thrown at a time* (hold
+  until then and throw it whatever the thrower thinks, as long as a throw is physically there; tried for up to a
+  second). After the last look, or past stall 7, the thrower is free. A look for another player applies when that
+  player has the disc, so a second pass can be designed in. Old saved plays (`first`) are read as one look.
+- **Undo** (and redo) in the play workshop: every edit of the play (drags, paces, removals, looks, length, base,
+  picking another play). Buttons, and Ctrl+Z / Ctrl+Y.
+- **Plays in the game.** The play machinery moves from the play drill into `Game` (the drill then only supplies the
+  play and the counts). A team may have a play (`offense.play`, from the game page: the example or one saved in the
+  workshop) and when to run it (`offense.playOn`: after the pull only, or on every dead disc). On a dead disc the
+  team runs to the play's line-up spots, measured from the disc; whoever has or is going to the disc is the play's
+  player 1, the rest take the other six places in number order. A disc on the ground is not picked up until the
+  team is lined up (or 10 s have passed); a caught pull waits for the line-up at most 3 s. Then the play runs as in
+  the workshop, and at its end the team's set takes over.
+
+- [x] `plays.js`: `looks` in the format (clean-up, old `first` read), which look is on, the run state (who is in
+      which place), lining up, the tick by place rather than by shirt number.
+- [x] `game.js`: a team's play on a dead disc (pull, brick, turnover), waiting for the line-up, the looks and the
+      timed throw in `live()`, counts. No play set = no change: `game.mjs 20` must stay 79.1% (1727/2184).
+- [x] `playdrill.js` on top of that; the example's baselines must not move (the one-look rows).
+- [x] `play.html`: the looks list (add, remove, who, to whom, when open until / thrown at), the look drawn on the
+      field, counts per look; undo and redo.
+- [x] `game.html`: per team, the play and when to run it; status line and play-by-play say when a play is run.
+- [x] `tools/playdrill.mjs looks=`, `tools/game.mjs play=`; baselines in `docs/TESTING.md`.
+- [x] Checks (drill smoke and batch unchanged), docs, release.
+- [ ] **Checkpoint with Jason.**
+
+**What came out (2026-12-23; `docs/TESTING.md`):**
+- Nothing moved where no play is set: `game.mjs 20` is 79.1% (1727/2184) as before, the play drill's four old rows
+  are identical, the set and break drills and the cutting drill's `smoke` and `batch 40` unchanged.
+- A timed throw shows how narrow the window is. The example's under cut, 300 possessions from 45 yd: thrown at
+  3.5 s it is caught 96% of the time and the possession scores 53%; left to the thrower's judgment until 4 s it
+  goes at about 3.85 s, 97% and 48%; thrown at 3.0 s (200 possessions, in the page) it is caught 20%. The deep cut
+  thrown at 2.5 s: caught 66%, the possession scores 26% (a catch on the goal line still has to be finished, and
+  the offense near the goal line is weak: Q14).
+- "When open" looks are only thrown if the thrower's own judgment accepts them: a list 7 until 3 s, 5 until 5 s,
+  2 until 6 s threw none of them in 300 possessions (the under cut is not on before 3 s, the other two never are)
+  and then scored 41% from the set.
+- In the game (20 games to 7, the example play, vertical stack afterwards): one team with the play on every dead
+  disc won 18 of 20 against the same team without it (84.7% of passes completed against 78.6%). Both teams with
+  it: 84.2% completed, 1.35 turnovers a point (79.1% and 1.99 without), a goal on 42.5% of possessions (33.5%).
+  After the pull only, both teams: 80.7%, the offense scores the point 65.5% of the time (61.3%).
+  It is the play, not the pause: a control team whose "play" only lines up in the stack for 2 s (no moves) went
+  9–11 against the same team without it, 81.0% against 79.7%.
+- Teams were lined up in time on 96–98% of plays; a pass thrown while a play was on was completed 92–94% of the
+  time off all dead discs, 87% off pulls only.
+
+**Weak spots (G4d):**
+- A team has one play and runs it on every dead disc it is set for, wherever the disc is. Near the goal line the
+  places are squeezed onto the field and the play makes little sense. No choice of play by field position, no
+  play called only now and then.
+- Picking the disc up waits up to 10 s for the line-up, which also lets the defense set. Nothing models the
+  defense being caught out by a quick pick-up, so taking the time is always right here.
+- A look is a time window; nothing reads "the first look is covered, go to the second now". A scripted throw goes
+  into any coverage. The editor still shows the play with nobody throwing.
+- The second pass of a play (a look from another player) depends on the first being caught on time; the example
+  has none, and none has been tuned or measured beyond checking that it runs.
+- Undo covers the play only (not the start or the defense settings), lasts for the visit, and exists only in the
+  play workshop (the set workshop has none).
 
 ### G5. Defensive sets and marks workshop
 - [ ] Marking plans that go by where the break threat is as well as by the stall count, with teammates calling the

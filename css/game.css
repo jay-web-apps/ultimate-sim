@@ -147,6 +147,14 @@ ol.opts li button, .pos > button { padding: 3px 8px; font-size: 12px; }
 .timebar input[type="range"] { flex: 1; min-width: 140px; }
 .timebar[hidden] { display: none; }
 .transport.editing .runonly { display: none; }
+.transport:not(.editing) .editonly { display: none; }
+ol.looks { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 6px; }
+ol.looks li { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+ol.looks li.now { outline: 2px solid rgba(140, 210, 255, 0.95); outline-offset: 2px; border-radius: 6px; }
+ol.looks li b { min-width: 1.3em; height: 1.3em; line-height: 1.3em; text-align: center; border-radius: 50%; background: #8cd2ff; color: #10324a; font-size: 11px; }
+ol.looks li select { padding: 3px 4px; font-size: 12px; }
+ol.looks li button { padding: 3px 8px; font-size: 12px; margin-left: auto; }
+ol.looks li small { color: var(--muted); }
 .pickrow { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .pickrow button { min-width: 2.4em; padding: 4px 8px; font-weight: 700; }
 .pickrow button.on { background: var(--t0); color: #fff; border-color: var(--t0); }

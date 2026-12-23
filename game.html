@@ -64,6 +64,8 @@
             <legend><i></i><input class="tname" data-k="name" maxlength="12" aria-label="Team 1 name" /></legend>
             <label>Offense <select data-k="set"></select></label>
             <label>After a throw <select data-k="go"><option value="0">Stand</option><option value="1">Throw and go</option></select></label>
+            <label>Set play <select data-k="play"></select></label>
+            <label>run it <select data-k="playOn"><option value="dead">After a pull and after a turnover</option><option value="pull">After a pull only</option></select></label>
             <label>Defense <select data-k="dtype"><option value="man">Person to person</option><option disabled>Zone (stage 6)</option></select></label>
             <label>Force <select data-k="force"></select></label>
             <label>Covering <select data-k="stance"></select></label>
@@ -77,6 +79,8 @@
             <legend><i></i><input class="tname" data-k="name" maxlength="12" aria-label="Team 2 name" /></legend>
             <label>Offense <select data-k="set"></select></label>
             <label>After a throw <select data-k="go"><option value="0">Stand</option><option value="1">Throw and go</option></select></label>
+            <label>Set play <select data-k="play"></select></label>
+            <label>run it <select data-k="playOn"><option value="dead">After a pull and after a turnover</option><option value="pull">After a pull only</option></select></label>
             <label>Defense <select data-k="dtype"><option value="man">Person to person</option><option disabled>Zone (stage 6)</option></select></label>
             <label>Force <select data-k="force"></select></label>
             <label>Covering <select data-k="stance"></select></label>
@@ -87,7 +91,8 @@
             <label>Breaking the mark <select data-k="brk"></select></label>
           </fieldset>
         </div>
-        <p class="note">Changes apply straight away, mid-point. Force is for a right-handed thrower facing downfield. The mark:
+        <p class="note">Changes apply straight away, mid-point. A set play is one from <a href="play.html">the play workshop</a>:
+          on a dead disc the team lines up for it around the disc, runs it, and then carries on with its offense. Force is for a right-handed thrower facing downfield. The mark:
           out to the side stops the around break and leaves the inside-out; squarer in front does the reverse; it can change at a stall count. Skills are for every
           player on the team for now.</p>
       </details>
@@ -130,6 +135,10 @@
             option their defender isn't sitting on, and goes to the next (a counter) if the defender gets ahead or no throw
             comes. Whether a cut gets open, and whether the thrower throws it, is not scripted. The
             <a href="set.html">set workshop</a> shows and edits all of this.</li>
+          <li>A set play is a script for the seven players' running, with an optional order of looks for the thrower
+            (<a href="play.html">the play workshop</a>). Whoever picks the disc up is the play's player 1 and the others take
+            its places in number order. A disc on the ground is not picked up until the team is lined up (10 seconds at
+            most); a caught pull is held for at most 3 seconds. The same play is run every time, wherever the disc is.</li>
           <li>The mark is a body with a reach: a throw is released a step to one side of the thrower, and is stopped if it passes
             within the marker's reach of where they stand. The thrower pivots to line up the throw they would like; the marker sees
             it a moment late and shuffles to stop it. A fake is showing one release to open the other. Height isn't modelled.

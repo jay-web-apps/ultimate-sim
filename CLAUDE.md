@@ -15,7 +15,8 @@ no build step. Live: https://jay-web-apps.github.io/ultimate-sim/ (GitHub Pages,
   the game's code: `src/game/playbook.js` (the set format, named cuts, presets), `src/game/setdrill.js`,
   `src/gameui/setmain.js`. Same rules and docs as the game.
 - `play.html`: the **play workshop** (script a set play for all seven players in 0.5 s steps, then run it):
-  `src/game/plays.js` (the format and the tick), `src/game/playdrill.js` (extends the set drill),
+  `src/game/plays.js` (the format, the looks, lining up and the tick; `game.js` runs a play for any team that has
+  one, off a dead disc), `src/game/playdrill.js` (extends the set drill: supplies the play, keeps the counts),
   `src/gameui/playmain.js`. Same rules and docs as the game.
 
 ## Start here (every session, and after any reset or context compaction)
@@ -45,7 +46,9 @@ no build step. Live: https://jay-web-apps.github.io/ultimate-sim/ (GitHub Pages,
 - `node tools/game.mjs 20`: the game page's check (completion, turnovers, holds, stuck plays). Options in `docs/TESTING.md`.
 - `node tools/breakdrill.mjs 400`: the break-mark drill for each marking stance and plan (`skills=1` for skill against skill).
 - `node tools/setdrill.mjs 300 set=horizontal`: the set workshop headless (goals, completion, which options get thrown to).
-- `node tools/playdrill.mjs 300 first=7 until=4`: the play workshop headless (the example play, or `play=file.json`).
+- `node tools/playdrill.mjs 300 looks=7:4,3@5`: the play workshop headless (the example play, or `play=file.json`;
+  looks: `n:until` when open, `n@time` thrown at a time, `from>n` for another thrower). `node tools/game.mjs 20
+  play0=example` runs a play in the game.
 - `node tools/shots.mjs <url> <scratch dir> tools/scenes/<scene>.json`: headless screenshots (`MOBILE=1` for a phone).
   `tools/figures.html` draws every figure pose side by side.
 - Release: `node tools/stamp.mjs`, commit, push to `main`, then check `version.json` on the live site (about 30–60 s).

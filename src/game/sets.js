@@ -25,7 +25,9 @@ export function defaultTeam(name) {
     name,
     // set: a preset's name (playbook.js). custom: a whole set from the workshop, used instead when present.
     // go: throw-and-go switched on for a set that doesn't have it.
-    offense: { set: 'vertical', custom: null, go: false },
+    // play: a set play (plays.js) to run off a dead disc, or null. playOn: 'dead' = after a pull and after a
+    // turnover, 'pull' = after a pull only. playPick: the game page's name for the play it chose.
+    offense: { set: 'vertical', custom: null, go: false, play: null, playOn: 'dead', playPick: '' },
     // mark: where the marker stands. markPlan: later stages, [{from: stall count, mark}] in order.
     defense: { type: 'man', force: 'forehand', stance: 'level', mark: 'balanced', markPlan: [] },
     // 0..1, 0.5 = average. Every player on the team for now (per player later).

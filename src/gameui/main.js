@@ -4,6 +4,7 @@
 import { VERSION } from '../version.js';
 import { OFFENSE_SETS, MAN_STANCES, FORCES, SKILL_LEVELS, defaultGameConfig, fillTeam } from '../game/sets.js';
 import { BOOK_KEY, fillSet } from '../game/playbook.js';
+import { PLAYS, PLAY_KEY, fillPlay } from '../game/plays.js';
 import { MARK_STANCES } from '../game/mark.js';
 import { GameRenderer } from './render.js';
 
@@ -39,6 +40,20 @@ try {
 } catch {
   // unreadable: no saved sets
 }
+// Plays saved in the play workshop, {name: play}: offered to either team as "saved:<name>".
+let playbook = {};
+try {
+  const b = JSON.parse(localStorage.getItem(PLAY_KEY) || '{}');
+  if (b && typeof b === 'object') playbook = b;
+} catch {
+  // unreadable: no saved plays
+}
+// The team's set play: none, an example ("ex:<name>"), or a saved one handed over whole.
+function setPlay(t, v) {
+  const src = v.startsWith('saved:') ? playbook[v.slice(6)] : v.startsWith('ex:') ? PLAYS[v.slice(3)] : null;
+  t.offense.playPick = src ? v : '';
+  t.offense.play = src ? fillPlay(JSON.parse(JSON.stringify(src))) : null;
+}
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // The team's offense as the game wants it: a preset's name, or a saved set handed over whole.
 function setOffense(t, v) {
@@ -60,6 +75,15 @@ for (const fs of document.querySelectorAll('.teamset')) {
   if (names.length) fs.querySelector('[data-k="set"]').insertAdjacentHTML('beforeend', `<optgroup label="From the set workshop">${names.map((n) => `<option value="saved:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>`);
   fs.querySelector('[data-k="set"]').value = t.offense.set;
   fs.querySelector('[data-k="go"]').value = t.offense.go ? '1' : '0';
+  setPlay(t, t.offense.playPick || ''); // read afresh, like a saved set
+  const saved = Object.keys(playbook).sort();
+  fs.querySelector('[data-k="play"]').innerHTML =
+    '<option value="">None</option>' +
+    `<optgroup label="Examples">${Object.entries(PLAYS).map(([k, v]) => `<option value="ex:${k}">${esc(v.label)}</option>`).join('')}</optgroup>` +
+    (saved.length ? `<optgroup label="From the play workshop">${saved.map((n) => `<option value="saved:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>` : '');
+  fs.querySelector('[data-k="play"]').value = t.offense.playPick;
+  fs.querySelector('[data-k="playOn"]').value = t.offense.playOn === 'pull' ? 'pull' : 'dead';
+  fs.querySelector('[data-k="playOn"]').disabled = !t.offense.play;
   fill(fs.querySelector('[data-k="force"]'), FORCES, t.defense.force);
   fill(fs.querySelector('[data-k="stance"]'), MAN_STANCES, t.defense.stance);
   fill(fs.querySelector('[data-k="mark"]'), MARK_STANCES, t.defense.mark);
@@ -89,6 +113,9 @@ function readSettings() {
     t.name = fs.querySelector('[data-k="name"]').value.trim() || base.teams[Number(fs.dataset.team)].name;
     setOffense(t, fs.querySelector('[data-k="set"]').value);
     t.offense.go = fs.querySelector('[data-k="go"]').value === '1';
+    setPlay(t, fs.querySelector('[data-k="play"]').value);
+    t.offense.playOn = fs.querySelector('[data-k="playOn"]').value;
+    fs.querySelector('[data-k="playOn"]').disabled = !t.offense.play;
     t.defense.force = fs.querySelector('[data-k="force"]').value;
     t.defense.stance = fs.querySelector('[data-k="stance"]').value;
     t.defense.mark = fs.querySelector('[data-k="mark"]').value;
@@ -196,6 +223,7 @@ function scoreboard(s) {
   else if (s.phase === 'pickup') st = `${nm(s.picker)} going to the disc`;
   else if (s.phase === 'score') st = 'Goal';
   else if (s.phase === 'over') st = 'Game over';
+  if (s.play && s.phase !== 'score' && s.phase !== 'over') st += s.play.on ? ' · running a play' : ' · lining up for a play';
   $('status').textContent = `${clock(s.t)} · ${st}`;
 }
 
@@ -212,6 +240,7 @@ function stats(s) {
     row('Breaks: around', (t) => `${t.breakCompletions.around}/${t.breaks.around}`) +
     row('Thrown off a pivot', (t) => `${t.pivotCompletions}/${t.pivotThrows}`) +
     row('Possessions', (t) => t.possessions) +
+    (T[0].plays.run + T[1].plays.run ? row('Set plays run (lined up in time)', (t) => `${t.plays.run} (${t.plays.set})`) + row('· passes on the play', (t) => `${t.plays.completions}/${t.plays.throws}`) + row('· turnovers on the play', (t) => t.plays.turnovers) : '') +
     row('Goals per possession', (t) => pct(t.goals, t.possessions)) +
     row('Turnovers', (t) => turns(t)) +
     row('· blocked', (t) => t.turnovers.block) +

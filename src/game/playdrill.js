@@ -6,8 +6,8 @@
 // `cfg.drill.hold` is the editor's mode: the thrower keeps the disc, so the
 // play can be looked at step by step with the defense reacting to it.
 import { SetDrill, defaultSetDrillConfig } from './setdrill.js';
-import { assignRoles } from './offense.js';
-import { PLAYS, fillPlay, playSpot, playTick } from './plays.js';
+import { inBounds } from './rules.js';
+import { PLAYS, fillPlay, lookFrom } from './plays.js';
 
 const HOLD_STALL = 9; // in the editor's mode the count stops here, so nobody is stalled
 
@@ -17,82 +17,78 @@ export function defaultPlayDrillConfig() {
   return cfg;
 }
 
+// The game itself runs a play (game.js: lining up, the clock, the looks, the
+// hand-over to the set). The drill supplies the play and keeps the counts.
 export class PlayDrill extends SetDrill {
   get play() {
     return (this.filledPlay ??= fillPlay(this.cfg.drill.play));
   }
 
+  // the offense always runs the drill's play
+  playFor(team) {
+    return team === 0 ? this.play : null;
+  }
+
   lineUp() {
     super.lineUp();
     this.playT0 = this.liveAt; // the play's clock starts when the disc is checked in
-    this.playOver = false;
-    for (let n = 1; n <= 7; n++) (this.stats[0].opts[`P${n}`] ??= [0, 0, 0])[0]++;
-  }
-
-  // The offense where the play lines them up (player 1 has the disc), the defense on them.
-  setAt(receiving, ref) {
-    super.setAt(receiving, ref);
-    this.teamPlayers(receiving).forEach((p, i) => {
-      if (!i) return;
-      const s = playSpot(this, receiving, ref, this.play.players[i].at);
-      p.x = s.x;
-      p.y = s.y;
-    });
-    this.coverUp(receiving, ref);
+    // each look: [thrown, completed, release times]
+    this.lookTally ??= this.play.looks.map(() => ({ thrown: 0, completed: 0, rel: [] }));
   }
 
   get tau() {
     return this.t - this.playT0;
   }
 
-  moveOffense(skip) {
-    if (!this.playOver && this.tau < this.play.length - 1e-9) return playTick(this, skip, this.play, this.playT0, this.at);
-    if (!this.playOver) {
-      // the play has run: from here the team's set takes over, from wherever everyone is
-      this.playOver = true;
-      for (const p of this.teamPlayers(0)) {
-        p.oc = { state: 'hold' };
-        p.lastCut = -1e9;
-      }
-      assignRoles(this);
-      this.off[0].nextCutAt = this.t;
-    }
-    super.moveOffense(skip);
-  }
-
   live() {
     const hold = !!this.cfg.drill.hold;
     this.noThrow = hold;
     if (hold && this.stallStart != null && this.stall > HOLD_STALL) this.stallStart = this.t - HOLD_STALL;
-    // a called first look: until its time the thrower who started with the disc throws to that player or holds
-    // (not past stall 7: a call is not worth a stall)
-    const f = this.play.first;
-    const O = this.teamPlayers(0);
-    this.throwOnlyTo = f && !this.playOver && this.tau < f.until && this.holder === O[0].id && this.stall < 7 ? O[f.n - 1].id : null;
     super.live();
+  }
+
+  throwIt() {
+    const k = this.run ? this.pending.look : null;
+    if (k != null) {
+      this.lookTally[k].thrown++;
+      this.lookTally[k].rel.push(this.tau);
+    }
+    super.throwIt();
+  }
+
+  complete(p, s, how) {
+    const T = this.lastThrow;
+    if (T && T.look != null && inBounds(s.x, s.y)) this.lookTally[T.look].completed++;
+    super.complete(p, s, how);
   }
 
   endRep(result, logged) {
     // did it end on the play: on a throw to a player who was on the script, or a stall before the play was over
     const T = this.lastThrow;
-    const onPlay = result === 'time' ? false : result === 'stall' ? !this.playOver : !!(T && /^P\d$/.test(T.key || ''));
+    const onPlay = result === 'time' ? false : result === 'stall' ? !!this.run : !!(T && /^P\d$/.test(T.key || ''));
     super.endRep(result, logged);
     this.reps[this.reps.length - 1].onPlay = onPlay;
   }
 
   summary() {
     const R = this.reps || [];
+    const mid = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null);
     return {
       ...super.summary(),
       play: {
         goals: R.filter((r) => r.onPlay && r.result === 'goal').length,
         turnovers: R.filter((r) => r.onPlay && r.result !== 'goal').length,
       },
+      // each look: how often it was thrown and caught, and when it left the hand (the middle one)
+      looks: this.play.looks.map((q, k) => {
+        const u = (this.lookTally || [])[k] || { thrown: 0, completed: 0, rel: [] };
+        return { ...q, start: lookFrom(this.play, k), thrown: u.thrown, completed: u.completed, release: mid(u.rel) };
+      }),
     };
   }
 
   snapshot() {
-    return { ...super.snapshot(), tau: this.tau, playOn: !this.playOver && this.phase !== 'score' };
+    return { ...super.snapshot(), tau: this.tau, playOn: !!this.run && this.phase !== 'score' };
   }
 }
 

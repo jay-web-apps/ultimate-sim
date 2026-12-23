@@ -10,7 +10,8 @@ Headless experiments: `node tools/batch.mjs 40 [wind=15 winddir=180 gust=0.2 rai
 ## The 7-on-7 game (`game.html`)
 
 A second page, separate from the drill: two AI teams play a full game on the whole field. So far: an offensive set
-(vertical, horizontal or side stack, or one made in the set workshop) against person-to-person defense; the force, the covering stance and the mark (where the marker stands, and how good the teams
+(vertical, horizontal or side stack, or one made in the set workshop), optionally a set play off every dead disc
+(from the play workshop), against person-to-person defense; the force, the covering stance and the mark (where the marker stands, and how good the teams
 are at marking and at breaking it) set per team and changeable mid-game; points start with a pull. It uses
 the drill's player physics, disc flight and contest rules, with simple decision rules on top. What is scripted and
 what emerges, the staged plan (sets, poaches, zones, people joining) and the open questions are in
@@ -35,8 +36,11 @@ Sets saved there can be run by either team in the game. Check it with `node tool
 
 Where a set play is scripted for all seven players. The field is paused on a moment of the play; step half a second
 at a time, drag players to where they line up, and drag from a player to where they run from that moment. The
-defenders shown are the simulation's, reacting to the play so far. Then run it with the thrower free to throw and see
-who gets the disc and how often it works. Check it with `node tools/playdrill.mjs 300`.
+defenders shown are the simulation's, reacting to the play so far. Then run it and see who gets the disc and how
+often it works. The thrower throws what they judge best, unless the play has looks: an ordered list of who the disc
+goes to, each either when open until a time or thrown at a set time. Undo and redo cover every edit. A saved play
+can be given to a team in the game, which runs it off a dead disc (after a pull, and after a turnover if you choose).
+Check it with `node tools/playdrill.mjs 300 looks=7:4,3@5`.
 
 ## Deploying
 Pushing to `main` redeploys the site. Run `node tools/stamp.mjs` before committing: it stamps a new version, and pages still running older files then show a "newer version available" banner whose Refresh button re-downloads every file. (GitHub Pages lets browsers keep files for 10 minutes.) The running version shows next to the rep number.
