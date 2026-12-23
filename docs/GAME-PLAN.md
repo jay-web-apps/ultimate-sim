@@ -319,7 +319,7 @@ workshop". A set (G4) is positions with lists to choose from; a **play** is a sc
 - Plays are not in the 7-on-7 game yet: only this page runs them (Q15).
 - No undo; no copy of a move from one player to another; spots far downfield need the whole-field view to drag.
 
-### G4d. Ordered looks, timed throws, undo, and plays in the 7-on-7 game (Jason, 2026-12-23). Built 2026-12-23, waiting on Jason's checkpoint
+### G4d. Ordered looks, timed throws, undo, and plays in the 7-on-7 game (Jason, 2026-12-23). Done 2026-12-23; checkpoint answered the same day (see G4e)
 His words: "I want an ordered set of looks to be thrown to with the option of a scripted throw at a time. Add an
 undo button. I like the suggestions for set plays on dead disks. Counters can be left to sets for now".
 
@@ -350,7 +350,7 @@ undo button. I like the suggestions for set plays on dead disks. Counters can be
 - [x] `game.html`: per team, the play and when to run it; status line and play-by-play say when a play is run.
 - [x] `tools/playdrill.mjs looks=`, `tools/game.mjs play=`; baselines in `docs/TESTING.md`.
 - [x] Checks (drill smoke and batch unchanged), docs, release.
-- [ ] **Checkpoint with Jason.**
+- [x] **Checkpoint with Jason** (2026-12-23): his answers are G4e below.
 
 **What came out (2026-12-23; `docs/TESTING.md`):**
 - Nothing moved where no play is set: `game.mjs 20` is 79.1% (1727/2184) as before, the play drill's four old rows
@@ -384,6 +384,65 @@ undo button. I like the suggestions for set plays on dead disks. Counters can be
   has none, and none has been tuned or measured beyond checking that it runs.
 - Undo covers the play only (not the start or the defense settings), lasts for the visit, and exists only in the
   play workshop (the set workshop has none).
+
+### G4e. Looks that move on, plays by situation, throws in the editor (Jason, 2026-12-23). Built 2026-12-23, waiting on Jason's checkpoint
+My three questions and his answers: should a look move on as soon as it is covered ("1 yes, move on"); should a
+team hold different plays for the pull, a turnover and near the goal line ("2 yes"); should the editor show timed
+throws being thrown, so a second pass can be stepped through ("3 yes").
+
+**The design:**
+- **Move on when covered.** A "when open" look has a switch (on unless turned off): the thrower leaves it for the
+  next look as soon as they judge it covered. Their judgment is their own estimate: the chance of the likeliest
+  throw to that receiver, the mark aside. It is watched from 0.7 s into the receiver's cut (the last move they
+  start before the look ends; earlier moves are the fake). Covered = the chance has fallen 20 points from the best
+  it has been, or has never reached 30% two seconds into the cut, and has stayed so for 0.15 s.
+- **Plays by situation.** A team has three places for a play: off the pull (and the brick start), off a turnover,
+  and off a turnover within 20 yd of the goal line it attacks. Each is a play or nothing; near the goal line only
+  the third is used.
+- **Throws in the editor.** While editing, throws set for a time are thrown (nothing else is), and the game plays
+  them out: the flight, the catch or the block. If the possession ends, the picture stops there and the status
+  line says how; "Another run" rolls the dice again. Passes made so far are drawn on the field.
+
+- [x] `plays.js`, `game.js`, `throwing.js`: the covered test and the switch; plays by situation
+      (`offense.plays`); the editor's mode (`onlyTimed`). No play set = no change: `game.mjs 20` is 79.1%
+      (1727/2184).
+- [x] `playdrill.js`: the preview with throws (passes, where it ended); counts of looks moved on from, and when.
+- [x] `play.html`: the switch on each look, the passes and the ending in the editor, "Another run".
+- [x] `game.html`: three play choices per team (settings from the day before are carried over).
+- [x] Tools (`looks=7:4!` keeps a look to its time; `goalplay=`), baselines in `docs/TESTING.md`.
+- [x] Checks, docs, release.
+- [ ] **Checkpoint with Jason.**
+
+**What came out (2026-12-23; `docs/TESTING.md`):**
+- The first covered test was the one a set's cutter uses to counter (the defender 1.5 m nearer the spot). It does
+  not match what the thrower sees: against a defense sitting under the cut the throw was never on and the look
+  was never called covered, and a spot placed far past the turn makes "nearer the spot" mean little. Replaced by
+  the thrower's own estimate (see Lessons).
+- With the example and looks "deep cut until 3 s, then the under cut until 5 s", the thrower leaves the deep look
+  in 299 of 300 possessions, at about 2.4 s (the deep cut is not on), and throws the under at about 3.85 s: 51% goals. The result
+  is the same with the switch off, because in this play the under cut is not open before 3 s anyway. So the
+  switch works, but the example does not show a gain from it; a play where the second look is open early and
+  briefly would.
+- One look that is thrown (the under cut until 4 s) is unchanged by the switch: 298 thrown, 0 left, 48%.
+- Plays by situation: the old rows are reproduced exactly when the same play is also given for the goal line.
+  With no goal-line play, one team with the example still beats the same team without it 18–2 (84.8% against
+  78.1%); both teams with it 84.3% completed, 1.41 turnovers a point, a goal on 41.4% of possessions.
+- Two quick goal-line plays of mine (from 15 yd out) did no better than the plain stack (82%, 62% and 81% goals
+  against 77%), and none was thrown to during the play. No goal-line example is shipped.
+- In the editor a two-pass play (to player 7 at 3.5 s, then 7 to 5 at 5.0 s) can be stepped through; in the run
+  shown first the second pass left at 5.9 s (no throw was physically there until then) and was hand-blocked;
+  in three of four other runs the possession did not end on it.
+
+**Weak spots (G4e):**
+- "Covered" is one rule with four numbers of mine (0.7 s, 20 points, 30% by 2 s, 0.15 s), untuned. It needs the
+  receiver's cut to be the last move before the look ends; a play whose look is for an earlier move is judged on
+  the wrong one. It has only been exercised on the example.
+- The editor throws only what is set for a time. A "when open" look is not thrown there, so a second pass after
+  one can only be seen by running the play. One run is one roll of the dice: "Another run" shows the spread.
+- No goal-line example, and the plain set scores 77% from 15 yd in the drill, so a goal-line play has little
+  room to help yet. Near the goal line a team with no goal-line play runs no play at all.
+- The situation is all that chooses a play: no choice by field position beyond the 20 yd line, by score, or
+  now and then.
 
 ### G5. Defensive sets and marks workshop
 - [ ] Marking plans that go by where the break threat is as well as by the stall count, with teammates calling the
@@ -450,6 +509,11 @@ undo button. I like the suggestions for set plays on dead disks. Counters can be
 
 ## Lessons (game)
 
+- "Is the cutter covered" has two meanings that do not agree. For the cutter (a set's counter) it is whether the
+  defender is nearer the spot. For the thrower it is whether a throw is on, and that follows the thrower's
+  estimate, which climbs through a cut (about 0 for a second, then 26% → 66% → 88% over the next second) whatever
+  the defender's distance to the spot. A look's "covered" has to be the second. And the estimate of the *best*
+  throw flickers (the best by value is not the likeliest): use the likeliest, and make a change hold for a moment.
 - A thrower and a marker who each follow a fixed rule lock into a rhythm, and the result then depends on which side
   of a threshold the timing falls: elite marker against weak thrower 56%, elite against elite 96%, in the same
   table. Spread in the timings (0.7–1.3× on the marker's reaction, 0.5–3× on how long a fake is held) smoothed it.

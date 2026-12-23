@@ -10,8 +10,8 @@ Headless experiments: `node tools/batch.mjs 40 [wind=15 winddir=180 gust=0.2 rai
 ## The 7-on-7 game (`game.html`)
 
 A second page, separate from the drill: two AI teams play a full game on the whole field. So far: an offensive set
-(vertical, horizontal or side stack, or one made in the set workshop), optionally a set play off every dead disc
-(from the play workshop), against person-to-person defense; the force, the covering stance and the mark (where the marker stands, and how good the teams
+(vertical, horizontal or side stack, or one made in the set workshop), optionally set plays off a dead disc
+(from the play workshop: one for the pull, one for a turnover, one near the goal line), against person-to-person defense; the force, the covering stance and the mark (where the marker stands, and how good the teams
 are at marking and at breaking it) set per team and changeable mid-game; points start with a pull. It uses
 the drill's player physics, disc flight and contest rules, with simple decision rules on top. What is scripted and
 what emerges, the staged plan (sets, poaches, zones, people joining) and the open questions are in
@@ -38,8 +38,10 @@ Where a set play is scripted for all seven players. The field is paused on a mom
 at a time, drag players to where they line up, and drag from a player to where they run from that moment. The
 defenders shown are the simulation's, reacting to the play so far. Then run it and see who gets the disc and how
 often it works. The thrower throws what they judge best, unless the play has looks: an ordered list of who the disc
-goes to, each either when open until a time or thrown at a set time. Undo and redo cover every edit. A saved play
-can be given to a team in the game, which runs it off a dead disc (after a pull, and after a turnover if you choose).
+goes to, each either when open until a time (moving on sooner if the thrower judges it covered) or thrown at a set
+time. While editing, throws set for a time are thrown and played out, so a second pass can be stepped through. Undo
+and redo cover every edit. A saved play can be given to a team in the game for one of three situations: off the
+pull, off a turnover, and off a turnover near the goal line.
 Check it with `node tools/playdrill.mjs 300 looks=7:4,3@5`.
 
 ## Deploying

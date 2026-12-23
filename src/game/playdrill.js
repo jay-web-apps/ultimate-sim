@@ -33,16 +33,22 @@ export class PlayDrill extends SetDrill {
     super.lineUp();
     this.playT0 = this.liveAt; // the play's clock starts when the disc is checked in
     // each look: [thrown, completed, release times]
-    this.lookTally ??= this.play.looks.map(() => ({ thrown: 0, completed: 0, rel: [] }));
+    this.lookTally ??= this.play.looks.map(() => ({ thrown: 0, completed: 0, skipped: 0, rel: [], left: [] }));
   }
 
   get tau() {
     return this.t - this.playT0;
   }
 
+  lookSkipped(k) {
+    this.lookTally[k].skipped++;
+    this.lookTally[k].left.push(this.tau);
+  }
+
   live() {
+    // the editor's mode: the thrower holds the disc, except for a throw the play sets for a time
     const hold = !!this.cfg.drill.hold;
-    this.noThrow = hold;
+    this.onlyTimed = hold;
     if (hold && this.stallStart != null && this.stall > HOLD_STALL) this.stallStart = this.t - HOLD_STALL;
     super.live();
   }
@@ -81,8 +87,8 @@ export class PlayDrill extends SetDrill {
       },
       // each look: how often it was thrown and caught, and when it left the hand (the middle one)
       looks: this.play.looks.map((q, k) => {
-        const u = (this.lookTally || [])[k] || { thrown: 0, completed: 0, rel: [] };
-        return { ...q, start: lookFrom(this.play, k), thrown: u.thrown, completed: u.completed, release: mid(u.rel) };
+        const u = (this.lookTally || [])[k] || { thrown: 0, completed: 0, skipped: 0, rel: [], left: [] };
+        return { ...q, start: lookFrom(this.play, k), thrown: u.thrown, completed: u.completed, skipped: u.skipped, release: mid(u.rel), leftAt: mid(u.left) };
       }),
     };
   }
@@ -100,9 +106,12 @@ export function runPlayReps(cfg, tables, n) {
   return G.summary();
 }
 
-// For the editor: run the play to time `t` with the thrower holding the disc.
-// Returns the snapshot at that time (t < 0: lined up, before the disc is in)
-// and where every offensive player is each quarter second of the whole play.
+// For the editor: run the play to time `t` with the thrower holding the disc,
+// except that throws the play sets for a time are thrown and played out.
+// Returns the snapshot at that time (t < 0: lined up, before the disc is in),
+// where every offensive player is each quarter second of the whole play, the
+// passes made ({t, from, to, x0, y0, x1, y1}, players as the play numbers them),
+// and, if the possession ended on the way, when and how.
 export function previewPlay(cfg, tables, t) {
   const c = JSON.parse(JSON.stringify(cfg));
   c.drill.hold = true;
@@ -113,10 +122,22 @@ export function previewPlay(cfg, tables, t) {
   let snap = t < 0 ? G.snapshot() : null;
   for (let k = 0; k < 400 && G.t < G.playT0 - 1e-9; k++) G.step();
   const track = [];
+  const passes = [];
+  let seen = null;
+  let ended = null;
   for (let k = 0; k <= n; k++) {
     track.push(G.teamPlayers(0).map((p) => [p.x, p.y]));
     if (!snap && k * SUB >= t - 1e-9) snap = G.snapshot();
-    if (k < n) for (let j = 0; j < per; j++) G.step();
+    for (let j = 0; k < n && j < per && !ended; j++) {
+      G.step();
+      const T = G.lastThrow;
+      if (T && T !== seen) {
+        seen = T;
+        const to = G.flight ? G.flight.target : G.players[T.to];
+        passes.push({ t: T.at - G.playT0, from: T.from + 1, to: T.to + 1, x0: T.x0, y0: T.y0, x1: to.x, y1: to.y });
+      }
+      if (G.reps.length) ended = { t: G.tau, result: G.reps[0].result, text: G.events[G.events.length - 1].text.replace(/^\d+\. /, '') };
+    }
   }
-  return { snap: snap || G.snapshot(), track, sub: SUB, at: G.at, length: G.play.length };
+  return { snap: snap || G.snapshot(), track, passes, ended, sub: SUB, at: G.at, length: G.play.length };
 }

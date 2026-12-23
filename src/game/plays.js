@@ -12,7 +12,8 @@
 // Looks: an ordered list, each {from, n, until, at}. While player `from` has
 // the disc and it is before `until`, they throw to player `n` or hold: when
 // their own judgment says the throw is on (at = null), or at the time `at`
-// whatever they think of it (a scripted throw). Then the next look.
+// whatever they think of it (a scripted throw). Then the next look. With
+// `skip` a "when open" look is left early, as soon as the defender has taken it away.
 import { steerArrive, steerVelocity, applyControl, avoidObstacles } from '../core/physics.js';
 import { OFFENSE_SETS, formation } from './playbook.js';
 import { W, L, clamp } from './rules.js';
@@ -31,6 +32,12 @@ export const CALL_STALL = 7; // from this stall count the thrower forgets the lo
 export const TIMED_FOR = 1; // a throw scripted for a time is tried for this long after it (it may not be there), s
 export const MOST_LOOKS = 8;
 const LINE_NEAR = 2.5; // lined up = everyone within this of their place, m
+// When a look is covered, as the thrower judges it (lookFaded).
+const WATCH_FROM = 0.7; // not judged until this long into the receiver's cut, s
+const FADE = 0.2; // covered: the chance of the throw has fallen this far from its best
+const NEVER = 0.3; // ...or it has never been this good
+const DEAD_AFTER = 2; // ...this long into the cut, s
+const FADE_FOR = 0.15; // and has stayed so for this long, s
 
 const IN = 1.5; // nobody is sent closer to a line than this, m
 const half = (v) => Math.round(v * 2) / 2;
@@ -108,7 +115,7 @@ export function fillPlay(play) {
     .map((q) => {
       const timed = q.at != null && q.at !== '';
       const at = timed ? clamp(step(q.at, 3), STEP, LONGEST - TIMED_FOR) : null;
-      return { from: who(q.from, 1), n: who(q.n, 0), until: timed ? at + TIMED_FOR : clamp(step(q.until, 3), STEP, LONGEST), at };
+      return { from: who(q.from, 1), n: who(q.n, 0), until: timed ? at + TIMED_FOR : clamp(step(q.until, 3), STEP, LONGEST), at, skip: !timed && q.skip !== false };
     })
     .filter((q) => q.from >= 1 && q.from <= 7 && q.n >= 1 && q.n <= 7 && q.n !== q.from)
     // in order of time for each thrower: a look starts when that thrower's look before it ends
@@ -148,6 +155,27 @@ export function lookOn(play, tau, slot, done) {
     if (q.from - 1 === slot && !done.has(k) && tau < q.until - 1e-9) return k;
   }
   return -1;
+}
+
+// Is look k covered, as the thrower sees it? `p` = their estimate of the
+// likeliest throw to its receiver if the mark were not there (0 = none on). Judged on the
+// last move the receiver starts before the look ends (earlier moves are the
+// fake; with no move, from the start of the look), and only from WATCH_FROM
+// into it. Covered = the chance has fallen FADE from the best it has been, or
+// it has never been as good as NEVER by DEAD_AFTER; either way for FADE_FOR
+// (the estimate flickers).
+export function lookFaded(run, k, tau, p) {
+  const q = run.play.looks[k];
+  let t0 = lookFrom(run.play, k);
+  for (const v of run.play.players[q.n - 1].moves) if (v.t < q.until - 1e-9) t0 = Math.max(t0, v.t);
+  if (tau < t0 + WATCH_FROM) return false;
+  if (!run.watch || run.watch.k !== k) run.watch = { k, peak: 0, since: null };
+  const w = run.watch;
+  if (p > w.peak) w.peak = p;
+  const off = p <= w.peak - FADE || (w.peak < NEVER && tau >= t0 + DEAD_AFTER);
+  if (!off) w.since = null;
+  else if (w.since == null) w.since = tau;
+  return off && tau - w.since >= FADE_FOR - 1e-9;
 }
 
 // ---- a play being run by a team ------------------------------------------------
@@ -202,7 +230,7 @@ export function playLineUp(G, skip, run) {
 
 // What the play tells the thrower h right now: null (nothing: throw as you
 // see fit), or {k: the look, only: the player to throw to, hold: not yet,
-// must: throw it now whatever you think}.
+// must: throw it now whatever you think, skip: leave it if it is covered}.
 export function playCall(G, h) {
   const run = G.run;
   if (!run || run.t0 == null || run.team !== h.team || G.stall >= CALL_STALL) return null;
@@ -211,7 +239,7 @@ export function playCall(G, h) {
   if (k < 0) return null;
   const q = run.play.looks[k];
   const only = run.ids[q.n - 1];
-  if (q.at == null) return { k, only, hold: false, must: false };
+  if (q.at == null) return { k, only, hold: false, must: false, skip: q.skip };
   // a throw for a set time leaves the hand then: start the pivot that much sooner
   const lead = G.lastBest && G.lastBest.to === only ? G.lastBest.tRel : 0.3;
   const due = tau >= q.at - lead - 1e-9;

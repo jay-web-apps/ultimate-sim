@@ -184,6 +184,7 @@ export function bestOption(G) {
   let best = null;
   let look = null;
   let kept = null;
+  let chance = 0; // the likeliest throw on, with no marker (how open the best-placed receiver is)
   for (const r of G.teamPlayers(h.team)) {
     if (r === h || r.down || r.air) continue;
     if (G.throwOnlyTo != null && r.id !== G.throwOnlyTo) continue; // a called first look (a set play): this player or hold
@@ -193,6 +194,7 @@ export function bestOption(G) {
       const o = evalOption(G, h, r, L0);
       if (!o) continue;
       o.bias = bias;
+      if (o.pOpen > chance) chance = o.pOpen;
       if (!best || o.pref + bias > best.pref + best.bias) best = o;
       // straight off a pivot it would be wild: is it better to set first (the marker gets that long too)?
       if (o.u > 0.02)
@@ -208,7 +210,7 @@ export function bestOption(G) {
     }
   }
   if (kept && kept.evOpen + kept.bias > look.evOpen + look.bias - LOOK_STICK) look = kept;
-  return { best, look };
+  return { best, look, chance };
 }
 
 // The disc is worth a little less near a sideline than in the middle of the

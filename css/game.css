@@ -155,6 +155,7 @@ ol.looks li b { min-width: 1.3em; height: 1.3em; line-height: 1.3em; text-align:
 ol.looks li select { padding: 3px 4px; font-size: 12px; }
 ol.looks li button { padding: 3px 8px; font-size: 12px; margin-left: auto; }
 ol.looks li small { color: var(--muted); }
+ol.looks li label { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); }
 .pickrow { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .pickrow button { min-width: 2.4em; padding: 4px 8px; font-weight: 700; }
 .pickrow button.on { background: var(--t0); color: #fff; border-color: var(--t0); }

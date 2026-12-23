@@ -47,8 +47,8 @@ no build step. Live: https://jay-web-apps.github.io/ultimate-sim/ (GitHub Pages,
 - `node tools/breakdrill.mjs 400`: the break-mark drill for each marking stance and plan (`skills=1` for skill against skill).
 - `node tools/setdrill.mjs 300 set=horizontal`: the set workshop headless (goals, completion, which options get thrown to).
 - `node tools/playdrill.mjs 300 looks=7:4,3@5`: the play workshop headless (the example play, or `play=file.json`;
-  looks: `n:until` when open, `n@time` thrown at a time, `from>n` for another thrower). `node tools/game.mjs 20
-  play0=example` runs a play in the game.
+  looks: `n:until` when open (`!` = don't move on when covered), `n@time` thrown at a time, `from>n` for another
+  thrower). `node tools/game.mjs 20 play0=example goalplay0=example` runs plays in the game.
 - `node tools/shots.mjs <url> <scratch dir> tools/scenes/<scene>.json`: headless screenshots (`MOBILE=1` for a phone).
   `tools/figures.html` draws every figure pose side by side.
 - Release: `node tools/stamp.mjs`, commit, push to `main`, then check `version.json` on the live site (about 30–60 s).

@@ -121,7 +121,9 @@ function showLooks() {
         `<li data-k="${k}" class="${on ? 'now' : ''}"><b>${k + 1}</b><select data-a="from" aria-label="Who has the disc">${who(q.from, q.n)}</select><span>to</span>` +
         `<select data-a="n" aria-label="Who they throw to">${who(q.n, q.from)}</select>` +
         `<select data-a="mode" aria-label="How">${opt('open', 'when open, until', timed ? 'at' : 'open')}${opt('at', 'thrown at', timed ? 'at' : 'open')}</select>` +
-        `<select data-a="t" aria-label="Time">${times}</select><small>from ${sec(lookFrom(P, k))}</small><button data-a="del" title="Remove this look">✕</button></li>`
+        `<select data-a="t" aria-label="Time">${times}</select><small>from ${sec(lookFrom(P, k))}</small>` +
+        (timed ? '' : `<label><input type="checkbox" data-a="skip"${q.skip ? ' checked' : ''} /> move on if covered</label>`) +
+        `<button data-a="del" title="Remove this look">✕</button></li>`
       );
     })
     .join('');
@@ -157,7 +159,10 @@ function showTime() {
   const k = S.ts < 0 ? -1 : lookOn(S.play, S.ts, 0, NO_LOOKS);
   const q = k < 0 ? null : S.play.looks[k];
   const look = !q ? '' : q.at == null ? ` · the thrower looks to player ${q.n}` : S.ts < q.at ? ` · the thrower holds it for player ${q.n} at ${sec(q.at)}` : ` · thrown to player ${q.n}`;
-  if (S.edit) $('status').textContent = S.ts < 0 ? 'Line up: drag players to where they start' : (S.ts > LONGEST - STEP ? `${sec(S.ts)}: the end of the play` : `${sec(S.ts)}: drag from a player to where they run from now`) + look;
+  // in the editor's run a throw set for a time may have ended the possession
+  const E = PV && PV.ended && S.ts >= PV.ended.t - 1e-6 ? PV.ended : null;
+  const end = E ? ` · in this run: ${E.text.charAt(0).toLowerCase()}${E.text.slice(1)} (${sec(E.t)})` : '';
+  if (S.edit) $('status').textContent = S.ts < 0 ? 'Line up: drag players to where they start' : (S.ts > LONGEST - STEP ? `${sec(S.ts)}: the end of the play` : `${sec(S.ts)}: drag from a player to where they run from now`) + (E ? end : look);
 }
 
 // ---- the drill, in the worker ----------------------------------------------------
@@ -299,15 +304,20 @@ function optRows(d) {
 function lookRows(d) {
   if (!d.looks || !d.looks.length) return '';
   const body = d.looks
-    .map((q, k) => `<tr><td>${k + 1}. Player ${lookText(q)}</td><td>${q.thrown}<small> ${pct(q.thrown, d.reps)}</small></td><td>${q.completed}<small> ${pct(q.completed, q.thrown)}</small></td><td>${q.release == null ? '–' : `${q.release.toFixed(1)} s`}</td></tr>`)
+    .map(
+      (q, k) =>
+        `<tr><td>${k + 1}. Player ${lookText(q)}</td><td>${q.thrown}<small> ${pct(q.thrown, d.reps)}</small></td><td>${q.completed}<small> ${pct(q.completed, q.thrown)}</small></td><td>${q.release == null ? '–' : `${q.release.toFixed(1)} s`}</td>` +
+        `<td>${q.at != null || !q.skip ? '–' : `${q.skipped}${q.leftAt == null ? '' : `<small> at ${q.leftAt.toFixed(1)} s</small>`}`}</td></tr>`,
+    )
     .join('');
-  return `<thead><tr><th>Look</th><th>Thrown</th><th>Completed</th><th>Left the hand</th></tr></thead><tbody>${body}</tbody>`;
+  return `<thead><tr><th>Look</th><th>Thrown</th><th>Completed</th><th>Left the hand</th><th>Moved on (covered)</th></tr></thead><tbody>${body}</tbody>`;
 }
 
 function onMessage(m) {
   if (m.type === 'preview') {
     pv.busy = false;
     if (m.id === pv.id) PV = m;
+    if (S.edit) showTime();
     if (pv.want) requestPreview();
     return;
   }
@@ -483,11 +493,28 @@ function drawPlay() {
     handles.push({ k, sx: b[0], sy: b[1] });
   });
 
+  // passes made so far in this run (throws set for a time are thrown while editing)
+  for (const pass of PV.passes || []) {
+    if (pass.t > S.ts + 1e-6) continue;
+    const a = R.P(pass.x0, pass.y0);
+    const b = R.P(pass.x1, pass.y1);
+    g.strokeStyle = 'rgba(140,210,255,0.55)';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(a[0], a[1]);
+    g.lineTo(b[0], b[1]);
+    g.stroke();
+    g.fillStyle = 'rgba(205,235,255,0.95)';
+    g.font = '700 10.5px system-ui, sans-serif';
+    g.fillText(`${pass.from}→${pass.to} ${pass.t.toFixed(1)} s`, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 9);
+  }
+
   // the looks that are on at this moment: from whoever would have the disc to who they throw to
   if (S.ts >= 0) {
     const BLUE = '#8cd2ff';
     S.play.looks.forEach((q, k) => {
       if (S.ts < lookFrom(S.play, k) - 1e-6 || S.ts >= q.until - 1e-6) return;
+      if ((PV.passes || []).some((v) => v.from === q.from && v.to === q.n && v.t <= S.ts + 1e-6)) return; // thrown already
       const a = bodies[q.from - 1];
       const b = bodies[q.n - 1];
       if (!a || !b) return;
@@ -774,6 +801,7 @@ $('looks').addEventListener('change', (e) => {
   const q = S.play.looks[Number(li.dataset.k)];
   const v = e.target.value;
   if (a === 'from') q.from = Number(v);
+  else if (a === 'skip') q.skip = e.target.checked;
   else if (a === 'n') q.n = Number(v);
   else if (a === 'mode') {
     // the same moment, as the other kind of look
@@ -787,6 +815,11 @@ $('looks').addEventListener('change', (e) => {
   changed();
   showPlay();
 });
+$('reroll').onclick = () => {
+  S.seed++;
+  save();
+  requestPreview();
+};
 $('undo').onclick = () => goBack(past, ahead);
 $('redo').onclick = () => goBack(ahead, past);
 

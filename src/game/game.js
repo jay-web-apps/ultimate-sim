@@ -21,7 +21,7 @@ import { makePull } from './pull.js';
 import { MAN_STANCES, fillTeam } from './sets.js';
 import { bestOption, accepts, release, holdValue } from './throwing.js';
 import { flightMove, resolveDisc } from './discplay.js';
-import { fillPlay, playSpot, newRun, seatRun, linedUp, playLineUp, playTick, playCall } from './plays.js';
+import { fillPlay, playSpot, newRun, seatRun, linedUp, playLineUp, playTick, playCall, lookFaded } from './plays.js';
 
 const DIVE_AIR = 0.3; // a dive's time off the ground, s
 const SLIDE = 9; // how fast a diver slows on the ground, m/s^2
@@ -32,6 +32,8 @@ const DWELL = 0.12; // the thrower holds the disc where they have lined it up at
 const OFF_PIVOT = 1; // a throw this soon after the disc changed sides came off a pivot, s
 const LINE_WAIT = 10; // a disc on the ground is picked up after this long even if the team's play is not lined up, s
 const CATCH_WAIT = 3; // and a caught pull is held this long at most for the line-up, s
+const GOAL_NEAR = 20 * YD; // a turnover this close to the goal line being attacked gets the goal-line play, m
+const FILLED = new WeakMap(); // a team's play as given -> cleaned up (worked out once)
 
 const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, plays: { run: 0, set: 0, throws: 0, completions: 0, goals: 0, turnovers: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
 
@@ -203,14 +205,20 @@ export class Game {
   }
 
   // ---- a set play on a dead disc (plays.js) ------------------------------------
-  // The play a team runs when it gets a dead disc, if it has one. `after`: 'pull'
-  // (a pull, or the brick start) or 'turnover'.
+  // The play a team runs when it gets a dead disc, if it has one for the
+  // situation. `after`: 'pull' (a pull, or the brick start) or 'turnover'; a
+  // turnover near the goal line the team attacks uses its goal-line play only.
   playFor(team, after) {
-    const o = this.cfg.teams[team].offense;
-    if (!o.play || (after === 'turnover' && o.playOn === 'pull')) return null;
-    if (!o.playFilled) Object.defineProperty(o, 'playFilled', { value: fillPlay(o.play), enumerable: false }); // worked out once, not saved with the settings
-    return o.playFilled;
+    const P = this.cfg.teams[team].offense.plays || {};
+    const near = after === 'turnover' && this.dir[team] * (this.goalY(team) - this.disc.y) < GOAL_NEAR;
+    const play = P[near ? 'goal' : after];
+    if (!play) return null;
+    if (!FILLED.has(play)) FILLED.set(play, fillPlay(play));
+    return FILLED.get(play);
   }
+
+  // A look of the play was left because its receiver was covered (for a drill's counts).
+  lookSkipped() {}
 
   // The team now on offense is to line up for its play (if it has one) around
   // the disc. `first` = who has, or is going to, the disc, if known yet.
@@ -632,9 +640,15 @@ export class Game {
     // a play's look: throw to that player or hold; or its throw for a set time
     const call = playCall(this, h);
     this.throwOnlyTo = call ? call.only : null;
-    const { best, look } = bestOption(this);
+    const { best, look, chance } = bestOption(this);
     this.lastBest = best;
-    if (!wait && !(call && call.hold) && (call && call.must ? !!best : accepts(this, best, this.stall))) {
+    // the look is covered, as the thrower judges it: on to the play's next look (from the next step)
+    if (call && call.skip && lookFaded(this.run, call.k, this.t - this.run.t0, chance)) {
+      this.run.done.add(call.k);
+      this.lookSkipped(call.k);
+    }
+    // (onlyTimed: the play editor's mode, where nothing is thrown but a throw set for a time)
+    if (!wait && !(call && call.hold) && (call && call.must ? !!best : !this.onlyTimed && accepts(this, best, this.stall))) {
       // the throw: pivot to its release point and let go
       this.pending = { ...best, from: h.id, decidedAt: this.t, stall: this.stall, look: call ? call.k : null };
       this.releaseAt = this.t + best.tRel;

@@ -8,8 +8,9 @@
 //   set=vertical|horizontal|side    both teams' offensive set (or set0= / set1=)
 //   counters=0   go=1           counter cuts off; throw-and-go on (both teams)
 //   opts=1                      print how often each position's options were used
-//   play=example|<file.json>    both teams run this set play off a dead disc (or play0= / play1=)
-//   playon=dead|pull            after a pull and after a turnover (default), or after a pull only
+//   play=example|<file.json>    both teams run this set play off the pull and off a turnover (or play0= / play1=)
+//   playon=pull                 ...off the pull only
+//   goalplay=example|<file>     the play off a turnover within 20 yd of the goal line (or goalplay0= / goalplay1=)
 //   start=pull|brick            how points start
 //   to=7             points to win
 //   log=1            print the first game's play-by-play
@@ -68,11 +69,9 @@ for (let g = 0; g < games; g++) {
       if (opt.go === '1') set.thrower.go = { ...GO.to };
       cfg.teams[i].offense.custom = set;
     }
-    const play = opt[`play${i}`] || opt.play;
-    if (play) {
-      cfg.teams[i].offense.play = PLAYS[play] ? JSON.parse(JSON.stringify(PLAYS[play])) : JSON.parse(readFileSync(play, 'utf8'));
-      cfg.teams[i].offense.playOn = opt.playon || 'dead';
-    }
+    const read = (name) => (!name ? null : PLAYS[name] ? JSON.parse(JSON.stringify(PLAYS[name])) : JSON.parse(readFileSync(name, 'utf8')));
+    const play = read(opt[`play${i}`] || opt.play);
+    cfg.teams[i].offense.plays = { pull: play, turnover: opt.playon === 'pull' ? null : play, goal: read(opt[`goalplay${i}`] || opt.goalplay) };
   }
   const G = new Game(cfg, tables);
   let lastEvent = 0;

@@ -112,8 +112,9 @@ Sim step average 6.4 ms, worst 74 ms (2026-12-19, after the huck fit; was 10.9 /
 `stance=level|under|deep`, `force=forehand|backhand`, `mark=balanced|around|io|shift`, `markskill=0..1`,
 `break=0..1` (each also as `stance0=` / `stance1=` etc. for one team), `start=pull|brick`, `to=7`, `log=1`,
 `set=vertical|horizontal|side` (`set0=` / `set1=`), `counters=0`, `go=1`, `opts=1` (the table of cuts, thrown to
-and completed for each position's options), `play=example|file.json` (`play0=` / `play1=`: a set play off a dead
-disc), `playon=dead|pull`.
+and completed for each position's options), `play=example|file.json` (`play0=` / `play1=`: a set play off the
+pull and off a turnover), `playon=pull` (off the pull only), `goalplay=` (`goalplay0=` / `goalplay1=`: the play off
+a turnover within 20 yd of the goal line).
 It stops and prints `STUCK` if 45 s of game time pass with no pass, turnover or goal, and throws on a NaN position.
 Run it after any change under `src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they
 share `src/core/`): checked 2026-12-22, identical.
@@ -150,6 +151,16 @@ play set the default row above is unchanged (79.1%, 1727/2184: checked). All: st
 | start = brick, no play | 80.7% (1796/2225) | 10–10 | 47.9% (23.0%) | 10.4, 2.01, 49 | 33.2% | – | – |
 | start = brick, play0 = example | 82.1% (1849/2251) | 12–8 | 51.8% (25.4%) | 10.0, 1.79, 54 | 35.8% | 1.4, 99.7% | 304/323 (94.1%) |
 
+Since G4e (later the same day) a turnover within 20 yd of the goal line uses only the goal-line play. The rows
+above are from before that; `play0=example goalplay0=example` reproduces the team-0-only row exactly (checked).
+With no goal-line play, 20 games:
+
+| Setting | Completion (team 0, team 1) | Wins | Offense scores the point (clean) | Per point: throws, turnovers, s | Goal per possession | Plays run a point, lined up in time | Passes while a play is on |
+|---|---|---|---|---|---|---|---|
+| play = example (both teams) | 84.3% (82.8%, 85.9%) | 5–15 | 60.9% (39.1%) | 8.9, 1.41, 59 | 41.4% | 2.3, 95.9% | 515/561 (91.8%) |
+| play0 = example (team 0 only) | 81.8% (84.8%, 78.1%) | 18–2 | 59.4% (33.8%) | 9.3, 1.70, 55 | 37.0% | 1.3, 97.2% | 279/297 (93.9%) |
+| play = example, playon = pull | 80.7% (81.8%, 79.5%) | 10–10 | 65.5% (37.1%) | 10.1, 1.94, 56 | 34.0% | 1.0, 95.7% | 232/266 (87.2%) |
+
 The control row is why the 18–2 is put down to the play and not to taking time to line up. "Offense scores the
 point" falls when both teams have the play off turnovers, because the defense scores off its turnovers more too.
 
@@ -169,7 +180,8 @@ headless (seed 500): one possession from a start, over and over. Baselines, 2026
 `node tools/playdrill.mjs [possessions] [play=example|none|file.json looks=7:4,3@5 first=7 until=4 length= base= out= across= stance= force= mark=]`
 is the play workshop headless (seed 500): one possession that starts with a set play, then the base set.
 `looks=` is the list in order: `n:until` (to player n when open, until that time), `n@time` (thrown at that time),
-`from>n...` for a look by another player; `first=7 until=4` is the same as `looks=7:4`.
+`from>n...` for a look by another player; `first=7 until=4` is the same as `looks=7:4`. A "when open" look moves
+on when covered unless it ends in `!` (`7:4!`).
 Baselines, 2026-12-22, 300 possessions, the example play (front of the stack deep, back of the stack under):
 
 | Play, start | Goals | Completion | Throws, s, yards a possession | Ended on the play: turnovers | Player 7 during the play: thrown to, completed |
@@ -194,6 +206,19 @@ day, 300 possessions, the example from 45 yd out:
 | `3@2.5` (the deep cut, thrown at 2.5 s) | 26% | 79% | 38% | 297, 196 (66%), 2.55 s |
 | `7@3.5,7>5:6` (then player 7 to 5 when open) | 51% | 85% | 4% | 299, 286 (96%), 3.50 s; the second 0 thrown |
 | `7:3,5:5,2:6` | 41% | 85% | 0% | none of the three thrown |
+
+Since G4e (later the same day) a "when open" look moves on when covered, unless switched off. The `7:4` and
+`7@3.5` rows are unchanged (298 thrown and none left; a timed throw has no switch). Rows that moved or are new:
+
+| Looks, defense | Goals | Completion | The looks: thrown, completed, left the hand; moved on (covered) |
+|---|---|---|---|
+| `3:3,7:5` | 51% | 86% | deep: 0 thrown, left 299 times, at about 2.4 s; under: 299, 291 (97%), 3.85 s |
+| `3:3!,7:5` (the deep look kept to its time) | 51% | 86% | the same: the under cut is not on before 3 s |
+| `3:3,7:5`, stance = deep | 41% | 84% | deep: left 299 times, at about 2.35 s; under: 299, 290 (97%), 3.90 s |
+| `7:3,5:5,2:6` | 38% | 84% | none thrown; the second left 265 times (was 41% with fixed windows) |
+| `7:4,3:6`, stance = under | 40% | 83% | none thrown, none left (the under cut's chance is still climbing at 4 s) |
+| no looks, stance = under | 24% | 77% | – |
+| a line-up only (`play=none`), 15 yd out | 77% | 90% | – |
 
 Earlier baselines, 2026-12-22 (G3b: unsettled throws, marking skill over a wider range, marking plans). The default and
 the three markskill rows are from after the fake-reading change, the others from just before it (a different run

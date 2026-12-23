@@ -48,11 +48,11 @@ try {
 } catch {
   // unreadable: no saved plays
 }
-// The team's set play: none, an example ("ex:<name>"), or a saved one handed over whole.
-function setPlay(t, v) {
+// A team's set play for a situation (pull, turnover, goal): none, an example ("ex:<name>"), or a saved one handed over whole.
+function setPlay(t, on, v) {
   const src = v.startsWith('saved:') ? playbook[v.slice(6)] : v.startsWith('ex:') ? PLAYS[v.slice(3)] : null;
-  t.offense.playPick = src ? v : '';
-  t.offense.play = src ? fillPlay(JSON.parse(JSON.stringify(src))) : null;
+  t.offense.playPicks[on] = src ? v : '';
+  t.offense.plays[on] = src ? fillPlay(JSON.parse(JSON.stringify(src))) : null;
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // The team's offense as the game wants it: a preset's name, or a saved set handed over whole.
@@ -75,15 +75,23 @@ for (const fs of document.querySelectorAll('.teamset')) {
   if (names.length) fs.querySelector('[data-k="set"]').insertAdjacentHTML('beforeend', `<optgroup label="From the set workshop">${names.map((n) => `<option value="saved:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>`);
   fs.querySelector('[data-k="set"]').value = t.offense.set;
   fs.querySelector('[data-k="go"]').value = t.offense.go ? '1' : '0';
-  setPlay(t, t.offense.playPick || ''); // read afresh, like a saved set
+  // settings from the version with one play and "after a pull only / and after a turnover"
+  const old = t.offense.playPick;
+  if (old) t.offense.playPicks = { pull: old, turnover: t.offense.playOn === 'pull' ? '' : old, goal: '' };
+  delete t.offense.play;
+  delete t.offense.playPick;
+  delete t.offense.playOn;
+  t.offense.playPicks = { pull: '', turnover: '', goal: '', ...t.offense.playPicks };
+  t.offense.plays = {};
   const saved = Object.keys(playbook).sort();
-  fs.querySelector('[data-k="play"]').innerHTML =
-    '<option value="">None</option>' +
-    `<optgroup label="Examples">${Object.entries(PLAYS).map(([k, v]) => `<option value="ex:${k}">${esc(v.label)}</option>`).join('')}</optgroup>` +
-    (saved.length ? `<optgroup label="From the play workshop">${saved.map((n) => `<option value="saved:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>` : '');
-  fs.querySelector('[data-k="play"]').value = t.offense.playPick;
-  fs.querySelector('[data-k="playOn"]').value = t.offense.playOn === 'pull' ? 'pull' : 'dead';
-  fs.querySelector('[data-k="playOn"]').disabled = !t.offense.play;
+  for (const sel of fs.querySelectorAll('[data-k="play"]')) {
+    setPlay(t, sel.dataset.on, t.offense.playPicks[sel.dataset.on] || ''); // read afresh, like a saved set
+    sel.innerHTML =
+      '<option value="">None</option>' +
+      `<optgroup label="Examples">${Object.entries(PLAYS).map(([k, v]) => `<option value="ex:${k}">${esc(v.label)}</option>`).join('')}</optgroup>` +
+      (saved.length ? `<optgroup label="From the play workshop">${saved.map((n) => `<option value="saved:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>` : '');
+    sel.value = t.offense.playPicks[sel.dataset.on];
+  }
   fill(fs.querySelector('[data-k="force"]'), FORCES, t.defense.force);
   fill(fs.querySelector('[data-k="stance"]'), MAN_STANCES, t.defense.stance);
   fill(fs.querySelector('[data-k="mark"]'), MARK_STANCES, t.defense.mark);
@@ -113,9 +121,7 @@ function readSettings() {
     t.name = fs.querySelector('[data-k="name"]').value.trim() || base.teams[Number(fs.dataset.team)].name;
     setOffense(t, fs.querySelector('[data-k="set"]').value);
     t.offense.go = fs.querySelector('[data-k="go"]').value === '1';
-    setPlay(t, fs.querySelector('[data-k="play"]').value);
-    t.offense.playOn = fs.querySelector('[data-k="playOn"]').value;
-    fs.querySelector('[data-k="playOn"]').disabled = !t.offense.play;
+    for (const sel of fs.querySelectorAll('[data-k="play"]')) setPlay(t, sel.dataset.on, sel.value);
     t.defense.force = fs.querySelector('[data-k="force"]').value;
     t.defense.stance = fs.querySelector('[data-k="stance"]').value;
     t.defense.mark = fs.querySelector('[data-k="mark"]').value;
