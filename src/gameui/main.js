@@ -14,7 +14,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // ---- settings ----------------------------------------------------------------
 const base = defaultGameConfig();
-let S = { teams: base.teams, gameTo: base.gameTo, start: base.start, seed: 1, speed: 1, view: 'auto', opts: { numbers: true, look: true, target: true, openSide: true, cone: true, pauseOnGoal: false } };
+let S = { teams: base.teams, gameTo: base.gameTo, start: base.start, field: 'dry', seed: 1, speed: 1, view: 'auto', opts: { numbers: true, look: true, target: true, openSide: true, cone: true, pauseOnGoal: false } };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved && saved.teams && saved.teams.length === 2) {
@@ -104,6 +104,7 @@ for (const fs of document.querySelectorAll('.teamset')) {
   fill(fs.querySelector('[data-k="brk"]'), levels, String(t.skills.brk));
 }
 $('start').value = S.start;
+$('field').value = S.field === 'wet' ? 'wet' : 'dry';
 $('oCone').checked = S.opts.cone;
 $('gameTo').value = String(S.gameTo);
 $('seed').value = String(S.seed);
@@ -132,6 +133,7 @@ function readSettings() {
     t.skills.brk = Number(fs.querySelector('[data-k="brk"]').value) || 0.5;
   }
   S.start = $('start').value;
+  S.field = $('field').value;
   S.gameTo = Number($('gameTo').value);
   S.seed = clamp(Math.round(Number($('seed').value) || 1), 1, 99999);
   S.speed = Number($('speed').value);
@@ -175,7 +177,7 @@ function newGame() {
   $('log').innerHTML = '';
   $('fatal').hidden = true;
   $('seedLabel').textContent = `game #${S.seed} · v${VERSION}`;
-  worker.postMessage({ type: 'new', gen, cfg: { seed: S.seed, dt: 0.05, gameTo: S.gameTo, start: S.start, teams: S.teams } });
+  worker.postMessage({ type: 'new', gen, cfg: { seed: S.seed, dt: 0.05, gameTo: S.gameTo, start: S.start, field: S.field, teams: S.teams } });
   worker.postMessage({ type: 'speed', speed: S.speed });
   setPlaying(true);
 }
@@ -244,6 +246,7 @@ function stats(s) {
     row('Long throws (33 yd+)', (t) => `${t.huckCompletions}/${t.hucks}`) +
     row('Breaks: inside-out', (t) => `${t.breakCompletions.io}/${t.breaks.io}`) +
     row('Breaks: around', (t) => `${t.breakCompletions.around}/${t.breaks.around}`) +
+    row('· of them curved', (t) => `${t.curvedCompletions ?? 0}/${t.curved ?? 0}`) +
     row('Thrown off a pivot', (t) => `${t.pivotCompletions}/${t.pivotThrows}`) +
     row('Possessions', (t) => t.possessions) +
     (T[0].plays.run + T[1].plays.run ? row('Set plays run (lined up in time)', (t) => `${t.plays.run} (${t.plays.set})`) + row('· passes on the play', (t) => `${t.plays.completions}/${t.plays.throws}`) + row('· turnovers on the play', (t) => t.plays.turnovers) : '') +
@@ -317,7 +320,7 @@ document.querySelector('.panel').addEventListener('change', (e) => {
   if (e.target.id === 'seed') return;
   readSettings();
   // sets, defenses and the target score apply to the game in progress
-  worker.postMessage({ type: 'teams', teams: S.teams, gameTo: S.gameTo, start: S.start });
+  worker.postMessage({ type: 'teams', teams: S.teams, gameTo: S.gameTo, start: S.start, field: S.field });
   if (cur) scoreboard(cur.snap), stats(cur.snap);
 });
 document.addEventListener('keydown', (e) => {

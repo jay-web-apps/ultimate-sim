@@ -130,6 +130,7 @@ export class GameRenderer extends Renderer {
     this.held = this.hand(snap); // the disc in a player's hand, if it is
     this.heldDrawn = false;
     if (snap.cone && opts.cone) this.cone(snap);
+    if (snap.path && opts.target) this.flightLine(snap.path);
     if (snap.target && opts.target) this.cross(snap.target, snap.inAir);
     if (snap.look && opts.look) this.look(snap);
     if (snap.show && opts.look) this.aim(snap);
@@ -262,6 +263,22 @@ export class GameRenderer extends Renderer {
   }
 
   // where the throw is going
+  // the line the disc in the air is flying, over the ground
+  flightLine(path) {
+    const g = this.g;
+    g.strokeStyle = 'rgba(255,255,255,0.4)';
+    g.lineWidth = 1.5;
+    g.setLineDash([5, 5]);
+    g.beginPath();
+    path.forEach((q, i) => {
+      const [sx, sy] = this.P(q[0], q[1]);
+      if (i) g.lineTo(sx, sy);
+      else g.moveTo(sx, sy);
+    });
+    g.stroke();
+    g.setLineDash([]);
+  }
+
   cross(t, inAir) {
     const g = this.g;
     const [sx, sy] = this.P(t.x, t.y);

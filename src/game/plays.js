@@ -14,7 +14,8 @@
 // their own judgment says the throw is on (at = null), or at the time `at`
 // whatever they think of it (a scripted throw). Then the next look. With
 // `skip` a "when open" look is left early, as soon as the defender has taken it away.
-import { steerArrive, steerVelocity, applyControl, avoidObstacles } from '../core/physics.js';
+import { steerArrive, steerVelocity, avoidObstacles } from '../core/physics.js';
+import { push, runToward } from './move.js';
 import { OFFENSE_SETS, formation } from './playbook.js';
 import { W, L, clamp } from './rules.js';
 
@@ -217,7 +218,7 @@ export function playLineUp(G, skip, run) {
   for (const p of G.teamPlayers(team)) {
     if (skip.has(p.id) || p.busy) continue;
     const A = p.A;
-    const go = (a) => applyControl(p, a[0], a[1], A, dt);
+    const go = (a) => push(p, a, A, dt);
     p.oc = { state: 'hold' };
     if (p.id === G.holder) go(steerVelocity(p, 0, 0));
     else if (G.phase === 'pickup' && p.id === G.picker) go(steerArrive(p, G.disc.x, G.disc.y, A));
@@ -267,7 +268,7 @@ export function playTick(G, skip, run) {
   for (const p of G.teamPlayers(team)) {
     if (skip.has(p.id) || p.busy) continue;
     const A = p.A;
-    const go = (a) => applyControl(p, a[0], a[1], A, dt);
+    const go = (a) => push(p, a, A, dt);
     if (p.id === G.holder) {
       p.oc = { state: 'hold' };
       go(steerVelocity(p, 0, 0));
@@ -295,9 +296,13 @@ export function playTick(G, skip, run) {
     const dist = Math.hypot(dx, dy);
     if (dist > 0.6) oc.spot = to;
     const v = PACES[m.pace].v * A.vmax;
-    // run at the move's pace, and slow down in time to stop on the spot
-    const vs = Math.min(v, Math.sqrt(2 * A.aBrake * 0.7 * Math.max(0, dist - 0.1)));
-    const a = dist < 1e-6 ? steerVelocity(p, 0, 0) : steerVelocity(p, (dx / dist) * vs, (dy / dist) * vs);
+    // Run at the move's pace and slow down in time to stop on the spot. If their
+    // next move starts before they would get there, that is where they turn:
+    // they slow for the turn's angle instead (move.js).
+    const m2 = P.moves[P.moves.indexOf(m) + 1];
+    let plan = { stop: true };
+    if (m2 && m2.t - tau < dist / Math.max(Math.hypot(p.vx, p.vy), 0.5 * v)) plan = { next: playSpot(G, team, ref, m2.to), in: m2.t - tau };
+    const a = runToward(p, A, to, v, plan);
     // step round anyone in the way (not their own defender, who is always close)
     go(avoidObstacles(p, others.filter((q) => q !== p && q.id !== p.man), a[0], a[1]));
   }

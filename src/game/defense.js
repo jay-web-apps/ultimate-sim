@@ -2,7 +2,8 @@
 // `man`: hold a spot relative to your player (open side; under, level or deep),
 // seeing them a reaction time late; if your player has the disc, mark them on
 // the break side, where the team's marking stance says (src/game/mark.js).
-import { steerArrive, steerVelocity, applyControl } from '../core/physics.js';
+import { steerArrive, steerVelocity } from '../core/physics.js';
+import { push } from './move.js';
 import { MAN_STANCES } from './sets.js';
 import { markSpot, shuffleStep, biteSpreadOf, readFakeOf, READ_BITE } from './mark.js';
 
@@ -44,7 +45,7 @@ export function defenseTick(G, skip) {
       if (Math.hypot(s.x - q.x, s.y - q.y) < 2 && Math.hypot(q.vx, q.vy) < 4.5) shuffleStep(q, s.x, s.y, dt);
       else {
         const a = steerArrive(q, s.x, s.y, A);
-        applyControl(q, a[0], a[1], A, dt);
+        push(q, a, A, dt);
       }
       q.arms = 'mark';
       continue;
@@ -60,12 +61,6 @@ export function defenseTick(G, skip) {
       vx *= A.vmax / sp;
       vy *= A.vmax / sp;
     }
-    let [ax, ay] = steerVelocity(q, vx, vy, 0.12);
-    const m = Math.hypot(ax, ay);
-    if (m > A.aGrip) {
-      ax *= A.aGrip / m;
-      ay *= A.aGrip / m;
-    }
-    applyControl(q, ax, ay, A, dt);
+    push(q, steerVelocity(q, vx, vy, 0.12), A, dt);
   }
 }

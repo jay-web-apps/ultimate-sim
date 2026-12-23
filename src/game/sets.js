@@ -41,6 +41,7 @@ export function defaultGameConfig() {
     dt: 0.05,
     gameTo: 7,
     start: 'pull', // how a point starts: 'pull', or 'brick' = the offense set at its brick mark
+    field: 'dry', // or 'wet': less grip, so longer stops and slower turns (src/game/move.js)
     teams: [defaultTeam('Blue'), defaultTeam('Red')],
   };
 }

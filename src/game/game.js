@@ -9,7 +9,8 @@
 // yet, every player is AI) and snapshot() returns plain data for drawing.
 import { YD } from '../core/config.js';
 import { makeRng } from '../core/rng.js';
-import { applyControl, steerVelocity, timeToReach } from '../core/physics.js';
+import { steerVelocity, timeToReach } from '../core/physics.js';
+import { push, setFooting } from './move.js';
 import { airLift, AIR_TIME, throwReactionOf } from '../core/contest.js';
 import { sampleAt } from '../core/flight.js';
 import { W, L, EZ, PER_TEAM, STALL_MAX, MARK_DIST, OUT_MARGIN, BODY, clamp, playerAttrs, throwerAttrs, inBounds } from './rules.js';
@@ -35,12 +36,13 @@ const CATCH_WAIT = 3; // and a caught pull is held this long at most for the lin
 const GOAL_NEAR = 20 * YD; // a turnover this close to the goal line being attacked gets the goal-line play, m
 const FILLED = new WeakMap(); // a team's play as given -> cleaned up (worked out once)
 
-const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, plays: { run: 0, set: 0, throws: 0, completions: 0, goals: 0, turnovers: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
+const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, curved: 0, curvedCompletions: 0, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, plays: { run: 0, set: 0, throws: 0, completions: 0, goals: 0, turnovers: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
 
 export class Game {
   constructor(cfg, tables) {
     this.cfg = cfg;
     cfg.start ??= 'pull';
+    cfg.field ??= 'dry'; // 'wet' = less grip for everyone (move.js)
     this.tables = tables;
     this.rng = makeRng(cfg.seed);
     this.t = 0;
@@ -72,7 +74,9 @@ export class Game {
   // Team settings (sets, defenses, skills) can change while the game runs.
   setTeams(teams) {
     this.cfg.teams = teams.map(fillTeam);
+    const body = playerAttrs();
     for (const p of this.players) {
+      setFooting(p.A, body, this.cfg.field);
       const sk = this.cfg.teams[p.team].skills;
       p.A.mark = sk.mark;
       p.th.brk = sk.brk;
@@ -472,7 +476,7 @@ export class Game {
       for (const p of this.players) {
         if (p.busy) continue;
         const a = steerVelocity(p, 0, 0, 0.3);
-        applyControl(p, a[0], a[1], p.A, dt);
+        push(p, a, p.A, dt);
       }
     } else {
       if (this.phase === 'flight') flightMove(this, skip);
@@ -652,11 +656,11 @@ export class Game {
       // the throw: pivot to its release point and let go
       this.pending = { ...best, from: h.id, decidedAt: this.t, stall: this.stall, look: call ? call.k : null };
       this.releaseAt = this.t + best.tRel;
-      this.setShow({ ux: (best.Cx - h.x) / best.d, uy: (best.Cy - h.y) / best.d, side: best.side }, true);
+      this.setShow({ ux: best.hx, uy: best.hy, side: best.side }, true); // the line it leaves on (a curved throw's is wider)
     } else {
       // line up the throw they would like, or a fake that would open it
       this.lookTo = look ? look.to : null;
-      this.setShow(look ? showFor(this, h, look.Cx, look.Cy) : null, false);
+      this.setShow(look ? showFor(this, h, look.Cx, look.Cy, look.bend ? Math.abs(look.bend) : 0) : null, false);
     }
     this.pivot(h);
   }
@@ -673,6 +677,7 @@ export class Game {
     const huck = o.d >= HUCK;
     if (huck) st.hucks++;
     if (o.brk) st.breaks[o.brk]++;
+    if (o.bend) st.curved++;
     const piv = this.t - this.lastSwitch < OFF_PIVOT; // the disc changed sides just before
     if (piv) st.pivotThrows++;
     // thrown while the team's play is on (and which of its looks, if one)
@@ -680,9 +685,9 @@ export class Game {
     if (run) st.plays.throws++;
     if (run && o.look != null) run.done.add(o.look);
     // for drawing the follow-through: who let it go, from where, which way
-    this.threw = { id: h.id, t: this.t, piv: this.piv ? { ...this.piv } : { x: 0, y: 0 }, ux: (o.Cx - h.x) / o.d, uy: (o.Cy - h.y) / o.d };
+    this.threw = { id: h.id, t: this.t, piv: this.piv ? { ...this.piv } : { x: 0, y: 0 }, ux: o.hx, uy: o.hy };
     this.pivFor = null;
-    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, side: o.side, piv, switches: this.switches, held: this.t - this.heldSince, at: this.t, ang: Math.round((Math.atan2(-(o.Cx - h.x) * this.openX(h.team), this.dir[h.team] * (o.Cy - h.y)) * 180) / Math.PI), x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.oc.state === 'cut' ? r.oc.kind : r.role === 'stack' ? r.oc.state : r.role, key: r.oc.state === 'cut' ? r.oc.key : null, play: !!run, look: run ? (o.look ?? null) : null };
+    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, bend: o.bend ? Math.round((Math.abs(out && out.bend != null ? out.bend : o.bend) * 180) / Math.PI) : 0, side: o.side, piv, switches: this.switches, held: this.t - this.heldSince, at: this.t, ang: Math.round((Math.atan2(-(o.Cx - h.x) * this.openX(h.team), this.dir[h.team] * (o.Cy - h.y)) * 180) / Math.PI), x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.oc.state === 'cut' ? r.oc.kind : r.role === 'stack' ? r.oc.state : r.role, key: r.oc.state === 'cut' ? r.oc.key : null, play: !!run, look: run ? (o.look ?? null) : null };
     if (this.lastThrow.key && st.opts[this.lastThrow.key]) st.opts[this.lastThrow.key][1]++;
     if (!out || out.blocked) return this.turnover('block', { x: h.x, y: h.y }, out ? out.blocked : null, 'mark');
     const rng = this.rng;
@@ -732,6 +737,7 @@ export class Game {
     st.completions++;
     if (T.huck) st.huckCompletions++;
     if (T.brk) st.breakCompletions[T.brk]++;
+    if (T.bend) st.curvedCompletions++;
     if (T.piv) st.pivotCompletions++;
     if (T.key && st.opts[T.key]) st.opts[T.key][2]++;
     if (T.play) st.plays.completions++;
@@ -842,6 +848,8 @@ export class Game {
       picker: this.picker,
       disc: this.discNow(),
       inAir: !!this.flight,
+      // the line the disc is flying, over the ground (a curved throw shows as one)
+      path: this.flight ? (this.flight.track ??= this.flight.samples.filter((q, i) => i % 5 === 0).map((q) => [Math.round(q.x * 100) / 100, Math.round(q.y * 100) / 100])) : null,
       pull: this.pulling ? this.pulling.puller : this.flight && this.flight.pull ? this.flight.thrower : null,
       // how open each direction is past the mark (see mark.js)
       cone: this.holder != null && this.phase === 'live' ? markCone(this, this.players[this.holder]) : null,

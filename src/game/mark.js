@@ -34,6 +34,24 @@ const PROBE = 0.6; // with nothing on and no fake that would open it, the throwe
 export const UNSET_WIN = 0.6; // what counts is how far the disc moved in the last this many seconds, s
 const UNSET = [1.0, 2.2]; // no effect below the first (a normal wind-up), full effect at the second (a pivot across), m
 
+// The curved release. A disc let go tilted bends in flight, so it can leave on
+// a line wider of the marker than the straight one and still come back to the
+// receiver. The marker stops (or not) the line it leaves on. How far off the
+// straight line a thrower can start it is their skill at breaking the mark,
+// within what the flight allows (a floated pass bends more than a firm one);
+// the tilt makes the throw harder to place. Used for the around break.
+const BEND = [14, 0.5, 0.9]; // the most, degrees; none at or below the second (skill: 0.5 = average), all of it from the third
+const BEND_FLIGHT = [6, 14]; // what the flight gives: degrees for a firm pass, and this much more per unit of touch
+const BEND_GAIN = 0.05; // used only if it takes this much more of the throw away from the marker
+const BEND_ENOUGH = 0.1; // and no more of it than gets the marker's share down to this
+const BEND_HARD = 0.5; // aim error added by the full bend for a thrower of no skill at it (less with skill)
+const RAD = Math.PI / 180;
+export const bendOf = (th) => BEND[0] * RAD * smooth(th.brk ?? 0.5, BEND[1], BEND[2]);
+// touch = flight time over the firm pass's
+export const bendRoom = (th, touch) => Math.min(bendOf(th), (BEND_FLIGHT[0] + BEND_FLIGHT[1] * clamp(touch - 0.9, 0, 0.5)) * RAD);
+export const bendCost = (th, bend) => 1 + BEND_HARD * (Math.abs(bend) / (BEND[0] * RAD)) * (1.2 - (th.brk ?? 0.5));
+export const turned = (ux, uy, a) => [ux * Math.cos(a) - uy * Math.sin(a), ux * Math.sin(a) + uy * Math.cos(a)];
+
 // Where the marker stands, as an angle downfield of straight out to the break
 // side (0 = level with the thrower on the break side, 90 = straight downfield).
 export const MARK_STANCES = {
@@ -55,7 +73,7 @@ export const hurryOf = (th) => HURRY[0] * Math.pow(1 - (th.brk ?? 0.5), HURRY[1]
 export const coverOf = (A) => COVER[0] + COVER[1] * (A.mark ?? 0.5);
 export const blockOf = (A) => BLOCK[0] + BLOCK[1] * (A.mark ?? 0.5);
 export const markReactOf = (A) => REACT[0] - REACT[1] * (A.mark ?? 0.5);
-export const markAccOf = (A) => ACC[0] + ACC[1] * (A.mark ?? 0.5); // how hard the marker pushes off and stops, m/s^2
+export const markAccOf = (A) => (ACC[0] + ACC[1] * (A.mark ?? 0.5)) * (A.footing ?? 1); // how hard the marker pushes off and stops, m/s^2 (less on a wet field)
 export const markShiftOf = (A) => SHIFT_BY[0] + SHIFT_BY[1] * (A.mark ?? 0.5); // how far they leave their spot to stop a throw, m
 // How much of the move a throw calls for the marker makes varies from one show
 // to the next (too little: the throw shown is still there; too much: the other
@@ -172,15 +190,19 @@ export function markerAtRelease(G, h, m, ux, uy, side, tRel) {
   const dx = tgt.x - x0;
   const dy = tgt.y - y0;
   const d = Math.hypot(dx, dy);
-  const mv = shuffled(d, tRel - blind, markAccOf(m.A));
+  // a marker still running in gets there at that pace, not at a shuffle
+  const closing = d < 1e-6 ? 0 : (m.vx * dx + m.vy * dy) / d;
+  const mv = Math.max(shuffled(d, tRel - blind, markAccOf(m.A)), Math.min(d, closing * (tRel - blind)));
   return d < 1e-6 ? [x0, y0] : [x0 + (dx / d) * mv, y0 + (dy / d) * mv];
 }
 
 // How the thrower would get a throw toward (Cx, Cy) past the mark: which side
 // they release on, how long until it can leave, how much of it the marker will
 // take away by then, and whether it is the across-the-body throw (for a
-// break-side target, the inside-out).
-export function markRead(G, h, Cx, Cy, settle = 0) {
+// break-side target, the inside-out). `bendMax` > 0: the natural release may
+// be curved, leaving up to that far (radians) wider of the straight line, on
+// the side away from downfield (the around). (hx, hy) = the line it leaves on.
+export function markRead(G, h, Cx, Cy, settle = 0, bendMax = 0) {
   const d = Math.hypot(Cx - h.x, Cy - h.y) || 1;
   const ux = (Cx - h.x) / d;
   const uy = (Cy - h.y) / d;
@@ -188,15 +210,32 @@ export function markRead(G, h, Cx, Cy, settle = 0) {
   const natural = (Cx - h.x) * G.dir[h.team] > 0 ? 1 : -1;
   const m = markerOf(G, h);
   const N = timeToRelease(G, h, ux, uy, natural, settle);
-  if (!m) return { threat: 0, side: natural, off: false, marker: null, tRel: N.t, u: N.u, ux, uy, other: 0 };
+  if (!m) return { threat: 0, side: natural, off: false, marker: null, tRel: N.t, u: N.u, ux, uy, hx: ux, hy: uy, bend: 0, other: 0 };
   const O = timeToRelease(G, h, ux, uy, -natural, settle);
   const pn = markerAtRelease(G, h, m, ux, uy, natural, N.t);
   const po = markerAtRelease(G, h, m, ux, uy, -natural, O.t);
-  const tn = threatAt(h, pn[0], pn[1], m.A, ux, uy, natural);
+  let tn = threatAt(h, pn[0], pn[1], m.A, ux, uy, natural);
   const to = threatAt(h, po[0], po[1], m.A, ux, uy, -natural);
+  let nat = { t: N.t, u: N.u, hx: ux, hy: uy, bend: 0 };
+  if (bendMax > 0.01 && tn > BEND_GAIN) {
+    // wider = turned away from downfield; the least bend that is enough
+    const way = -Math.sign(ux * G.dir[h.team]) || 1;
+    for (const share of [0.5, 1]) {
+      const bend = way * share * bendMax;
+      const [bx, by] = turned(ux, uy, bend);
+      const B = timeToRelease(G, h, bx, by, natural, settle);
+      const pb = markerAtRelease(G, h, m, bx, by, natural, B.t);
+      const tb = threatAt(h, pb[0], pb[1], m.A, bx, by, natural);
+      if (tb < tn - BEND_GAIN) {
+        tn = tb;
+        nat = { t: B.t, u: B.u, hx: bx, hy: by, bend };
+      }
+      if (tb <= BEND_ENOUGH) break;
+    }
+  }
   return to < tn - OFF_SIDE
-    ? { threat: to, side: -natural, off: true, marker: m, tRel: O.t, u: O.u, ux, uy, other: tn }
-    : { threat: tn, side: natural, off: false, marker: m, tRel: N.t, u: N.u, ux, uy, other: to };
+    ? { threat: to, side: -natural, off: true, marker: m, tRel: O.t, u: O.u, ux, uy, hx: ux, hy: uy, bend: 0, other: tn }
+    : { threat: tn, side: natural, off: false, marker: m, tRel: nat.t, u: nat.u, ux, uy, hx: nat.hx, hy: nat.hy, bend: nat.bend, other: to };
 }
 
 // What the thrower lines up while they wait for a throw toward (Cx, Cy). If a
@@ -205,9 +244,10 @@ export function markRead(G, h, Cx, Cy, settle = 0) {
 // Which one is the fake follows from where the marker would end up: the throw
 // they would be left farther from, once they have gone for the fake and the
 // thrower has pivoted across.
-export function showFor(G, h, Cx, Cy) {
-  const r = markRead(G, h, Cx, Cy);
-  const { ux, uy } = r;
+export function showFor(G, h, Cx, Cy, bendMax = 0) {
+  const r = markRead(G, h, Cx, Cy, 0, bendMax);
+  const ux = r.hx; // the line it would leave on (curved or not)
+  const uy = r.hy;
   const m = r.marker;
   if (!m || r.threat < ON) return { ux, uy, side: r.side, fake: false };
   const th = h.th;
@@ -237,7 +277,7 @@ export function showFor(G, h, Cx, Cy) {
 // What the mark does to a throw: the chance of a hand block, and how much it
 // spoils the throw's accuracy.
 export function markCost(h, read) {
-  const rush = 1 + hurryOf(h.th) * (read.u || 0); // straight off a pivot
+  const rush = (1 + hurryOf(h.th) * (read.u || 0)) * (read.bend ? bendCost(h.th, read.bend) : 1); // straight off a pivot; tilted to curve
   if (!read.marker) return { pBlock: 0, wide: (read.off ? OFF_HARD : 1) * rush, rush };
   return { pBlock: blockOf(read.marker.A) * read.threat, wide: (1 + squeezeOf(h.th) * read.threat) * (read.off ? OFF_HARD : 1) * rush, rush };
 }

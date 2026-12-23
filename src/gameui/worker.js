@@ -68,6 +68,7 @@ self.onmessage = (e) => {
   } else if (m.type === 'speed') speed = m.speed;
   else if (m.type === 'teams' && G) {
     // sets and defenses can change while the game runs
+    if (m.field) G.cfg.field = m.field; // footing changes at once
     G.setTeams(m.teams);
     G.cfg.gameTo = m.gameTo;
     G.cfg.start = m.start; // from the next point

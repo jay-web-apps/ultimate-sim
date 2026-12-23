@@ -9,6 +9,7 @@ no build step. Live: https://jay-web-apps.github.io/ultimate-sim/ (GitHub Pages,
 - `game.html`: the **7-on-7 game**, in `src/game/` (core), `src/gameui/` (page) and `css/game.css`. It imports from
   `src/core/` and `src/ui/render.js` but never edits them: the drill must not be affected by game work. Its plan,
   milestones and open questions are in `docs/GAME-PLAN.md` and `docs/GAME-DECISIONS.md`; read both before touching it.
+  Its players run by `src/game/move.js` (planned turns, wet field), not by the drill's steering rules.
 - `break.html`: the **break-mark drill** (thrower, marker, one cutter), part of the game's code: `src/game/breakdrill.js`
   extends the game, `src/gameui/breakmain.js` is its page. Same rules and docs as the game.
 - `set.html`: the **set workshop** (edit an offensive set and run one possession of it over and over), also part of
@@ -49,6 +50,8 @@ no build step. Live: https://jay-web-apps.github.io/ultimate-sim/ (GitHub Pages,
 - `node tools/playdrill.mjs 300 looks=7:4,3@5`: the play workshop headless (the example play, or `play=file.json`;
   looks: `n:until` when open (`!` = don't move on when covered), `n@time` thrown at a time, `from>n` for another
   thrower). `node tools/game.mjs 20 play0=example goalplay0=example` runs plays in the game.
+- `node tools/turns.mjs [wet]`: what a 45°/90°/180° cut costs in the game's movement (`src/game/move.js`), against the
+  rule before it. `node tools/game.mjs 20 field=wet` plays on a wet field.
 - `node tools/shots.mjs <url> <scratch dir> tools/scenes/<scene>.json`: headless screenshots (`MOBILE=1` for a phone).
   `tools/figures.html` draws every figure pose side by side.
 - Release: `node tools/stamp.mjs`, commit, push to `main`, then check `version.json` on the live site (about 30–60 s).

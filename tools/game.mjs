@@ -12,6 +12,7 @@
 //   playon=pull                 ...off the pull only
 //   goalplay=example|<file>     the play off a turnover within 20 yd of the goal line (or goalplay0= / goalplay1=)
 //   start=pull|brick            how points start
+//   field=wet                   a wet field: less grip (src/game/move.js)
 //   to=7             points to win
 //   log=1            print the first game's play-by-play
 // Prints completion, turnovers by kind, holds, throws per point, and flags
@@ -59,6 +60,7 @@ for (let g = 0; g < games; g++) {
     cfg.teams[i].skills.brk = Number(opt[`break${i}`] ?? opt.break ?? cfg.teams[i].skills.brk);
   }
   if (opt.start) cfg.start = opt.start;
+  if (opt.field) cfg.field = opt.field;
   for (const i of [0, 1]) {
     const name = opt[`set${i}`] || opt.set || 'vertical';
     cfg.teams[i].offense.set = name;
@@ -108,6 +110,8 @@ for (let g = 0; g < games; g++) {
     tot[i].ioC += s.breakCompletions.io;
     tot[i].around += s.breaks.around;
     tot[i].aroundC += s.breakCompletions.around;
+    tot[i].curved = (tot[i].curved || 0) + s.curved;
+    tot[i].curvedC = (tot[i].curvedC || 0) + s.curvedCompletions;
     for (const [k, v] of Object.entries(s.turnovers)) tot[i].turnovers[k] = (tot[i].turnovers[k] || 0) + v;
     counters += s.counters;
     for (const k of Object.keys(plays)) plays[k] += s.plays[k];
@@ -131,11 +135,11 @@ const both = (k) => tot[0][k] + tot[1][k];
 const tk = (k) => (tot[0].turnovers[k] || 0) + (tot[1].turnovers[k] || 0);
 const turns = ['block', 'markBlock', 'drop', 'throwaway', 'out', 'stall'].map(tk);
 const nTurn = turns.reduce((a, b) => a + b, 0);
-console.log(`${games} games to ${opt.to || 7}, set ${opt.set || `${opt.set0 || 'vertical'}/${opt.set1 || 'vertical'}`}${opt.counters === '0' ? ', no counters' : ''}${opt.go === '1' ? ', throw-and-go' : ''}, start ${opt.start || 'pull'}, mark ${opt.mark || `${opt.mark0 || 'balanced'}/${opt.mark1 || 'balanced'}`}, stance ${opt.stance || `${opt.stance0 || 'level'}/${opt.stance1 || 'level'}`}, force ${opt.force || `${opt.force0 || 'forehand'}/${opt.force1 || 'forehand'}`}`);
+console.log(`${games} games to ${opt.to || 7}, set ${opt.set || `${opt.set0 || 'vertical'}/${opt.set1 || 'vertical'}`}${opt.counters === '0' ? ', no counters' : ''}${opt.go === '1' ? ', throw-and-go' : ''}, start ${opt.start || 'pull'},${opt.field === 'wet' ? ' WET field,' : ''} mark ${opt.mark || `${opt.mark0 || 'balanced'}/${opt.mark1 || 'balanced'}`}, stance ${opt.stance || `${opt.stance0 || 'level'}/${opt.stance1 || 'level'}`}, force ${opt.force || `${opt.force0 || 'forehand'}/${opt.force1 || 'forehand'}`}`);
 console.log(`points ${points}   wins ${wins.join('-')}   stuck ${stuck}   longest gap ${longest.toFixed(1)} s`);
 console.log(`completion       ${pct(both('completions'), both('throws'))}  (${both('completions')}/${both('throws')})`);
 console.log(`hucks (30 m+)    ${pct(both('huckCompletions'), both('hucks'))}  (${both('huckCompletions')}/${both('hucks')}), ${pct(both('hucks'), both('throws'))} of throws`);
-console.log(`break throws     inside-out ${pct(both('ioC'), both('io'))} (${both('ioC')}/${both('io')})   around ${pct(both('aroundC'), both('around'))} (${both('aroundC')}/${both('around')})   ${pct(both('io') + both('around'), both('throws'))} of throws`);
+console.log(`break throws     inside-out ${pct(both('ioC'), both('io'))} (${both('ioC')}/${both('io')})   around ${pct(both('aroundC'), both('around'))} (${both('aroundC')}/${both('around')}), of them curved ${both('curvedC')}/${both('curved')}   ${pct(both('io') + both('around'), both('throws'))} of throws`);
 console.log(`holds            ${pct(holds, points)}   clean holds ${pct(cleanHolds, points)}`);
 console.log(`per point        ${(pointThrows / points).toFixed(1)} throws, ${(nTurn / points).toFixed(2)} turnovers, ${(pointTime / points).toFixed(0)} s`);
 console.log(`score per poss.  ${pct(both('goals'), both('possessions'))}`);

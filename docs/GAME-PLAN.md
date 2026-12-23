@@ -35,6 +35,7 @@ or the AIs run everything. The AIs can be simple. If the game page crashes and b
 | Disc in the air | `src/game/discplay.js` | Who goes for it, jumps, layouts, catch or block. Generalised from the drill's two-player version. |
 | Sets | `src/game/sets.js` | Offensive formations and defensive setups as data. |
 | The mark and the pivot | `src/game/mark.js` | Where the marker stands and moves, what they take away, the thrower's release points and pivot, fakes. |
+| Running | `src/game/move.js` | How the game's players use the drill's body: grip shared between braking and turning, turns a cutter knows about slowed for beforehand, the wet field. `tools/turns.mjs` measures a turn. |
 | The pull | `src/game/pull.js` | One long hanging throw to start a point. |
 | Break-mark drill | `src/game/breakdrill.js`, `break.html`, `src/gameui/breakmain.js`, `tools/breakdrill.mjs` | Extends `Game` with a scripted cut and reps. Same worker and renderer as the game. |
 | Reused from the drill | `src/core/physics.js`, `flight.js`, `contest.js`, `config.js`, `rng.js` | Player movement, disc flight and throw tables, reach / jump / layout rules, attributes, value of field position. |
@@ -444,6 +445,74 @@ throws being thrown, so a second pass can be stepped through ("3 yes").
 - The situation is all that chooses a play: no choice by field position beyond the 20 yd line, by score, or
   now and then.
 
+### G4f. Cuts that plant, and the curved around break (Jason, 2026-12-23). Built 2026-12-23, waiting on Jason's checkpoint
+His words are in `docs/GAME-DECISIONS.md`. Two things, both about the model and not the playbook.
+
+**What was wrong with the running (measured before any change, `tools/turns.mjs`).** A cutter told to turn only
+began to slow *after* the turn point, and the braking took the whole grip budget, so they went straight on until
+nearly stopped and only then turned. From top speed a 90° cut slid 3.9 m past the corner, dropped to 0.4 m/s, and
+cost 1.75 s against a straight run; a 180° cut cost 2.3 s. A 90° cut cost three quarters of a full reversal. The
+grip number itself (8 m/s², stopping from a sprint in a second and 4 m) is an athlete's; the slide came from not
+planning the turn.
+
+**The design (game code only: a new `src/game/move.js`; `src/core` is not touched):**
+- **Turning and braking share the grip**, in proportion to what is asked (as the defenders already do), instead of
+  braking first.
+- **A cutter plans the turn.** They know where (or when) their cut turns, so they slow *before* it to the speed
+  the turn can be taken at, and turn on the spot. That speed follows from the grip and the angle: the fastest a
+  player can round the corner while staying within 0.6 m of it. A shallow turn is taken at nearly full speed, a
+  square one at a jog, a reversal from a stop. Nothing says "45° is cheap": it comes from the grip.
+- **A wet field** lowers the grip (and so the braking, the corner speeds and the defenders' reactions alike).
+  One setting on the game page. It changes footing only: not the throws or the catches.
+- **The curved break.** A throw can be released with the disc tilted so it bends: it starts wider of the marker
+  and comes back to the receiver. The marker stops (or not) the line the disc *leaves* on, so the bend gets it
+  past them. How much bend a thrower has, and how much it costs their accuracy, follow their break-mark skill.
+  The flight is the same disc model as every other throw, tilted at release; the path it takes is what the
+  defenders have to reach. Only for the around break, as asked (the inside-out could get the same later).
+
+- [x] `tools/turns.mjs`: what a 45/90/135/180° cut costs, before and after.
+- [x] `move.js`: shared grip, planned turns; used by set cuts, play moves, the break drill's cutter; shared grip
+      also for going to a disc and for the marker running in.
+- [x] Wet field: `cfg.field`, the "Field" setting on the game page, `field=wet` in `tools/game.mjs`.
+- [x] The curved around break: `mark.js` (`markRead` with a bend; the line the disc leaves on is what is shown
+      to the marker), `throwing.js` (the choice, the cost, the path the defenders have to reach, the tilted
+      release found by flying it). The pages draw the line a thrown disc is flying.
+- [x] Baselines: every table re-run and recorded (`docs/TESTING.md`). Jason's targets checked; not re-tuned.
+- [x] Drill untouched (`smoke`, `batch 40`: 87 / 90 / 83), browser check, docs, release.
+- [ ] **Checkpoint with Jason.**
+
+**What came out (2026-12-23; `docs/TESTING.md`):**
+- A turn's cost from a sprint: 45° 0.10 s (was 0.30), 90° 0.80 s (was 1.70), 180° 1.30 s (was 2.05). Before, a
+  90° cut cost 83% of a reversal; now 62%, and a 45° cut 8%. The runner stays within 0.8 m of the path (was 2.6 m
+  past the corner).
+- The game as a whole hardly moved: 80.0% completed (79.1%), 1.85 turnovers a point (1.99). Every player got the
+  shared grip, and only the cutter's own known turns are planned.
+- Scripted cuts gained most: the example play with no looks scores on 58% of possessions (23%), ahead of no play
+  (29%) for the first time. A team with the example now beats one without 15–5 (18–2): the plain set got better.
+- The curved around: strong and elite throwers curve nearly every around, by 11–12°. In the drill, strong against
+  a strong marker 86 → 91%, elite against strong 81 → 88%, strong against elite 75 → 87%. In games the same
+  throwers complete curved arounds more often than straight ones (87% against 71%; 81% against 71%).
+- Found on the way: the thrower was rating arounds against a marker still running in as if the marker shuffled
+  (rated 0.01 taken away, got 0.26). Fixed in the read; without it curved arounds were completed 65% of the time.
+- Wet field: 77.4% completed, 2.42 turnovers a point, 57 s a point, hucks nearly gone (13 against 56 in 20 games).
+
+**Weak spots (G4f):**
+- Average against average in the break drill is 84%, above Jason's "about 80%" (it was 80%). The cutter gets
+  there sooner, so fewer throws meet the marker's change at stall 4. Not re-tuned: say so and ask.
+- Only turns the cutter knows about are planned. A counter is made from whatever speed they are at, and it drifts
+  wide (a 90° turn from a sprint with no warning goes 5 m off the new line). A play's move is only rounded when
+  the next move starts before the spot is reached; otherwise they stop on the spot, even for a shallow turn.
+- The fake in a set cut is smaller than it was (the braking is inside its time). Whether the fakes still move
+  the defender enough has not been looked at; the set drill's goals went up, not down (30 → 35%, 48 → 56%).
+- The defender plans nothing and already shared the grip, so the change favours the offense on scripted cuts.
+  That is the real asymmetry (the cutter knows where they are going), but its size is a consequence of 0.6 m
+  and 80%, which are mine.
+- The curve: only the around. The numbers for who can bend it how far, and what it costs, are mine. The thrower
+  takes the first 80% look, so where they already had one the curve shows as a sooner throw (1.8 s against 2.2 s
+  for elite against elite), not as more completions.
+- The wet field changes footing only, and its two numbers are mine. The loss of hucks was not looked into.
+- The disc's line on the page runs on past the target to where it would land.
+
 ### G5. Defensive sets and marks workshop
 - [ ] Marking plans that go by where the break threat is as well as by the stall count, with teammates calling the
       threatening break angle to the marker (Jason, 2026-12-22): a call takes time and can be late or wrong.
@@ -509,6 +578,15 @@ throws being thrown, so a second pass can be stepped through ("3 yes").
 
 ## Lessons (game)
 
+- "They look like they are on ice" was not too little grip. The grip (8 m/s²) is an athlete's. It was two rules:
+  nobody slowed before a turn they knew was coming, and the drill's motion rule (`applyControl`) gives braking the
+  whole grip before any turning, which the drill's planner works around and a "steer at the new direction" rule
+  does not. Measure a turn in isolation (`tools/turns.mjs`) before touching numbers.
+- When a new kind of throw completes less often than the thrower rates it, compare the rating's parts with what
+  happened at release before blaming the throw. The curved around's 65% was the marker's position at release
+  (0.20 taken away against 0.07 rated), and straight arounds had the same fault, larger.
+- A skill threshold decides who the baseline tables are for: with the curve starting below average skill, the
+  average-against-elite-marker row moved 5 points off Jason's target. "Good throwers" meant above average.
 - "Is the cutter covered" has two meanings that do not agree. For the cutter (a set's counter) it is whether the
   defender is nearer the spot. For the thrower it is whether a throw is on, and that follows the thrower's
   estimate, which climbs through a cut (about 0 for a second, then 26% → 66% → 88% over the next second) whatever

@@ -11,7 +11,7 @@ Headless experiments: `node tools/batch.mjs 40 [wind=15 winddir=180 gust=0.2 rai
 
 A second page, separate from the drill: two AI teams play a full game on the whole field. So far: an offensive set
 (vertical, horizontal or side stack, or one made in the set workshop), optionally set plays off a dead disc
-(from the play workshop: one for the pull, one for a turnover, one near the goal line), against person-to-person defense; the force, the covering stance and the mark (where the marker stands, and how good the teams
+(from the play workshop: one for the pull, one for a turnover, one near the goal line), and a dry or a wet field, against person-to-person defense; the force, the covering stance and the mark (where the marker stands, and how good the teams
 are at marking and at breaking it) set per team and changeable mid-game; points start with a pull. It uses
 the drill's player physics, disc flight and contest rules, with simple decision rules on top. What is scripted and
 what emerges, the staged plan (sets, poaches, zones, people joining) and the open questions are in

@@ -157,6 +157,7 @@ function stats(d) {
     row('Completed', `${d.complete} · ${pct(d.complete, d.reps)}`) +
     row('Inside-out', of(d.io)) +
     row('Around', of(d.around)) +
+    row('· of them curved', d.curved && d.curved[0] ? `${of(d.curved)} · ${d.curved[2].toFixed(0)}° off the straight line` : '–') +
     row('Thrown off a pivot', of(d.pivot)) +
     row('Thrown without one', of(d.straight)) +
     row('Hand-blocked by the mark', d.handBlock) +

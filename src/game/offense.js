@@ -6,7 +6,8 @@
 // a cut (a fake toward the next option, then the run to the spot), and when a
 // cut counts as taken away. What is not: whether a cut gets open, whether it is
 // thrown, whether the counter works.
-import { steerArrive, steerVelocity, applyControl } from '../core/physics.js';
+import { steerArrive, steerVelocity } from '../core/physics.js';
+import { push, runToward, turnIn } from './move.js';
 import { CUTS, GO, setOf, spotOf, formation } from './playbook.js';
 import { W, L, clamp } from './rules.js';
 
@@ -92,12 +93,14 @@ export function assignRoles(G) {
 }
 
 function go(G, p, a) {
-  applyControl(p, a[0], a[1], p.A, G.cfg.dt);
+  push(p, a, p.A, G.cfg.dt);
 }
 
 // Run the legs of a cut. A leg is {to: {x, y}} with a pace (share of top speed)
 // and a time it ends; `sit` = stop at the point and wait. Returns false when
-// the legs are finished.
+// the legs are finished. The cutter knows the leg that follows, so they slow
+// for the turn into it before it comes (by the clock or at the spot, whichever
+// is first) and take it at the speed its angle allows (move.js).
 function runLegs(G, p) {
   const oc = p.oc;
   const A = p.A;
@@ -115,11 +118,15 @@ function runLegs(G, p) {
       go(G, p, dist < 6 ? steerArrive(p, leg.to.x, leg.to.y, A) : steerVelocity(p, (dx / dist) * v, (dy / dist) * v));
       return true;
     }
-    if (dist < 1.2) {
+    const nx = oc.legs[oc.i + 1];
+    const left = leg.until - G.t;
+    const byClock = nx && left < (dist - 1.2) / Math.max(Math.hypot(p.vx, p.vy), 0.5 * v);
+    const r = runToward(p, A, leg.to, v, nx ? { next: nx.to, in: byClock ? left : null } : null);
+    if (dist < (nx && !byClock ? Math.max(1.2, turnIn(A, r[3])) : 1.2)) {
       oc.i++;
       continue;
     }
-    go(G, p, steerVelocity(p, (dx / dist) * v, (dy / dist) * v));
+    go(G, p, r);
     return true;
   }
   return false;

@@ -10,7 +10,8 @@ to G3 are built (G3, 2026-12-22: the thrower's pivot, the marker who reacts, and
 costs the thrower much more; G4 the same day: the offense playbook, three preset sets and the set workshop page,
 `set.html`; G4c the same day: the set play workshop, `play.html`; G4d, 2026-12-23: ordered looks and timed throws
 in a play, undo, and set plays run by a team in the game off a dead disc; G4e the same day: looks that move on when
-covered, plays by situation, timed throws played out in the editor); G5, defensive sets and poachers, is next. The only change to
+covered, plays by situation, timed throws played out in the editor; G4f the same day: the game's own running,
+with planned turns and a wet field, and the curved around break); G5, defensive sets and poachers, is next. The only change to
 this drill for any of it is a link to the game in the page title. The rest of this file is the drill.
 
 

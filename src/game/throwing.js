@@ -8,7 +8,7 @@ import { reachFor, throwReactionOf } from '../core/contest.js';
 import { simulateDisc, sampleAt, RELEASE_Z } from '../core/flight.js';
 import { W, L, STALL_MAX, VALUE_CFG, sigmoid, smooth } from './rules.js';
 import { setOf } from './playbook.js';
-import { markerOf, markRead, markCost, sideThreat, releasePoint, stepOf, blockOf, unsettled } from './mark.js';
+import { markerOf, markRead, markCost, sideThreat, releasePoint, stepOf, blockOf, unsettled, bendRoom, turned } from './mark.js';
 
 const FRACS = [0.2, 0.4, 0.6, 0.8];
 const FIRM = 15; // a firm pass's average speed, m/s
@@ -56,15 +56,29 @@ export function evalOption(G, h, r, L0, settle = 0) {
   const table = G.tables.forDir(tx, ty);
   // The mark: which side the throw is released on, how long the pivot to it
   // takes, and where the marker will be by then.
-  const read = markRead(G, h, Cx, Cy, settle);
-  const rd = read.tRel; // decision -> release
+  let read = markRead(G, h, Cx, Cy, settle);
+  let rd = read.tRel; // decision -> release
   // A pass is thrown firm: about FIRM m/s on average (or as fast as the arm
   // allows on a long one), with a little touch at most. It is not floated to
   // hang until a far-off receiver arrives: every defender would get there too.
   const tFirm = Math.max(table.tMin[Math.min(table.maxD, Math.round(d))] || 0, d / FIRM);
   const Tdes = Math.max(Lc - rd, 0.9 * tFirm);
-  const e = table.pick(d, Tdes);
+  let e = table.pick(d, Tdes);
   if (!e) return null;
+  // To the break side, around the mark: it can be curved (released wider of the
+  // marker, bending back), as far as the thrower's skill and this flight allow.
+  const bx = -(Cx - h.x) * G.openX(h.team); // metres to the break side
+  const breakSide = read.marker && bx > 1.5 && bx > 0.18 * d;
+  if (breakSide) {
+    const room = bendRoom(th, e.t / tFirm);
+    if (room > 0.01) {
+      read = markRead(G, h, Cx, Cy, settle, room);
+      if (read.bend && Math.abs(read.tRel - rd) > 0.02) {
+        rd = read.tRel;
+        e = table.pick(d, Math.max(Lc - rd, 0.9 * tFirm)) || e;
+      }
+    }
+  }
   if (e.t > TOUCH * tFirm + 0.2) return null; // would have to hang too long
   if (running && e.t < Lc - rd - 0.15) return null; // even with touch it beats the receiver there
   if (running && rd + e.t > Lc + LATE) return null; // the receiver would be past it by the time it got there
@@ -87,6 +101,10 @@ export function evalOption(G, h, r, L0, settle = 0) {
   // The last check on the path is just in front of the receiver: a defender who
   // gets there first has cut the throw off, whoever is standing at the catch.
   const fracs = [...FRACS, Math.max(0.85, 1 - FRONT / d)];
+  // a curved throw's path: out to the side it leaves on, and back
+  const sag = read.bend ? d * Math.tan(Math.abs(read.bend)) : 0;
+  const sx = -ty * Math.sign(read.bend || 0) * sag;
+  const sy = tx * Math.sign(read.bend || 0) * sag;
   let pFree = 1;
   for (const q of G.teamPlayers(1 - h.team)) {
     if (q.down) continue;
@@ -107,7 +125,8 @@ export function evalOption(G, h, r, L0, settle = 0) {
       if (!zt) continue;
       const hr = reachFor(D, Math.max(0.3, zt.z - 0.25), qs);
       if (hr <= 0) continue;
-      let pi = sigmoid((rd + zt.t - reachT(h.x + dx * f, h.y + dy * f, hr)) / 0.12);
+      const bow = f * (1 - f);
+      let pi = sigmoid((rd + zt.t - reachT(h.x + dx * f + sx * bow, h.y + dy * f + sy * bow, hr)) / 0.12);
       if (zt.z > D.standZ) pi *= 0.7;
       if (pi > pb) pb = pi;
     }
@@ -159,9 +178,8 @@ export function evalOption(G, h, r, L0, settle = 0) {
   const pOpen = pFree * (mc.wide > mc.rush + 0.001 ? accuracy(sFree * mc.rush) : pAcc) * pCatch;
   const evOpen = pOpen * win - (1 - pOpen) * lose;
   // A throw to the break side: around the mark (the natural release) or inside-out (across the body).
-  const bx = -(Cx - h.x) * G.openX(h.team); // metres to the break side
-  const brk = read.marker && bx > 1.5 && bx > 0.18 * d ? (read.off ? 'io' : 'around') : null;
-  return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running ? [ux, uy] : null, gain: G.dir[h.team] * dy, side: read.side, off: read.off, brk, tRel: rd, threat: read.threat, u: read.u, pOpen, evOpen };
+  const brk = breakSide ? (read.off ? 'io' : 'around') : null;
+  return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running ? [ux, uy] : null, gain: G.dir[h.team] * dy, side: read.side, off: read.off, brk, tRel: rd, threat: read.threat, u: read.u, pOpen, evOpen, hx: read.hx, hy: read.hy, bend: read.bend };
 }
 
 // The best throw as things stand (`best`), and the one the thrower would most
@@ -238,7 +256,7 @@ export function accepts(G, o, stall) {
 
 // Aim one release at the target: adjust heading and speed until the flight
 // passes through it at catchable height. Calm air (no wind in the game yet).
-function aimedFlight(h, o, S, roll, spin, power) {
+export function aimedFlight(h, o, S, roll, spin, power, lift = 0) {
   // h = where the disc leaves the hand
   const CALM = { x: 0, y: 0 };
   let ax = o.Cx;
@@ -249,7 +267,7 @@ function aimedFlight(h, o, S, roll, spin, power) {
   let tClose = 0;
   for (let it = 0; it < 5; it++) {
     const hd = Math.hypot(ax - h.x, ay - h.y) || 1;
-    const rel = { x: h.x, y: h.y, z: RELEASE_Z, speed, hx: (ax - h.x) / hd, hy: (ay - h.y) / hd, elev: S.elev, pitch: S.pitch, roll, spin };
+    const rel = { x: h.x, y: h.y, z: RELEASE_Z, speed, hx: (ax - h.x) / hd, hy: (ay - h.y) / hd, elev: S.elev + lift, pitch: S.pitch + lift, roll, spin };
     traj = simulateDisc(rel, CALM);
     traj.rel = rel;
     let bi = -1;
@@ -279,6 +297,9 @@ function aimedFlight(h, o, S, roll, spin, power) {
   return traj;
 }
 
+const TILTS = [0.17, 0.35, 0.52, 0.65]; // release tilts tried for a curved throw, radians (10 to 37 degrees)
+const LIFTS = [0, 0.05, 0.1]; // and extra elevation with them, radians
+
 // Let it go. Returns {blocked: marker} if the mark got a hand on it, else
 // {samples, roll} for the flight.
 export function release(G) {
@@ -291,24 +312,37 @@ export function release(G) {
   const spin = -o.side;
   const ux = (o.Cx - h.x) / o.d;
   const uy = (o.Cy - h.y) / o.d;
-  const [rx, ry] = releasePoint(h, ux, uy, o.side, 0.8 * stepOf(th));
+  const bend = o.bend || 0;
+  const [rx, ry] = releasePoint(h, bend ? o.hx : ux, bend ? o.hy : uy, o.side, 0.8 * stepOf(th));
   const from = { x: rx, y: ry };
+  // the straight line from the release point to the target
+  const cd = Math.hypot(o.Cx - rx, o.Cy - ry) || 1;
+  const cx = (o.Cx - rx) / cd;
+  const cy = (o.Cy - ry) / cd;
   let best = null;
   for (const c of o.tab.candidates(o.d, o.Tf, 3)) {
     const S = o.tab.sims[c.sim];
     const roll = (S.roll || 0) * spin; // the table's release roll is for a clockwise spin
-    const traj = aimedFlight(from, o, S, roll, spin, th.power);
-    if (!traj.rel) continue;
-    const zc = sampleAt(traj, traj.tClose).z;
-    const score = -2 * Math.max(0, traj.miss - 0.5) - Math.max(0, zc - 1.9) - 0.3 * Math.abs(traj.tClose - o.Tf);
-    if (!best || score > best.score) best = { rel: traj.rel, score };
+    // A curved throw: tilt it (and lift it a little: a tilted disc carries less)
+    // until the line it leaves on is as far off the straight one as wanted.
+    for (const tilt of bend ? TILTS : [0])
+      for (const lift of tilt ? LIFTS : [0]) {
+        const traj = aimedFlight(from, o, S, roll + Math.sign(bend) * tilt, spin, th.power, lift);
+        if (!traj.rel) continue;
+        const zc = sampleAt(traj, traj.tClose).z;
+        const got = Math.atan2(cx * traj.rel.hy - cy * traj.rel.hx, cx * traj.rel.hx + cy * traj.rel.hy); // the line it leaves on, from the straight one
+        const score = -2 * Math.max(0, traj.miss - 0.5) - Math.max(0, zc - 1.9) - 0.3 * Math.abs(traj.tClose - o.Tf) - (bend ? 1.5 * Math.max(0, 0.9 - zc) + 6 * Math.abs(got - bend) : 0);
+        if (!best || score > best.score) best = { rel: traj.rel, score, got: bend ? got : 0 };
+      }
   }
   if (!best) return null;
-  // The mark, where the marker is now: the thrower is committed to the side they chose.
+  // The mark, where the marker is now: the thrower is committed to the side they
+  // chose, and to the line the disc leaves on (as curved as the flight allowed).
   const marker = markerOf(G, h);
-  const threat = marker ? sideThreat(h, marker, ux, uy, o.side) : 0;
+  const [lx, ly] = bend ? turned(ux, uy, best.got) : [ux, uy];
+  const threat = marker ? sideThreat(h, marker, lx, ly, o.side) : 0;
   if (marker && rng() < blockOf(marker.A) * threat) return { blocked: marker };
-  const mc = markCost(h, { marker, threat, off: o.off, u: unsettled(G.pivMoved()) });
+  const mc = markCost(h, { marker, threat, off: o.off, u: unsettled(G.pivMoved()), bend });
   const sigma = (aimSigma(th, o.d) / th.skill) * mc.wide;
   const rel = { ...best.rel };
   const angErr = (rng.gauss() * sigma) / o.d;
@@ -319,5 +353,5 @@ export function release(G) {
   rel.hx = hx;
   rel.hy = hy;
   rel.speed *= 1 + ((rng.gauss() * sigma) / o.d) * SPEED_ERR;
-  return { samples: simulateDisc(rel, { x: 0, y: 0 }), roll: rel.roll };
+  return { samples: simulateDisc(rel, { x: 0, y: 0 }), roll: rel.roll, bend: best.got };
 }

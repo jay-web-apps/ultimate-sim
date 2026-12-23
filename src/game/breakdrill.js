@@ -9,7 +9,8 @@
 // (player 7 marks, player 8 covers the cutter if the drill has them covered).
 // Everyone else is parked off the field.
 import { YD } from '../core/config.js';
-import { steerArrive, steerVelocity, applyControl } from '../core/physics.js';
+import { steerArrive, steerVelocity } from '../core/physics.js';
+import { push, runToward } from './move.js';
 import { Game } from './game.js';
 import { W, L, EZ, clamp, inBounds } from './rules.js';
 import { markSpot } from './mark.js';
@@ -95,7 +96,7 @@ export class BreakDrill extends Game {
     const [T, C] = [this.players[0], this.players[1]];
     if (!T.busy && !skip.has(T.id)) {
       const a = steerVelocity(T, 0, 0);
-      applyControl(T, a[0], a[1], T.A, dt);
+      push(T, a, T.A, dt);
     }
     if (C.busy || skip.has(C.id)) return;
     const A = C.A;
@@ -113,7 +114,9 @@ export class BreakDrill extends Game {
         } else if (leg.dir) {
           oc.t0 ??= this.t;
           if (this.t - oc.t0 < leg.time) {
-            a = steerVelocity(C, leg.dir[0] * leg.pace * A.vmax, leg.dir[1] * leg.pace * A.vmax);
+            // the step away: they know when it ends and where they go next, so they slow for that turn
+            const nx = oc.legs[oc.i + 1];
+            a = runToward(C, A, { x: C.x + leg.dir[0] * 20, y: C.y + leg.dir[1] * 20 }, leg.pace * A.vmax, nx && nx.to ? { next: nx.to, in: leg.time - (this.t - oc.t0) } : null);
             break;
           }
         } else {
@@ -135,7 +138,7 @@ export class BreakDrill extends Game {
         oc.t0 = null;
       }
     }
-    applyControl(C, a[0], a[1], A, dt);
+    push(C, a, A, dt);
   }
 
   // The thrower waits for the cut: they look, and may pivot, but nothing is
@@ -156,6 +159,7 @@ export class BreakDrill extends Game {
     const st = this.stats[0];
     st.completions++;
     if (T.brk) st.breakCompletions[T.brk]++;
+    if (T.bend) st.curvedCompletions++;
     if (T.piv) st.pivotCompletions++;
     this.holder = p.id;
     this.pivFor = null;
@@ -171,9 +175,9 @@ export class BreakDrill extends Game {
   }
 
   endRep(result, T) {
-    const rep = { result, ang: T ? T.ang : null, lead: T ? T.lead : null, d: T ? T.d : null, brk: T ? T.brk : null, piv: T ? T.piv : false, switches: T ? T.switches : this.switches || 0, held: (T ? T.at : this.t) - (this.cutAt ?? this.t), p: T ? T.p : null };
+    const rep = { result, ang: T ? T.ang : null, lead: T ? T.lead : null, d: T ? T.d : null, brk: T ? T.brk : null, bend: T ? T.bend || 0 : 0, piv: T ? T.piv : false, switches: T ? T.switches : this.switches || 0, held: (T ? T.at : this.t) - (this.cutAt ?? this.t), p: T ? T.p : null };
     this.reps.push(rep);
-    const what = { io: 'Inside-out', around: 'Around' }[rep.brk] || 'Throw';
+    const what = ({ io: 'Inside-out', around: 'Around' }[rep.brk] || 'Throw') + (rep.bend ? `, curved ${rep.bend}°` : '');
     const res = { complete: 'complete', markBlock: 'hand-blocked by the mark', block: 'blocked by the defender', drop: 'dropped', throwaway: 'thrown away', out: 'caught out of bounds', stall: 'stalled' }[result];
     const text = result === 'stall' ? 'No throw: stalled' : `${what}${rep.piv ? ' off a pivot' : ''}, ${rep.held.toFixed(1)} s: ${res}`;
     this.log(result === 'complete' ? 'pass' : 'turnover', `${this.reps.length}. ${text}`, { team: 0, kind: result });
@@ -201,6 +205,7 @@ export class BreakDrill extends Game {
       complete: count((r) => r.result === 'complete'),
       io: kind('io'),
       around: kind('around'),
+      curved: [count((r) => r.bend), count((r) => r.bend && r.result === 'complete'), mean(R.filter((r) => r.bend).map((r) => r.bend))],
       other: [count((r) => r.result !== 'stall' && !r.brk), count((r) => !r.brk && r.result === 'complete')],
       pivot: [count((r) => r.piv), count((r) => r.piv && r.result === 'complete')],
       straight: [count((r) => r.result !== 'stall' && !r.piv), count((r) => r.result === 'complete' && !r.piv)],

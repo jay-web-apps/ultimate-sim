@@ -119,6 +119,56 @@ It stops and prints `STUCK` if 45 s of game time pass with no pass, turnover or 
 Run it after any change under `src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they
 share `src/core/`): checked 2026-12-22, identical.
 
+**Baselines, 2026-12-23 (G4f: the game's own running, the curved around, the read of a marker running in).** Every
+number on the game pages moved; these replace the tables below, which are kept as the record of what was there
+before. The drill is untouched: `smoke` the same outcomes, `batch 40` 87% / 90% / 83%. 20 games a row, stuck 0.
+
+| Setting | Completion | Break throws: inside-out, around (of them curved), share of throws | Hucks: completed/thrown, share | Offense scores the point (clean) | Per point: throws, turnovers, s | Goal per possession | Counters a point | Turnovers: block, hand block, drop, throwaway, out |
+|---|---|---|---|---|---|---|---|---|
+| default | 80.0% (1647/2060) | 135/183, 105/144 (0/0), 15.9% | 36/56, 2.7% | 62.5% (36.2%) | 9.2, 1.85, 47 | 35.1% | 0.8 | 179, 44, 119, 67, 5 |
+| break = 0.2 | 80.3% (1434/1786) | 86/114, 77/98 (0/0), 11.9% | 42/52, 2.9% | 54.9% (33.8%) | 8.4, 1.65, 46 | 37.7% | | 151, 48, 92, 56, 5 |
+| break = 0.8 | 79.7% (1593/1998) | 166/213, 196/246 (116/134), 23.0% | 37/50, 2.5% | 59.2% (33.2%) | 8.4, 1.70, 40 | 37.0% | | 194, 29, 105, 70, 7 |
+| break = 1, markskill = 0.8 | 79.7% (1488/1867) | 96/125, 171/221 (112/138), 18.5% | 46/65, 3.5% | 58.8% (37.2%) | 8.3, 1.68, 39 | 37.4% | | 181, 43, 101, 52, 2 |
+| markskill = 0.8 | 80.5% (1634/2029) | 61/82, 93/104 (0/0), 9.2% | 41/53, 2.6% | 52.7% (30.9%) | 9.2, 1.80, 48 | 35.7% | | 169, 49, 126, 48, 4 |
+| set = horizontal | 82.2% (1511/1838) | 110/140, 126/162 (0/0), 16.4% | 27/51, 2.8% | 44.3% (26.6%) | 7.8, 1.38, 44 | 41.9% | 5.5 | 157, 25, 97, 46, 3 |
+| start = brick | 80.5% (1855/2303) | 184/258, 179/231 (0/0), 21.2% | 16/33, 1.4% | 56.1% (26.3%) | 10.1, 1.96, 48 | 33.7% | | 199, 43, 137, 62, 7 |
+| field = wet | 77.4% (1844/2381) | 166/216, 122/170 (0/0), 16.2% | 10/13, 0.5% | 55.6% (26.9%) | 10.7, 2.42, 57 | 29.3% | 1.1 | 219, 30, 173, 115, 2 |
+| play0 = example (team 0 only) | 82.4% (85.3%, 79.0%), wins 15–5 | 88/124, 117/150, 15.7% | 25/34, 2.0% | 55.9% (32.4%) | 8.2, 1.45, 50 | 40.9% | | plays 1.2 a point, lined up 99.2%, passes on the play 235/256 |
+| play = example (both) | 85.0% (85.1%, 84.9%), wins 10–10 | 127/176, 133/167, 18.3% | 7/10, 0.5% | 55.1% (35.6%) | 8.3, 1.25, 56 | 44.5% | | plays 2.1 a point, lined up 98.8%, passes on the play 459/510 |
+
+What moved, against the tables below, and why:
+- The default hardly moved (79.1% → 80.0%, 1.99 → 1.85 turnovers a point): cutters turn sharper, but so does
+  everyone going for a disc, and a defender was already sharing their grip.
+- Curved arounds are completed more often than straight ones by the same throwers: 116/134 (87%) against 80/112
+  (71%) for strong throwers; 112/138 (81%) against 59/83 (71%) for elite throwers against strong markers. (Before
+  the read of a running marker was fixed, curved ones were 65%: the thrower was throwing into a marker still
+  arriving.)
+- A set play is worth less than it was against a plain set (one team with the example: 15–5, was 18–2), because
+  the plain set's cuts got better.
+- Wet: fewer completions, more turnovers (2.42 a point against 1.85), longer points, and almost no hucks (13
+  against 56), more drops (173 against 119) and throwaways (115 against 67). Why the hucks go has not been
+  looked into; my guess is that a deep cut needs the sharp turn to get clear.
+
+`node tools/turns.mjs [wet]`: a runner comes 12 m into a corner, turns, runs 12 m out. The cost is the time lost
+against running the same distance straight. "Before" = the rule the cuts used until 2026-12-23.
+
+| Turn, from a sprint | Before: cost, slowest speed | Now, dry | Now, wet |
+|---|---|---|---|
+| 30° | 0.10 s, 7.2 m/s | 0.05 s, 7.7 m/s | 0.05 s, 7.7 m/s |
+| 45° | 0.30 s, 5.9 m/s | 0.10 s, 7.3 m/s | 0.30 s, 6.3 m/s |
+| 60° | 0.70 s, 4.1 m/s | 0.35 s, 5.6 m/s | 0.70 s, 4.6 m/s |
+| 90° | 1.70 s, stopped | 0.80 s, 3.3 m/s | 1.25 s, 2.7 m/s |
+| 135° | 1.95 s, stopped | 1.20 s, 1.2 m/s | 1.70 s, 1.0 m/s |
+| 180° | 2.05 s, stopped | 1.30 s, stopped | 1.80 s, stopped |
+
+Before, the runner also carried 2.6 m past the corner on any turn of 90° or more; now they stay within 0.8 m of
+the path. At four steps a second the costs are roughly: under half a step for 45°, three steps for 90°, five for
+a reversal.
+
+What a tilted release bends a pass in the disc model (measured 2026-12-23; degrees the line it leaves on is off
+the straight one, tilt 30°): firm passes of 6 to 16 m, 5–7°; floated ones (1.3 × the firm flight time), 8–14°.
+At 30° of tilt the disc arrives 0.3 to 0.7 m lower, so a curved throw is given a little more height.
+
 Baselines, 2026-12-22 (G4: the playbook), 20 games a row, both teams the same, everything not named the default
 (vertical stack with counters, pull, balanced mark, level stance, forehand force, average skills). All: stuck 0.
 The default moved from the G3b row below (78.5%, 55.2%) because the vertical stack now prefers the under cut and
@@ -164,6 +214,10 @@ With no goal-line play, 20 games:
 The control row is why the 18–2 is put down to the play and not to taking time to line up. "Offense scores the
 point" falls when both teams have the play off turnovers, because the defense scores off its turnovers more too.
 
+**Set workshop, 2026-12-23 (G4f)**, 300 possessions, replacing the table below: vertical 35% goals, 83% completed
+(3.8 throws, 19 s, 34 yd, 0.2 counters); horizontal 56%, 88% (3.8, 21, 41, 4.7 counters); side 63%, 87% (2.9, 17,
+48, 0.2). Before: 30% / 82%, 48% / 83% (2.3 counters).
+
 `node tools/setdrill.mjs [possessions] [set= counters= go= out= across= stance= force= mark=]` is the set workshop
 headless (seed 500): one possession from a start, over and over. Baselines, 2026-12-22, 300 possessions:
 
@@ -182,6 +236,21 @@ is the play workshop headless (seed 500): one possession that starts with a set 
 `looks=` is the list in order: `n:until` (to player n when open, until that time), `n@time` (thrown at that time),
 `from>n...` for a look by another player; `first=7 until=4` is the same as `looks=7:4`. A "when open" look moves
 on when covered unless it ends in `!` (`7:4!`).
+**Play workshop, 2026-12-23 (G4f)**, 300 possessions, replacing the tables below:
+
+| Play, looks | Goals | Completion | The looks: thrown, completed, left the hand; moved on |
+|---|---|---|---|
+| example, no looks | 58% | 88% | – (was 23%: the scripted cuts no longer slide past their turns) |
+| example, `7:4` | 59% | 88% | 299, 290 (97%), 3.35 s (was 48%, 3.85 s) |
+| example, `3:3,7:5` | 56% | 87% | deep: 0 thrown, not left; under: 297, 283 (95%), 3.35 s |
+| example, `7@3.5` | 45% | 87% | 291, 285 (98%), 3.50 s (was 53%) |
+| example, `7:3,5:5,2:6` | 47% | 88% | none thrown; the second left 299 times, at 4.15 s |
+| a line-up only (`play=none`) | 29% | 83% | – (was 34%) |
+| a line-up only, 15 yd out | 76% | 89% | – |
+
+The example with no looks is now well ahead of no play at all (58% against 29%); before G4f it was behind (23%
+against 34%). The deep look in `3:3,7:5` is no longer left early (0 times; it was 299): not looked into. The timed throw at 3.5 s is now worse than "when open", because the under cut is open at 3.35 s.
+
 Baselines, 2026-12-22, 300 possessions, the example play (front of the stack deep, back of the stack under):
 
 | Play, start | Goals | Completion | Throws, s, yards a possession | Ended on the play: turnovers | Player 7 during the play: thrown to, completed |
@@ -294,6 +363,45 @@ ended. Keys: `force=`, `markskill=0..1`, `break=0..1`, `covered=1`, `takes=0.8` 
 `mark=` (one stance only; with `then=` and `at=` one plan), `skills=1` (also skill against skill, with the marker on
 the inside-out and then on the around from stall 4), `log=1`. It prints `STUCK` if the reps don't finish and throws
 on a NaN position. Run it after any change to `src/game/mark.js`, `throwing.js`, `defense.js` or `breakdrill.js`.
+
+**Baselines, 2026-12-23 (G4f)**, 400 reps a row, average marker and thrower, cutter not covered, an 80% look.
+The cutter now gets to the spot about 0.7 s sooner (cut to throw 1.9 s, was 2.6 s), so every row's timing moved;
+the tables below are what was there before.
+
+| Mark | Completed | Inside-out | Around | Hand blocks | Thrown away | Dropped | Cut to throw | Pivots a rep | Estimate / result |
+|---|---|---|---|---|---|---|---|---|---|
+| Balanced | 95% | 354/371 | 27/29 | 8 | 0 | 11 | 0.6 s | 0.2 | 83% / 95% |
+| Take away the around | 99% | 396/400 | 0/0 | 0 | 0 | 4 | 0.4 s | 0.0 | 84% / 99% |
+| Take away the inside-out | 88% | 0/0 | 352/400 | 13 | 14 | 21 | 1.9 s | 2.1 | 85% / 88% |
+| Shift | 87% | 0/0 | 348/400 | 25 | 4 | 23 | 1.8 s | 1.8 | 86% / 87% |
+| Inside-out, around from stall 2 | 91% | 95/101 | 267/299 | 11 | 7 | 20 | 1.9 s | 2.1 | 84% / 91% |
+| Inside-out, around from stall 3 | 86% | 15/18 | 330/382 | 19 | 8 | 28 | 1.8 s | 2.1 | 84% / 86% |
+| Inside-out, around from stall 4 | 84% | 0/0 | 336/400 | 36 | 15 | 13 | 1.9 s | 2.1 | 85% / 84% |
+| Inside-out, around from stall 5 | 88% | 0/0 | 352/400 | 13 | 14 | 21 | 1.9 s | 2.1 | 85% / 88% |
+| Around, inside-out from stall 2 | 96% | 373/387 | 11/13 | 9 | 1 | 6 | 0.4 s | 0.1 | 84% / 96% |
+| Around, inside-out from stall 3, 4 or 5 | 99% | 396/400 | 0/0 | 0 | 0 | 4 | 0.4 s | 0.0 | 84% / 99% |
+
+Backhand force: 95 / 99 / 88 / 90%. Cutter covered: 90 / 97 / 92 / 90%. A strong thrower against a strong marker
+(`break=0.8 markskill=0.8`): balanced 81% (around 277/347, of them curved 116/127), around 99%, inside-out 90%
+(curved 348/371, 11° off the straight line), shift 94% (curved 374/399).
+
+Skill against skill (completed, hand blocks in 400), the marker on the inside-out then the around from stall 4.
+In brackets after it: what it was before G4f. Strong and elite throwers curve nearly every around, by 11–12°
+(6° against a weak marker, where less is needed).
+
+| Marker \ thrower | Weak | Average | Strong | Elite |
+|---|---|---|---|---|
+| Weak | 88% (8) [87] | 95% (5) [94] | 97% (5) [96] | 97% (5) [95] |
+| Average | 78% (33) [71] | 84% (36) [80] | 95% (12) [94] | 94% (16) [96] |
+| Strong | 54% (138) [50] | 74% (61) [73] | 91% (21) [86] | 88% (39) [81] |
+| Elite | 43% (200) [39] | 43% (176) [43] | 87% (40) [75] | 90% (30) [88] |
+
+Against Jason's targets: elite marker against average thrower 43% (about 40% asked). Average against average is
+84% (about 80% asked; it was 80%): the rise is the cutter arriving sooner, so more throws go before the marker's
+change at stall 4, not the curve, which an average thrower does not have. Not re-tuned. The curve shows where a
+good thrower used to be short of an 80% look: strong against strong 86 → 91%, elite against strong 81 → 88%,
+strong against elite 75 → 87%. Still out of order: elite thrower against a strong marker (88%) below against an
+elite one (90%).
 
 Baselines, 2026-12-22 (G3b), 400 reps a row, average marker and thrower, cutter not covered, thrower takes an 80% look.
 The two rows that moved by more than a point with the fake-reading change are updated; the rest are within a point:

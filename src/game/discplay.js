@@ -1,7 +1,8 @@
 // The disc in the air, for 14 players: who goes for it, how they get there,
 // and who makes the play. Generalised from the drill's two-player version
 // (src/core/sim.js: intercept, goFor, resolveDisc), without disc misreads.
-import { applyControl, steerArrive, steerVelocity, timeToReach } from '../core/physics.js';
+import { steerArrive, steerVelocity, timeToReach } from '../core/physics.js';
+import { push } from './move.js';
 import { sampleAt } from '../core/flight.js';
 import { effort, reachFor, approach, airLift, AIR_TIME, BLOCK_EXTRA, overShoulder } from '../core/contest.js';
 
@@ -72,7 +73,7 @@ function goFor(G, p, ic, isDef) {
     } else a = steerVelocity(p, 0, 0);
   } else if (ic.slack > 0.3 || dist < 0.3) a = steerArrive(p, ic.x, ic.y, A);
   else a = steerVelocity(p, (dx / dist) * A.vmax, (dy / dist) * A.vmax);
-  applyControl(p, a[0], a[1], A, dt);
+  push(p, a, A, dt);
 }
 
 // Move the players who are going for the disc; add them to `skip` so the
