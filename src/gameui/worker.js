@@ -53,7 +53,8 @@ self.onmessage = (e) => {
     tables ??= tableFor({ windSpeed: 0, windDir: 0 }, 1, 30);
     // each stance on its own, then the inside-out first and the around from a stall count
     const plans = Object.entries(MARK_STANCES).map(([k, v]) => ({ label: v.label, mark: k, plan: [] }));
-    for (const at of [3, 4, 5]) plans.push({ label: `Inside-out, then the around from stall ${at}`, mark: 'io', plan: [{ from: at, mark: 'around' }] });
+    const c0 = (m.cfg.drill && m.cfg.drill.count) || 0;
+    for (const at of [c0 + 2, c0 + 3, c0 + 4].filter((a) => a <= 8)) plans.push({ label: `Inside-out, then the around from stall ${at}`, mark: 'io', plan: [{ from: at, mark: 'around' }] });
     const rows = plans.map((p) => {
       const cfg = JSON.parse(JSON.stringify(m.cfg));
       cfg.teams[1].defense.mark = p.mark;

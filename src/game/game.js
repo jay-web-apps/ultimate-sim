@@ -34,9 +34,11 @@ const OFF_PIVOT = 1; // a throw this soon after the disc changed sides came off 
 const LINE_WAIT = 10; // a disc on the ground is picked up after this long even if the team's play is not lined up, s
 const CATCH_WAIT = 3; // and a caught pull is held this long at most for the line-up, s
 const GOAL_NEAR = 20 * YD; // a turnover this close to the goal line being attacked gets the goal-line play, m
+const LONG_BREAK = 20; // break throws this long are counted apart, m
+const SHORT = 20; // a pass under this is part of a team's short game, m
 const FILLED = new WeakMap(); // a team's play as given -> cleaned up (worked out once)
 
-const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, curved: 0, curvedCompletions: 0, curvedIO: 0, curvedIOCompletions: 0, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, plays: { run: 0, set: 0, throws: 0, completions: 0, goals: 0, turnovers: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
+const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, curved: 0, curvedCompletions: 0, curvedIO: 0, curvedIOCompletions: 0, long: { io: [0, 0], around: [0, 0], curvedIO: [0, 0], curved: [0, 0] }, chain: 0, chainCompletions: 0, chainHucks: 0, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, plays: { run: 0, set: 0, throws: 0, completions: 0, goals: 0, turnovers: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
 
 export class Game {
   constructor(cfg, tables) {
@@ -68,6 +70,8 @@ export class Game {
     this.stats = [newStats(), newStats()];
     this.events = [];
     this.points = []; // one record per point played
+    // each team's patient short passes this game: thrown, completed, metres gained (throwing.js shortGame)
+    this.short = [{ n: 0, c: 0, gain: 0 }, { n: 0, c: 0, gain: 0 }];
     this.startPoint(0);
   }
 
@@ -648,7 +652,7 @@ export class Game {
     // a play's look: throw to that player or hold; or its throw for a set time
     const call = playCall(this, h);
     this.throwOnlyTo = call ? call.only : null;
-    const { best, look, chance } = bestOption(this);
+    const { best, look, chance, shot } = bestOption(this);
     this.lastBest = best;
     // the look is covered, as the thrower judges it: on to the play's next look (from the next step)
     if (call && call.skip && lookFaded(this.run, call.k, this.t - this.run.t0, chance)) {
@@ -656,11 +660,18 @@ export class Game {
       this.lookSkipped(call.k);
     }
     // (onlyTimed: the play editor's mode, where nothing is thrown but a throw set for a time)
-    if (!wait && !(call && call.hold) && (call && call.must ? !!best : !this.onlyTimed && accepts(this, best, this.stall))) {
+    // the throw to make now, if any: the best one if it is good enough; failing that, for a team that weighs
+    // long throws against its short game, a long one that beats the short passes it replaces (`shot`)
+    let pick = null;
+    if (!wait && !(call && call.hold)) {
+      if (call && call.must) pick = best;
+      else if (!this.onlyTimed) pick = accepts(this, best, this.stall) ? best : shot;
+    }
+    if (pick) {
       // the throw: pivot to its release point and let go
-      this.pending = { ...best, from: h.id, decidedAt: this.t, stall: this.stall, look: call ? call.k : null };
-      this.releaseAt = this.t + best.tRel;
-      this.setShow({ ux: best.hx, uy: best.hy, side: best.side }, true); // the line it leaves on (a curved throw's is wider)
+      this.pending = { ...pick, from: h.id, decidedAt: this.t, stall: this.stall, look: call ? call.k : null, chain: pick !== best };
+      this.releaseAt = this.t + pick.tRel;
+      this.setShow({ ux: pick.hx, uy: pick.hy, side: pick.side }, true); // the line it leaves on (a curved throw's is wider)
     } else {
       // line up the throw they would like, or a fake that would open it
       this.lookTo = look ? look.to : null;
@@ -682,6 +693,15 @@ export class Game {
     if (huck) st.hucks++;
     if (o.brk) st.breaks[o.brk]++;
     if (o.bend) st[o.off ? 'curvedIO' : 'curved']++; // curved arounds, curved inside-outs
+    if (o.brk && o.d >= LONG_BREAK) {
+      st.long[o.brk][0]++;
+      if (o.bend) st.long[o.off ? 'curvedIO' : 'curved'][0]++;
+    }
+    // a long throw taken on the sums (not good enough by the ordinary rule); or one of the patient short game
+    if (o.chain) {
+      st.chain++;
+      if (huck) st.chainHucks++;
+    } else if (o.d < SHORT) this.short[h.team].n++;
     const piv = this.t - this.lastSwitch < OFF_PIVOT; // the disc changed sides just before
     if (piv) st.pivotThrows++;
     // thrown while the team's play is on (and which of its looks, if one)
@@ -691,7 +711,7 @@ export class Game {
     // for drawing the follow-through: who let it go, from where, which way
     this.threw = { id: h.id, t: this.t, piv: this.piv ? { ...this.piv } : { x: 0, y: 0 }, ux: o.hx, uy: o.hy };
     this.pivFor = null;
-    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, bend: o.bend ? Math.round((Math.abs(out && out.bend != null ? out.bend : o.bend) * 180) / Math.PI) : 0, side: o.side, piv, switches: this.switches, held: this.t - this.heldSince, at: this.t, ang: Math.round((Math.atan2(-(o.Cx - h.x) * this.openX(h.team), this.dir[h.team] * (o.Cy - h.y)) * 180) / Math.PI), x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.oc.state === 'cut' ? r.oc.kind : r.role === 'stack' ? r.oc.state : r.role, key: r.oc.state === 'cut' ? r.oc.key : null, play: !!run, look: run ? (o.look ?? null) : null };
+    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, bend: o.bend ? Math.round((Math.abs(out && out.bend != null ? out.bend : o.bend) * 180) / Math.PI) : 0, side: o.side, chain: !!o.chain, piv, switches: this.switches, held: this.t - this.heldSince, at: this.t, ang: Math.round((Math.atan2(-(o.Cx - h.x) * this.openX(h.team), this.dir[h.team] * (o.Cy - h.y)) * 180) / Math.PI), x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.oc.state === 'cut' ? r.oc.kind : r.role === 'stack' ? r.oc.state : r.role, key: r.oc.state === 'cut' ? r.oc.key : null, play: !!run, look: run ? (o.look ?? null) : null };
     if (this.lastThrow.key && st.opts[this.lastThrow.key]) st.opts[this.lastThrow.key][1]++;
     if (!out || out.blocked) return this.turnover('block', { x: h.x, y: h.y }, out ? out.blocked : null, 'mark');
     const rng = this.rng;
@@ -742,6 +762,15 @@ export class Game {
     if (T.huck) st.huckCompletions++;
     if (T.brk) st.breakCompletions[T.brk]++;
     if (T.bend) st[T.brk === 'io' ? 'curvedIOCompletions' : 'curvedCompletions']++;
+    if (T.brk && T.d >= LONG_BREAK) {
+      st.long[T.brk][1]++;
+      if (T.bend) st.long[T.brk === 'io' ? 'curvedIO' : 'curved'][1]++;
+    }
+    if (T.chain) st.chainCompletions++;
+    else if (T.d < SHORT) {
+      this.short[p.team].c++;
+      this.short[p.team].gain += this.dir[p.team] * (s.y - T.y0);
+    }
     if (T.piv) st.pivotCompletions++;
     if (T.key && st.opts[T.key]) st.opts[T.key][2]++;
     if (T.play) st.plays.completions++;

@@ -29,7 +29,8 @@ export function defaultBreakConfig() {
     start: 'pull',
     teams: [defaultTeam('Offense'), defaultTeam('Defense')],
     // covered: a defender on the cutter. takes: the thrower throws a pass they rate at least this likely.
-    drill: { covered: false, takes: 0.8 },
+    // count: the stall count a rep starts at (the marker is taken to have counted that far already).
+    drill: { covered: false, takes: 0.8, count: 2 },
   };
 }
 
@@ -146,6 +147,8 @@ export class BreakDrill extends Game {
   // has turned in.
   live() {
     const C = this.players[1];
+    // the count is already running when the rep starts
+    if (this.stallStart == null) this.stallStart = this.t - ((this.cfg.drill && this.cfg.drill.count) || 0);
     if (!this.cutOn && (C.oc.i > 2 || (C.oc.i === 2 && Math.hypot(C.vx, C.vy) >= 2.5))) this.cutOn = true;
     this.noThrow = !this.cutOn && !this.pending;
     if (this.noThrow) this.cutAt = this.t;

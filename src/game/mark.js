@@ -50,14 +50,26 @@ const UNSET = [1.0, 2.2]; // no effect below the first (a normal wind-up), full 
 // side, away from a defender on the open side of the receiver.
 const BEND = [14, 0.5, 0.9]; // the most, degrees; none at or below the second (skill: 0.5 = average), all of it from the third
 const BEND_FLIGHT = [6, 14]; // what the flight gives: degrees for a firm pass, and this much more per unit of touch
+// A curve needs time in the air, so a longer throw can start further off its line: nothing more up to the first
+// (m), then this many degrees a metre, to the last at most. Measured in the disc model (docs/TESTING.md).
+const BEND_LONG = [10, 0.4, 17];
+// How far the curved path bows off the straight line at its middle, as a share of a parabola's (d tan(bend) / 4):
+// this on a short pass, rising over the next 16 m to the second. Measured likewise.
+const BOW = [0.7, 0.95, 16];
 const BEND_GAIN = 0.05; // used only if it takes this much more of the throw away from the marker
 const BEND_ENOUGH = 0.1; // and no more of it than gets the marker's share down to this
 const BEND_HARD = 0.5; // aim error added by the full bend for a thrower of no skill at it (less with skill)
+// The inside-out's edge is the one a long pass is thrown with anyway (it leans against the disc's turn-over; the
+// disc model's own long releases lean that way), so on a longer throw it is no harder to place: the cost above
+// is in full up to the first length (m) and gone by the second. The around's curve is the other edge: no such fade.
+const IO_LONG = [12, 25];
 const RAD = Math.PI / 180;
 export const bendOf = (th) => BEND[0] * RAD * smooth(th.brk ?? 0.5, BEND[1], BEND[2]);
 // touch = flight time over the firm pass's
-export const bendRoom = (th, touch) => Math.min(bendOf(th), (BEND_FLIGHT[0] + BEND_FLIGHT[1] * clamp(touch - 0.9, 0, 0.5)) * RAD);
-export const bendCost = (th, bend) => 1 + BEND_HARD * (Math.abs(bend) / (BEND[0] * RAD)) * (1.2 - (th.brk ?? 0.5));
+// d = the throw's length, m
+export const bendRoom = (th, touch, d = 0) => Math.min(bendOf(th), Math.min(BEND_LONG[2], BEND_FLIGHT[0] + BEND_LONG[1] * Math.max(0, d - BEND_LONG[0]) + BEND_FLIGHT[1] * clamp(touch - 0.9, 0, 0.5)) * RAD);
+export const bowOf = (d) => BOW[0] + (BOW[1] - BOW[0]) * clamp((d - BOW[2]) / BOW[2], 0, 1);
+export const bendCost = (th, bend, ioLen = null) => 1 + BEND_HARD * (Math.abs(bend) / (BEND[0] * RAD)) * (1.2 - (th.brk ?? 0.5)) * (ioLen == null ? 1 : 1 - smooth(ioLen, IO_LONG[0], IO_LONG[1]));
 export const turned = (ux, uy, a) => [ux * Math.cos(a) - uy * Math.sin(a), ux * Math.sin(a) + uy * Math.cos(a)];
 
 // Where the marker stands, as an angle downfield of straight out to the break
@@ -262,7 +274,7 @@ export function ioRead(G, h, Cx, Cy, settle, bend) {
   const pb = markerAtRelease(G, h, m, bx, by, -natural, B.t);
   const N = timeToRelease(G, h, ux, uy, natural, settle);
   const pn = markerAtRelease(G, h, m, ux, uy, natural, N.t);
-  return { threat: threatAt(h, pb[0], pb[1], m.A, bx, by, -natural), side: -natural, off: true, marker: m, tRel: B.t, u: B.u, ux, uy, hx: bx, hy: by, bend: way * bend, other: threatAt(h, pn[0], pn[1], m.A, ux, uy, natural) };
+  return { threat: threatAt(h, pb[0], pb[1], m.A, bx, by, -natural), side: -natural, off: true, marker: m, tRel: B.t, u: B.u, ux, uy, hx: bx, hy: by, bend: way * bend, d, other: threatAt(h, pn[0], pn[1], m.A, ux, uy, natural) };
 }
 
 // What the thrower lines up while they wait for a throw toward (Cx, Cy). If a
@@ -305,7 +317,7 @@ export function showFor(G, h, Cx, Cy, bendMax = 0, io = 0) {
 // What the mark does to a throw: the chance of a hand block, and how much it
 // spoils the throw's accuracy.
 export function markCost(h, read) {
-  const rush = (1 + hurryOf(h.th) * (read.u || 0)) * (read.bend ? bendCost(h.th, read.bend) : 1); // straight off a pivot; tilted to curve
+  const rush = (1 + hurryOf(h.th) * (read.u || 0)) * (read.bend ? bendCost(h.th, read.bend, read.off ? (read.d ?? 0) : null) : 1); // straight off a pivot; tilted to curve
   if (!read.marker) return { pBlock: 0, wide: (read.off ? OFF_HARD : 1) * rush, rush };
   return { pBlock: blockOf(read.marker.A) * read.threat, wide: (1 + squeezeOf(h.th) * read.threat) * (read.off ? OFF_HARD : 1) * rush, rush };
 }

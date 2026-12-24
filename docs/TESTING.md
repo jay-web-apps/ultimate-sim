@@ -114,10 +114,56 @@ Sim step average 6.4 ms, worst 74 ms (2026-12-19, after the huck fit; was 10.9 /
 `set=vertical|horizontal|side` (`set0=` / `set1=`), `counters=0`, `go=1`, `opts=1` (the table of cuts, thrown to
 and completed for each position's options), `play=example|file.json` (`play0=` / `play1=`: a set play off the
 pull and off a turnover), `playon=pull` (off the pull only), `goalplay=` (`goalplay0=` / `goalplay1=`: the play off
-a turnover within 20 yd of the goal line).
+a turnover within 20 yd of the goal line), `field=wet` (rain), `shots=chain` (`shots0=` / `shots1=`: long throws
+weighed against the team's short game), `swap=1` (team 1 receives first in every other game).
 It stops and prints `STUCK` if 45 s of game time pass with no pass, turnover or goal, and throws on a NaN position.
 Run it after any change under `src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they
 share `src/core/`): checked 2026-12-22, identical.
+
+**2026-12-24 (G4h: the inside-out thrown curved, long throws weighed against the short game).** Every row with
+average throwers and teams that throw "only when sure" is unchanged to the digit (default 1647/2060, horizontal,
+one team with the example play, rain 2883/3623; set drill, play drill; `smoke`, `batch 40` 87 / 90 / 83). New keys:
+`shots=chain` (`shots0=` / `shots1=`), `swap=1` (team 1 receives first in every other game). New lines: break
+throws of 20 m and more; each team's short game; throws taken on the weighing.
+
+Curved inside-outs, 20 games each (these replace the G4g rows for good throwers):
+
+| Setting | Completion | Inside-out (of them curved) | Around (of them curved) | Of 20 m+: inside-out (curved), around (curved) | Hucks | Per point: throws, turnovers, s |
+|---|---|---|---|---|---|---|
+| break = 0.8 | 80.0% (1451/1814) | 137/186 (54/70) | 165/211 (104/126) | 23/30 (10/15), 36/42 (19/21) | 36/48 | 8.2, 1.65, 39 |
+| break = 0.8, mark = around | 81.3% (1430/1759) | 219/279 (115/154) | 97/121 (45/56) | 42/55 (24/33), 24/33 (11/14) | 27/42 | 7.6, 1.43, 36 |
+| break = 0.8, mark = io | 79.5% (1469/1848) | 79/102 (25/28) | 267/324 (153/179) | 13/15 (6/7), 80/97 (47/53) | 48/63 | 8.2, 1.68, 40 |
+| break = 1, markskill = 0.8 | 80.4% (1416/1762) | 108/139 (44/57) | 156/198 (100/123) | 22/34 (10/16), 54/73 (33/43) | 52/66 | 7.8, 1.54, 37 |
+| break = 1, mark = around | 80.1% (1391/1736) | 202/259 (153/197) | 106/144 (64/86) | 58/75 (42/55), 33/53 (23/37) | 58/76 | 7.5, 1.50, 35 |
+
+- Share of inside-outs thrown curved by strong throwers: 27% against a marker on the inside-out, 38% balanced, 55%
+  against a marker on the around; of those 20 m and longer, 50% and 60%. Curved ones completed 77% (54/70) against
+  72% for the flat ones in the default row: not a difference at this sample.
+- Before the rule changed (curve only if it is 3 points likelier), with the longer curve already in: 7 of 198,
+  none of the 35 long ones. The straight and curved ratings of each long inside-out, printed side by side,
+  differed only in accuracy: the defenders' share was the same.
+- What the flight allows, measured (`aimedFlight`, tilts to 37°, lift to 0.1 rad, the lesser of the two spins):
+  firm pass 5–6° at 8 m, 7–11° at 12–16 m, 9–12° at 20 m, 12–13° at 25 m, 11–15° at 30 m, 16° at 35 m; floated
+  (1.4 × the firm time) 10–15° at 8 m, 14–18° from 12 m. The bow at the middle against a parabola's: 0.7 at
+  8–16 m, 0.78 at 20 m, 0.85 at 25 m, 0.93 at 30 m. The same release errors (speed 3%, heading 1.5°, tilt 4°,
+  elevation 1°) move a throw bent 12° no more than a flat one: 0.19–0.21 m against 0.22 at 12 m, 0.34 against
+  0.41 at 20 m, 0.52 against 0.64 at 30 m. A "flat" firm pass of 16–25 m already leaves 5° off its line.
+
+Long throws weighed against the short game, 40 games a row, the weighing team receiving first in half
+(`shots0=chain swap=1`, and `shots1=chain swap=1`):
+
+| Weather, who weighs | Wins (weighing – sure) | Goals | Completion (weighing / sure) | Hucks completed/thrown (weighing / sure) | Taken on the weighing (30 m+) | Per point: throws, turnovers, s |
+|---|---|---|---|---|---|---|
+| Dry, team 0 | 27–13 | 243–203 | 74.4% / 79.1% | 132/209, 44/63 | 240/351 (91) | 7.8, 1.79, 37 |
+| Dry, team 1 | 21–19 | 228–211 | 75.1% / 80.8% | 109/190, 26/42 | 220/327 (70) | 8.0, 1.74, 39 |
+| Rain, team 0 | 33–7 | 268–160 | 70.9% / 80.0% | 84/177, 0/1 | 304/504 (115) | 11.1, 2.59, 68 |
+| Rain, team 1 | 33–7 | 262–158 | 69.3% / 80.0% | 90/202, 1/3 | 313/515 (119) | 11.4, 2.71, 70 |
+
+- The weighing team wins 48 of 80 dry and 66 of 80 in rain, with a lower completion rate both times.
+- The short game it measures: dry 82.9% and 6.9 m a completed pass (both teams sure), in rain 79.7% and 6.4 m.
+  So the rule asks about the same of a long throw in both (a 30 m gain: 44% dry, 35% in rain); the sure team's
+  75% is what rain takes away.
+- Rain with both teams sure, for reference (unchanged): 16.4 throws, 3.36 turnovers and 109 s a point.
 
 **2026-12-23 (G4g: the inside-out's curve, rain on the disc).** Every row below without rain and without
 throwers above average at breaking the mark is unchanged to the digit (default 1647/2060, horizontal 1511/1838,
@@ -406,11 +452,54 @@ blocks 50/326, level 3.8% hucks / under 7.4% / deep 1.1%.
 ## Break-mark drill (`break.html`)
 
 `node tools/breakdrill.mjs [reps] [key=value ...]` runs the drill headless (seed 500) for each marking stance, then
-for two-stage plans (inside-out then around, and the reverse, changing at stall 2 to 5), and prints how the reps
-ended. Keys: `force=`, `markskill=0..1`, `break=0..1`, `covered=1`, `takes=0.8` (how good a look the thrower needs),
+for two-stage plans (inside-out then around, and the reverse, changing at stall 2 to 7), and prints how the reps
+ended. Keys: `force=`, `markskill=0..1`, `break=0..1`, `covered=1`, `takes=0.8` (how good a look the thrower needs), `count=2` (the stall count a rep starts at),
 `mark=` (one stance only; with `then=` and `at=` one plan), `skills=1` (also skill against skill, with the marker on
 the inside-out and then on the around from stall 4), `log=1`. It prints `STUCK` if the reps don't finish and throws
 on a NaN position. Run it after any change to `src/game/mark.js`, `throwing.js`, `defense.js` or `breakdrill.js`.
+
+**Baselines, 2026-12-24 (G4h): the count starts at 2** (new setting, `count=`; `count=0` is the drill as it was,
+and its average rows match the G4f/G4g tables below to the digit). 400 reps a row, average marker and thrower,
+cutter not covered, an 80% look. Last column: the stall count at the throw, how many before 4, from 4 to 6, from 6
+on, and the mean.
+
+| Mark | Completed | Inside-out | Around | Hand blocks | Thrown away | Dropped | Cut to throw | Estimate / result | < 4, 4–6, 6+ (mean) |
+|---|---|---|---|---|---|---|---|---|---|
+| Balanced | 95% | 354/371 | 27/29 | 8 | 0 | 11 | 0.6 s | 83% / 95% | 312, 88, 0 (3.8) |
+| Take away the around | 99% | 396/400 | 0/0 | 0 | 0 | 4 | 0.4 s | 84% / 99% | 333, 67, 0 (3.7) |
+| Take away the inside-out | 88% | 0/0 | 352/400 | 13 | 14 | 21 | 1.9 s | 85% / 88% | 43, 357, 0 (4.8) |
+| Shift | 87% | 0/0 | 348/400 | 25 | 4 | 23 | 1.8 s | 86% / 87% | 3, 397, 0 (4.7) |
+| Inside-out, around from stall 2 or 3 | 99% | 396/400 | 0/0 | 0 | 0 | 4 | 0.4 s | 84% / 99% | 333, 67, 0 (3.7) |
+| Inside-out, around from stall 4 (the page's default) | 91% | 95/101 | 267/299 | 11 | 7 | 20 | 1.9 s | 84% / 91% | 42, 351, 7 (5.0) |
+| Inside-out, around from stall 5 | 86% | 15/18 | 330/382 | 19 | 8 | 28 | 1.8 s | 84% / 86% | 31, 350, 19 (4.9) |
+| Inside-out, around from stall 6 | 84% | 0/0 | 336/400 | 36 | 15 | 13 | 1.9 s | 85% / 84% | 41, 359, 0 (4.9) |
+| Inside-out, around from stall 7 | 88% | 0/0 | 352/400 | 13 | 14 | 21 | 1.9 s | 85% / 88% | 43, 357, 0 (4.8) |
+| Around, inside-out from stall 2 | 87% | 0/0 | 348/400 | 12 | 21 | 19 | 1.9 s | 85% / 87% | 35, 364, 1 (4.9) |
+| Around, inside-out from stall 3 | 86% | 3/3 | 340/397 | 20 | 12 | 25 | 1.8 s | 85% / 86% | 11, 388, 1 (4.8) |
+| Around, inside-out from stall 4 | 96% | 373/387 | 11/13 | 9 | 1 | 6 | 0.4 s | 84% / 96% | 344, 56, 0 (3.7) |
+| Around, inside-out from stall 5, 6 or 7 | 99% | 396/400 | 0/0 | 0 | 0 | 4 | 0.4 s | 84% / 99% | 333, 67, 0 (3.7) |
+
+A plan row here is the old table's row two counts earlier (around from 4 here = around from 2 there), as it
+should be: nothing in a rep changed but the count.
+
+Skill against skill with the count from 2, the marker on the inside-out then the around from stall 4: completed
+(hand blocks in 400), and the mean stall count at the throw. Strong and elite throwers' rows also carry the
+inside-out thrown curved (G4h): with the count from 0 those rows are now 95 / 96% (weak marker), 94 / 95%
+(average), 92 / 93% (strong), 81 / 92% (elite); weak and average throwers' rows there are unchanged.
+
+| Marker \ thrower | Weak | Average | Strong | Elite |
+|---|---|---|---|---|
+| Weak | 92% (8), 4.8 | 96% (6), 3.9 | 95% (10), 3.8 | 95% (12), 3.7 |
+| Average | 85% (14), 5.7 | 91% (11), 5.0 | 95% (10), 4.0 | 92% (22), 3.7 |
+| Strong | 50% (184), 8.5 | 78% (62), 6.2 | 86% (36), 4.9 | 89% (34), 4.6 |
+| Elite | 39% (233), 8.8 | 44% (216), 8.4 | 86% (42), 5.9 | 88% (40), 5.3 |
+
+Against Jason's targets: elite marker against average thrower 44% (about 40% asked). Average against average is
+91% at the page's default plan and 84% at the marker's best (change at 6): "about 80%" was set with the count
+from 0. Not re-tuned; asked (Q23). Curved inside-outs in this grid: 67 of 95 for a strong thrower against a weak
+marker, 17 of 235 against an average one, 46 of 158 for an elite thrower against a strong marker; all 6–8° off
+the line. With the count from 4 every thrower except the weak has the inside-out at once (99%) against an
+average marker: the marker leaves it as the rep starts.
 
 **Baselines, 2026-12-23 (G4f)**, 400 reps a row, average marker and thrower, cutter not covered, an 80% look.
 The cutter now gets to the spot about 0.7 s sooner (cut to throw 1.9 s, was 2.6 s), so every row's timing moved;

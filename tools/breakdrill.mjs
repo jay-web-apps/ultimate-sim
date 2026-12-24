@@ -4,6 +4,7 @@
 //   markskill=0.5  break=0.5     the marker's and the thrower's skill, 0..1
 //   covered=1        a defender on the cutter
 //   takes=0.8        the thrower throws a pass they rate at least this likely
+//   count=2          the stall count a rep starts at (0 = the drill as it was before 2026-12-24)
 //   mark=balanced    one marking stance only (default: all four, then the two-stage plans)
 //   then=around at=4 with mark=: from that stall count the marker changes to this stance
 //   skills=1         also a table of skill against skill, for the balanced mark
@@ -32,6 +33,7 @@ function run(mark, markskill, brk, log, plan) {
   cfg.teams[0].skills.brk = brk;
   cfg.drill.covered = opt.covered === '1';
   if (opt.takes) cfg.drill.takes = Number(opt.takes);
+  if (opt.count != null) cfg.drill.count = Number(opt.count);
   const G = new BreakDrill(cfg, tables);
   for (let k = 0; G.reps.length < reps && k < reps * 400; k++) {
     G.step();
@@ -51,7 +53,7 @@ const row = (label, s) => {
 
 const ms = Number(opt.markskill ?? 0.5);
 const bs = Number(opt.break ?? 0.5);
-console.log(`Break-mark drill, ${reps} reps a row, force ${opt.force || 'forehand'}, marker ${ms}, thrower ${bs}${opt.covered === '1' ? ', cutter covered' : ''}`);
+console.log(`Break-mark drill, ${reps} reps a row, force ${opt.force || 'forehand'}, marker ${ms}, thrower ${bs}${opt.covered === '1' ? ', cutter covered' : ''}, the count starts at ${opt.count ?? defaultBreakConfig().drill.count}`);
 console.log(head);
 const short = { balanced: 'balanced', around: 'around', io: 'inside-out', shift: 'shift' };
 if (opt.mark && opt.then) {
@@ -62,7 +64,7 @@ if (opt.mark && opt.then) {
   stances.forEach((k, i) => console.log(row(MARK_STANCES[k].label, run(k, ms, bs, opt.log === '1' && i === 0))));
   if (!opt.mark)
     for (const [a, b] of [['io', 'around'], ['around', 'io']])
-      for (const at of [2, 3, 4, 5]) console.log(row(`${short[a]}, ${short[b]} from ${at}`, run(a, ms, bs, false, [{ from: at, mark: b }])));
+      for (const at of [2, 3, 4, 5, 6, 7]) console.log(row(`${short[a]}, ${short[b]} from ${at}`, run(a, ms, bs, false, [{ from: at, mark: b }])));
 }
 if (opt.skills === '1') {
   console.log('\nSkill against skill, the marker on the inside-out and then on the around from stall 4');

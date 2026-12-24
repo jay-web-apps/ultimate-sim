@@ -75,6 +75,7 @@ for (const fs of document.querySelectorAll('.teamset')) {
   if (names.length) fs.querySelector('[data-k="set"]').insertAdjacentHTML('beforeend', `<optgroup label="From the set workshop">${names.map((n) => `<option value="saved:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>`);
   fs.querySelector('[data-k="set"]').value = t.offense.set;
   fs.querySelector('[data-k="go"]').value = t.offense.go ? '1' : '0';
+  fs.querySelector('[data-k="shots"]').value = t.offense.shots === 'chain' ? 'chain' : 'sure';
   // settings from the version with one play and "after a pull only / and after a turnover"
   const old = t.offense.playPick;
   if (old) t.offense.playPicks = { pull: old, turnover: t.offense.playOn === 'pull' ? '' : old, goal: '' };
@@ -122,6 +123,7 @@ function readSettings() {
     t.name = fs.querySelector('[data-k="name"]').value.trim() || base.teams[Number(fs.dataset.team)].name;
     setOffense(t, fs.querySelector('[data-k="set"]').value);
     t.offense.go = fs.querySelector('[data-k="go"]').value === '1';
+    t.offense.shots = fs.querySelector('[data-k="shots"]').value;
     for (const sel of fs.querySelectorAll('[data-k="play"]')) setPlay(t, sel.dataset.on, sel.value);
     t.defense.force = fs.querySelector('[data-k="force"]').value;
     t.defense.stance = fs.querySelector('[data-k="stance"]').value;
@@ -244,6 +246,7 @@ function stats(s) {
     `<thead><tr><th></th><th>${S.teams[0].name}</th><th>${S.teams[1].name}</th></tr></thead><tbody>` +
     row('Passes completed', (t) => `${t.completions}/${t.throws} · ${pct(t.completions, t.throws)}`) +
     row('Long throws (33 yd+)', (t) => `${t.huckCompletions}/${t.hucks}`) +
+    (T[0].chain + T[1].chain ? row('Taken as better than the short passes', (t) => `${t.chainCompletions}/${t.chain}`) : '') +
     row('Breaks: inside-out', (t) => `${t.breakCompletions.io}/${t.breaks.io}`) +
     row('· of them curved', (t) => `${t.curvedIOCompletions ?? 0}/${t.curvedIO ?? 0}`) +
     row('Breaks: around', (t) => `${t.breakCompletions.around}/${t.breaks.around}`) +

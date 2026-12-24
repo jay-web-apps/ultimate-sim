@@ -11,7 +11,7 @@ const KEY = 'ultimate-break-drill-v2';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // ---- settings ----------------------------------------------------------------
-let S = { force: 'forehand', mark: 'io', markAt: 4, markThen: 'around', markskill: 0.5, brk: 0.5, covered: false, stance: 'level', takes: 0.8, speed: 0.5, view: 'cut', seed: 1, opts: { cone: true, look: true, target: true, numbers: false } };
+let S = { force: 'forehand', mark: 'io', markAt: 4, markThen: 'around', markskill: 0.5, brk: 0.5, covered: false, stance: 'level', takes: 0.8, count: 2, speed: 0.5, view: 'cut', seed: 1, opts: { cone: true, look: true, target: true, numbers: false } };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved) S = { ...S, ...saved, opts: { ...S.opts, ...(saved.opts || {}) } };
@@ -39,6 +39,7 @@ fill($('brk'), levels, String(S.brk));
 fill($('stance'), MAN_STANCES, S.stance);
 $('covered').value = S.covered ? '1' : '0';
 $('takes').value = String(S.takes);
+$('count0').value = String(S.count);
 $('speed').value = String(S.speed);
 $('view').value = S.view;
 $('oCone').checked = S.opts.cone;
@@ -57,6 +58,7 @@ function readSettings() {
   S.covered = $('covered').value === '1';
   S.stance = $('stance').value;
   S.takes = Number($('takes').value) || 0.8;
+  S.count = Number($('count0').value) || 0;
   S.speed = Number($('speed').value);
   S.view = $('view').value;
   S.opts = { cone: $('oCone').checked, look: $('oLook').checked, target: $('oTarget').checked, numbers: $('oNumbers').checked };
@@ -75,6 +77,7 @@ function config() {
   cfg.teams[0].skills.brk = S.brk;
   cfg.drill.covered = S.covered;
   cfg.drill.takes = S.takes;
+  cfg.drill.count = S.count;
   return cfg;
 }
 

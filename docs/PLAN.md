@@ -12,7 +12,9 @@ costs the thrower much more; G4 the same day: the offense playbook, three preset
 in a play, undo, and set plays run by a team in the game off a dead disc; G4e the same day: looks that move on when
 covered, plays by situation, timed throws played out in the editor; G4f the same day: the game's own running,
 with planned turns and a wet field, and the curved around break; G4g the same day: the inside-out's curve, and
-rain on the disc as well as the feet); G5, defensive sets and poachers, is next. The only change to
+rain on the disc as well as the feet; G4h, 2026-12-24: the inside-out thrown curved by good throwers, a team
+setting that weighs long throws against the short game, the break drill's count starting at 2); wind (G4i) and
+a handler workshop for dump sets (G4j) are next, then G5, defensive sets and poachers. The only change to
 this drill for any of it is a link to the game in the page title. The rest of this file is the drill.
 
 

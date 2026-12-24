@@ -513,7 +513,7 @@ planning the turn.
 - The wet field changes footing only, and its two numbers are mine. The loss of hucks was not looked into.
 - The disc's line on the page runs on past the target to where it would land.
 
-### G4g. The inside-out's curve, and rain on the disc (Jason, 2026-12-23). Built 2026-12-23, waiting on Jason's checkpoint
+### G4g. The inside-out's curve, and rain on the disc (Jason, 2026-12-23). Built 2026-12-23; checkpoint answered 2026-12-24 (G4h)
 
 Jason's answers at the G4f checkpoint: the inside-out gets a curve too, "but it is at a disadvantage for breaking
 the mark since the angle moves it closer to the mark"; the break drill's 84% for average against average is fine,
@@ -540,7 +540,7 @@ yet; it joins this setting when it comes (G7 as planned, or sooner if Jason want
 - [x] Rain on the disc: `rules.js` `WET_DISC`, `setTeams`, the estimate and the release; the setting's name.
 - [x] Baselines re-run (rows without good throwers or rain are unchanged to the digit); drill untouched;
       browser check; docs; release.
-- [ ] **Checkpoint with Jason.**
+- [x] **Checkpoint with Jason** (answered 2026-12-24, see G4h).
 
 **What came out (2026-12-23; `docs/TESTING.md`):**
 - Curving the inside-out does what Jason said at the mark: for a target 6 m to the break side and 8 m upfield,
@@ -565,6 +565,97 @@ yet; it joins this setting when it comes (G7 as planned, or sooner if Jason want
 - The rain numbers (drops × 2, aim × 1.2) are guesses, and 20 games is a noisy sample in rain (16.4 throws a point
   with average throwers, 12.5 with strong ones).
 - The break drill's marking plan by stall count mostly acts after the throw has gone (Q20).
+
+### G4h. What the inside-out's curve is for, long throws weighed against the short game, the drill's count (Jason, 2026-12-24). Built 2026-12-24, waiting on Jason's checkpoint
+
+Jason's answers at the G4g checkpoint (in `docs/GAME-DECISIONS.md`): the inside-out's curve "helps for longer
+distance throws to the break side and for when peopl overplay the around side when marking"; weighing a long throw
+against the chain of short passes: "yes as a strategy"; the break drill's count: "yes, simulate starting at stall
+2"; wind next, and a workshop for dump sets (stages G4i and G4j below).
+
+**The inside-out's curve.** His two cases are the two places where the curve's cost (its line is nearer the
+marker) is nothing: a long throw's line is far from the marker, and so is any inside-out's when the marker stands
+flat to stop the around. So the cost side was already right; what was wrong was that the curve was thrown only for
+a gain downfield, and there is seldom one (see below). Three changes:
+- *What the flight allows follows the throw's length.* A curve needs time in the air; the rule so far gave every
+  firm pass 6°. Measured in the disc model with the release tilts the game uses, both spins: a firm pass can
+  leave about 6° off the straight line at 8–10 m, 10° at 20 m, 12° at 25 m, 14° at 30 m. Still capped by the
+  thrower's skill. For both curves.
+- *The bow the estimate uses is the measured one*: 0.7 of a parabola's on a short pass (0.5 m at the middle of a
+  12 m pass bent 12°), rising to 0.95 by 32 m (1.9 m at 30 m). It was the parabola's. For both curves.
+- *The inside-out is thrown curved unless the flat one is clearly better* (rated 3 points likelier). This is a
+  **rule**, and it replaces the opposite one (curved only if 3 points likelier). The reason for it: "inside-out"
+  names the edge the throw is released with; a thrower who has it uses it. Where it is thrown then follows from
+  the marker: close to its line, the flat one wins. And the tilt's cost in accuracy fades with the throw's length
+  for this curve (in full to 12 m, none from 25 m): it is the edge a long pass is thrown with anyway (the disc
+  model's own long releases lean that way, against the disc's turn-over), and in the disc model a tilted release
+  is no more sensitive to release errors than a flat one at any length.
+- [x] `mark.js` `bendRoom` by length, `bowOf`, `bendCost` for the inside-out by length; `throwing.js` the rule.
+      Break throws of 20 m and more counted apart (`game.js`, `tools/game.mjs`).
+
+**Long throws against the short game ("as a strategy").** A team setting ("Long throws: only when sure / weighed
+against the short game"), off by default. A team that has it keeps count, during the game, of its patient short
+passes (under 20 m, taken by the ordinary rule): how often completed, how many metres each completed one gains.
+It starts the game as if it had already seen 30 at an average dry game's numbers (82%, 7 m). A throw that gains
+more than one such pass is then also taken when its chance is at least the chance of making that ground by short
+passes: completion to the power of the number of passes replaced (never under 25%). Nothing in it mentions
+weather or distance.
+- [x] The count (`game.js` `short`), the rule (`throwing.js` `shortGame`, `chainNeed`, `bestOption`'s `shot`), the
+      setting (`sets.js` `offense.shots`, game page, `tools/game.mjs shots=chain`, `swap=1`).
+- [x] Measured: one team with it against one without, 80 games dry and 80 in rain, each receiving first in half.
+
+**The break drill's count.** "The count starts at" 0, 2, 4 or 6; default 2, his words. The cut and the thrower
+are as before, so everything happens 2 later in the count: the throw comes around stall 5.
+- [x] `breakdrill.js`, the page, `tools/breakdrill.mjs count=`; at 0 the average rows match G4g to the digit.
+
+- [x] Baselines (every row with average throwers and "only when sure" is unchanged to the digit); drill
+      untouched (87 / 90 / 83); browser check through the controls; docs; release.
+- [ ] **Checkpoint with Jason.**
+
+**What came out (2026-12-24; `docs/TESTING.md`):**
+- Curved inside-outs, strong throwers, 20 games: 70 of 186 against a balanced mark (was 8 of 180), **154 of 279
+  against a marker on the around**, 28 of 102 against a marker on the inside-out. Of throws of 20 m and more: 15
+  of 30 (balanced), 33 of 55 (marker on the around). Elite throwers against a marker on the around: 197 of 259.
+  So both of his cases show, the marker's stance more strongly than the length.
+- Weighing long throws: the team that does it won 48 of 80 dry games and **66 of 80 in rain** against the same
+  team without it. In rain the sure team threw 4 hucks in 80 games; the weighing team 379, completing 46%.
+  The short game is nearly the same in both weathers (80% and 6.5 m a pass in rain, 82% and 7.0 m dry), so the
+  rule's thresholds hardly move with the weather. What changes is that in rain no long throw is "sure", so the
+  team that needs sure throws never throws one.
+- The break drill at its new default (count from 2, marker on the inside-out, around from 4): average against
+  average 91% (it was 84% with the count from 0, which is now the "around from 6" row), throws at stall 5.0 on
+  average. Elite marker against average thrower 44%. The marker's change by count now matters in plain sight:
+  changing at 2 or 3 gives up 99%, at 4 91%, at 5 86%, at 6 84%, never 88%.
+
+**Weak spots (G4h):**
+- The curved inside-out's benefit downfield is still small in the model. When the curve was weighed only for
+  that, long ones were never curved: the defender who decides a long throw is the receiver's own, at the catch,
+  and a bowed path does not change the catch. So how often it is thrown now rests on the rule above, not on a
+  measured advantage. Completion with it is no better or worse than can be told from 20 games.
+- A "straight" pass of 16–25 m in the disc model already leaves about 5° off its line (the table's releases lean
+  against the turn-over). The marker's check ignores that for throws the thrower did not choose to curve. Not
+  changed: it would move every calibrated number in the break drill.
+- The weighing team wins dry games too (60%). At 80% a pass that is what the sums say, and it matches what is
+  said of teams that complete 80%; but the thrower's ratings of long throws are a little high (deep cuts were
+  66% against 77% rated in G2), so the edge may be flattered. Its long throws completed 60% dry, 46% in rain.
+- A team's count of its own short game starts from a dry average even in rain; it takes a few points to learn.
+- With the count from 2, the old targets were set on a different timing: 84% is now the marker's best plan
+  (change at 6), and the page's default plan (change at 4) gives 91%.
+
+### G4i. Wind (Jason, 2026-12-24: next, before the defensive stage). Planned
+
+The disc model already flies in wind (the drill uses it). For the game: one wind for the field (speed, direction),
+on the Weather setting with rain. It needs throw tables by the wind along each throw's direction, the aim at
+release corrected for the crosswind, gusts as error the thrower cannot plan for, the pull, and the thrower's
+estimate knowing all of it. The check that matters is style: upwind and downwind points should look different, and
+a team that weighs long throws (G4h) should do better with the wind behind it. Steps written when it starts.
+
+### G4j. The handler workshop: dump sets, 2-on-2 and 3-on-3 (Jason, 2026-12-24). Planned
+
+"i also want to workshop dump sets for 2v2 and 3v3 with vert and ho handler sets". A small-sided version of the set
+workshop: the thrower and one or two handlers, each with a defender, the count running, and the reset to get off.
+Handler sets as presets (a vertical one: the dump behind, the second handler upfield of it; a horizontal one:
+handlers level either side) with the same named, draggable cuts as the set workshop. Steps written when it starts.
 
 ### G5. Defensive sets and marks workshop
 - [ ] Marking plans that go by where the break threat is as well as by the stall count, with teammates calling the
@@ -631,6 +722,14 @@ yet; it joins this setting when it comes (G7 as planned, or sooner if Jason want
 
 ## Lessons (game)
 
+- When a new kind of throw is "rare", find out which term of the estimate decides it before adding room for it.
+  Giving long inside-outs three times the curve changed nothing: printing the straight and curved ratings side
+  by side for each one showed the defenders' share was the same for both (the receiver's own defender, at the
+  catch) and only the accuracy cost differed. The question for Jason was then about the rule, not the physics.
+- Two readings of a short answer: write down the one built and the one not ("simulate starting at stall 2" was
+  built as "the count is at 2 when the rep starts"; "as a strategy" as "a team setting"), and say so in the reply.
+- A rule that compares a throw with "what the team usually gets" needs its "usually" measured on throws the rule
+  did not choose, or it feeds itself: the short-game count leaves out throws taken on the weighing.
 - Look at how the teams play, not only at completion. Rain left completion at 80% and looked harmless; throws a
   point (9 → 16) and hucks (56 → 2) showed the teams had changed to a style no real team plays in rain. A condition
   that changes every throw's odds tests the thrower's decision rule, not only the throws.

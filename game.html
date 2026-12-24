@@ -64,6 +64,7 @@
             <legend><i></i><input class="tname" data-k="name" maxlength="12" aria-label="Team 1 name" /></legend>
             <label>Offense <select data-k="set"></select></label>
             <label>After a throw <select data-k="go"><option value="0">Stand</option><option value="1">Throw and go</option></select></label>
+            <label title="Sure: a throw is taken when it is good enough on its own (about 75% early in the count). Weighed: a throw that gains more than one short pass is also taken when its chance beats the team's chance of making the same ground by short passes, from how its short passes have gone so far this game.">Long throws <select data-k="shots"><option value="sure">Only when sure</option><option value="chain">Weighed against the short game</option></select></label>
             <label>Play off the pull <select data-k="play" data-on="pull"></select></label>
             <label>Play off a turnover <select data-k="play" data-on="turnover"></select></label>
             <label>Play near the goal line <select data-k="play" data-on="goal"></select></label>
@@ -80,6 +81,7 @@
             <legend><i></i><input class="tname" data-k="name" maxlength="12" aria-label="Team 2 name" /></legend>
             <label>Offense <select data-k="set"></select></label>
             <label>After a throw <select data-k="go"><option value="0">Stand</option><option value="1">Throw and go</option></select></label>
+            <label title="Sure: a throw is taken when it is good enough on its own (about 75% early in the count). Weighed: a throw that gains more than one short pass is also taken when its chance beats the team's chance of making the same ground by short passes, from how its short passes have gone so far this game.">Long throws <select data-k="shots"><option value="sure">Only when sure</option><option value="chain">Weighed against the short game</option></select></label>
             <label>Play off the pull <select data-k="play" data-on="pull"></select></label>
             <label>Play off a turnover <select data-k="play" data-on="turnover"></select></label>
             <label>Play near the goal line <select data-k="play" data-on="goal"></select></label>
@@ -98,7 +100,9 @@
           have one for the pull, one for a turnover, and one for a turnover within 20 yd of the goal line it is attacking
           (there, only that one is used). Force is for a right-handed thrower facing downfield. The mark:
           out to the side stops the around break and leaves the inside-out; squarer in front does the reverse; it can change at a stall count. Skills are for every
-          player on the team for now.</p>
+          player on the team for now. Long throws: a team that weighs them keeps count of its own short passes this game
+          (how often completed, how far each gets it) and takes a longer throw when its chance beats making the same
+          ground that way: a throw worth three short passes at 80% each is taken at 51%.</p>
       </details>
 
       <details open>
@@ -149,8 +153,9 @@
             within the marker's reach of where they stand. The thrower pivots to line up the throw they would like; the marker sees
             it a moment late and shuffles to stop it. A fake is showing one release to open the other. A thrower good at
             breaking the mark can curve the around: let go on a line wider of the marker, bending back. They can curve the
-            inside-out too, but its curve starts toward the marker, so it is thrown only when it gets the disc past a
-            defender downfield. Height isn't modelled.
+            inside-out too: that is how they throw it unless the flat one is clearly better, which it is past a marker
+            who is close to its line (the curve starts toward the marker). So the curved inside-out shows up on longer
+            throws and against a marker who overplays the around. Height isn't modelled.
             The <a href="break.html">break the mark drill</a> shows this close up.</li>
           <li>Running: a player has a top speed, a push-off, and one grip for braking and turning. A cutter who knows a
             turn is coming slows for it beforehand and takes it at the speed its angle allows: a shallow turn nearly flat

@@ -8,7 +8,7 @@ import { reachFor, throwReactionOf } from '../core/contest.js';
 import { simulateDisc, sampleAt, RELEASE_Z } from '../core/flight.js';
 import { W, L, STALL_MAX, VALUE_CFG, sigmoid, smooth } from './rules.js';
 import { setOf } from './playbook.js';
-import { markerOf, markRead, ioRead, markCost, sideThreat, releasePoint, stepOf, blockOf, unsettled, bendRoom, turned } from './mark.js';
+import { markerOf, markRead, ioRead, markCost, sideThreat, releasePoint, stepOf, blockOf, unsettled, bendRoom, bowOf, turned } from './mark.js';
 
 const FRACS = [0.2, 0.4, 0.6, 0.8];
 const FIRM = 15; // a firm pass's average speed, m/s
@@ -26,11 +26,31 @@ const MISSES = [
   [0, 1.6, 0.15],
 ];
 const SPEED_ERR = 1.0; // release-speed error as a share of aim error / distance (as in the drill)
-// The inside-out can be curved too. That costs at the mark (its line is nearer
-// the marker) and gains downfield (its path bows away from a defender on the
-// open side), so it is rated as a whole throw against the straight one.
-const IO_NEED = 0.97; // weighed only if the defenders downfield take at least this much off the straight one (1 - this)
-const IO_GAIN = 0.03; // and thrown only if it is this much likelier to be completed
+// The inside-out is by nature a curved throw: a thrower who can put that edge on
+// it does, unless the flat one is clearly the better throw. The curve costs at
+// the mark (its line is nearer the marker), so it is the flat one that goes past
+// a marker who is close to that line. Both are rated as whole throws.
+const IO_PREF = 0.03; // the flat one is thrown only if it is rated this much likelier to be completed
+// A team that weighs long throws against its short game (offense.shots = 'chain'):
+// what it has seen of its own patient short passes this game, with what an
+// average dry game gives counted in as if seen already.
+const SHORT_PRIOR = { n: 30, c: 0.82, gain: 7 }; // passes, share completed, metres gained by each completed one
+const SHORT_GAIN = [2, 15]; // the gain a pass is taken to be worth stays within this, m
+const CHAIN_FLOOR = 0.25; // a throw rated below this is not taken early in the count, whatever the sums say
+export function shortGame(G, team) {
+  const s = G.short[team];
+  const n = SHORT_PRIOR.n + s.n;
+  const done = SHORT_PRIOR.n * SHORT_PRIOR.c + s.c;
+  return { n: s.n, c: done / n, gain: Math.min(SHORT_GAIN[1], Math.max(SHORT_GAIN[0], (SHORT_PRIOR.n * SHORT_PRIOR.c * SHORT_PRIOR.gain + s.gain) / done)) };
+}
+// The chance of making `gain` metres by short passes instead: the completion
+// rate to the power of the number of passes. Null for a throw that gains no
+// more than one of them (the ordinary rule decides those).
+export function chainNeed(B, gain) {
+  const k = gain / B.gain;
+  return k <= 1 ? null : Math.max(CHAIN_FLOOR, Math.pow(B.c, k));
+}
+
 // A pass from h to r, led L seconds along r's run (0 = to where they stand).
 // `settle` = how long the thrower sets after the disc gets to the release point, beyond the least.
 export function evalOption(G, h, r, L0, settle = 0) {
@@ -76,7 +96,7 @@ export function evalOption(G, h, r, L0, settle = 0) {
   const breakSide = read.marker && bx > 1.5 && bx > 0.18 * d;
   let room = 0;
   if (breakSide) {
-    room = bendRoom(th, e.t / tFirm);
+    room = bendRoom(th, e.t / tFirm, d);
     if (room > 0.01) {
       read = markRead(G, h, Cx, Cy, settle, room);
       if (read.bend && Math.abs(read.tRel - rd) > 0.02) {
@@ -86,13 +106,15 @@ export function evalOption(G, h, r, L0, settle = 0) {
     }
   }
   let out = rate(read, rd, e);
-  if (out && room > 0.01 && read.off && out.pFree < IO_NEED) {
+  if (out && room > 0.01 && read.off) {
+    let cur = null; // the better of half the curve they have and all of it
     for (const share of [0.5, 1]) {
       const rb = ioRead(G, h, Cx, Cy, settle, share * room);
       if (!rb) break;
       const ob = rate(rb, rb.tRel, Math.abs(rb.tRel - rd) > 0.02 ? table.pick(d, Math.max(Lc - rb.tRel, 0.9 * tFirm)) || e : e);
-      if (ob && ob.p > out.p + (out.bend ? 0 : IO_GAIN)) out = ob;
+      if (ob && (!cur || ob.p > cur.p)) cur = ob;
     }
+    if (cur && cur.p >= out.p - IO_PREF) out = cur;
   }
   return out;
 
@@ -121,7 +143,7 @@ export function evalOption(G, h, r, L0, settle = 0) {
     // gets there first has cut the throw off, whoever is standing at the catch.
     const fracs = [...FRACS, Math.max(0.85, 1 - FRONT / d)];
     // a curved throw's path: out to the side it leaves on, and back
-    const sag = read.bend ? d * Math.tan(Math.abs(read.bend)) : 0;
+    const sag = read.bend ? d * Math.tan(Math.abs(read.bend)) * bowOf(d) : 0;
     const sx = -ty * Math.sign(read.bend || 0) * sag;
     const sy = tx * Math.sign(read.bend || 0) * sag;
     let pFree = 1;
@@ -219,6 +241,14 @@ export function bestOption(G) {
     const i = looks.indexOf((set.positions[r.pos] || {}).id);
     return i < 0 ? 0 : LOOK_PREF * (1 - i / looks.length);
   };
+  // a long throw that beats the short game's chance of making the same ground (teams that weigh it)
+  const B = G.cfg.teams[h.team].offense.shots === 'chain' ? shortGame(G, h.team) : null;
+  let shot = null;
+  const weigh = (o) => {
+    if (!B || !o) return;
+    const need = chainNeed(B, o.gain);
+    if (need != null && o.p >= need && (!shot || o.ev > shot.ev)) shot = o;
+  };
   let best = null;
   let look = null;
   let kept = null;
@@ -232,6 +262,7 @@ export function bestOption(G) {
       const o = evalOption(G, h, r, L0);
       if (!o) continue;
       o.bias = bias;
+      weigh(o);
       if (o.pOpen > chance) chance = o.pOpen;
       if (!best || o.pref + bias > best.pref + best.bias) best = o;
       // straight off a pivot it would be wild: is it better to set first (the marker gets that long too)?
@@ -239,6 +270,7 @@ export function bestOption(G) {
         for (const st of SETTLES) {
           const w = evalOption(G, h, r, L0, st);
           if (w) w.bias = bias;
+          weigh(w);
           if (w && w.pref + bias > best.pref + best.bias) best = w;
           if (!w || w.u < 0.02) break;
         }
@@ -248,7 +280,7 @@ export function bestOption(G) {
     }
   }
   if (kept && kept.evOpen + kept.bias > look.evOpen + look.bias - LOOK_STICK) look = kept;
-  return { best, look, chance };
+  return { best, look, chance, shot };
 }
 
 // The disc is worth a little less near a sideline than in the middle of the
@@ -362,7 +394,7 @@ export function release(G) {
   const [lx, ly] = bend ? turned(ux, uy, best.got) : [ux, uy];
   const threat = marker ? sideThreat(h, marker, lx, ly, o.side) : 0;
   if (marker && rng() < blockOf(marker.A) * threat) return { blocked: marker };
-  const mc = markCost(h, { marker, threat, off: o.off, u: unsettled(G.pivMoved()), bend });
+  const mc = markCost(h, { marker, threat, off: o.off, u: unsettled(G.pivMoved()), bend, d: o.d });
   const sigma = (aimSigma(th, o.d) / th.skill) * (th.slip ?? 1) * mc.wide;
   const rel = { ...best.rel };
   const angErr = (rng.gauss() * sigma) / o.d;
