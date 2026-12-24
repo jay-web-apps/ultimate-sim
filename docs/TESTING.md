@@ -115,10 +115,89 @@ Sim step average 6.4 ms, worst 74 ms (2026-12-19, after the huck fit; was 10.9 /
 and completed for each position's options), `play=example|file.json` (`play0=` / `play1=`: a set play off the
 pull and off a turnover), `playon=pull` (off the pull only), `goalplay=` (`goalplay0=` / `goalplay1=`: the play off
 a turnover within 20 yd of the goal line), `field=wet` (rain), `shots=chain` (`shots0=` / `shots1=`: long throws
-weighed against the team's short game), `swap=1` (team 1 receives first in every other game).
+weighed against the team's short game), `swap=1` (team 1 receives first in every other game), `wind=15 winddir=0`
+(mph; 0 = along the field, 90 = across; `gust=0` for no gusts), `rated=1` (print the thrower's average rating).
 It stops and prints `STUCK` if 45 s of game time pass with no pass, turnover or goal, and throws on a NaN position.
 Run it after any change under `src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they
 share `src/core/`): checked 2026-12-22, identical.
+
+**2026-12-24 (G4i: wind).** `node tools/game.mjs 60 wind=15 winddir=0 swap=1` (`wind=` mph; `winddir=` 0 along the
+field the way team 0 attacks first, 90 across; `gust=0` a steady wind; `swap=1` so each team receives first in
+half the games). New lines: the thrower's average rating of the throws made, and for possessions going with the
+wind, into it and across it: share scored, completion (rating), hucks, throws a possession. When wind went in,
+still-air games were unchanged to the digit. The rows below are on the released code (with G4j's handler change).
+`node tools/windrange.mjs`: a full throw (30 m/s) goes 78 / 73 / 66 m with 22 / 15 / 8 mph, 57 m in still air,
+46 / 35 / 27 m into 8 / 15 / 22 mph (the disc model with the whole wind: 92 / 84 / 71, 57, 37 / 24 / 13).
+
+Both teams throwing only when sure:
+
+| Wind | Completion (rated) | Hucks | Per point: throws, turnovers, s | Goals per possession | With the wind: scored, completion (rated), hucks | Into the wind: scored, completion (rated), hucks |
+|---|---|---|---|---|---|---|
+| Still air (20 games) | 79.5% (86%) | 36/55 | 9.1, 1.88, 47 | 34.8% | – | – |
+| 8 mph along (60) | 79.9% (86.4%) | 74/109 | 11.1, 2.24, 57 | 30.4% | 27.4% of 1044, 77.8% (86.1%), 18/29 | 33.4% of 1091, 81.6% (86.6%), 56/80 |
+| 15 mph along (60) | 81.5% (85.5%) | 21/33 | 11.1, 2.05, 62 | 32.3% | 34.7% of 1148, 80.2% (85.1%), 13/23 | 29.6% of 1022, 82.7% (85.8%), 8/10 |
+| 22 mph along (60) | 82.5% (84.2%) | 7/9 | 12.8, 2.25, 80 | 30.4% | 34.5% of 1225, 80.8% (83.7%), 7/8 | 25.5% of 1044, 83.9% (84.6%), 0/1 |
+| 15 mph across (40) | 82.2% (85.2%) | 11/16 | 13.1, 2.33, 76 | 29.6% | across it: 29.6% of 1553 | – |
+| 15 mph along, rain (40, before G4j) | 81.0% (80%) | 0/1 | 22.0, 4.20, 167 | 19.1% | 23.4% of 1275, 81.6% (79.9%), 0/1 | 14.2% of 1115, 80.3% (80.1%), 0/0 |
+
+One team weighing long throws against its short game (40 games a row; the weighing team's numbers first):
+
+| Wind, who weighs | Wins | Goals | With the wind: scored, completion, hucks, throws a possession | Into the wind: scored, completion, hucks, throws a possession | Taken on the weighing (30 m+) |
+|---|---|---|---|---|---|
+| 15 mph, team 0 | 30–10 | 258–203 | 42.2% of 365, 73.5%, 43/84, 2.0 · other team 36.0% of 314, 80.6%, 4/6, 3.3 | 36.5% of 285, 78.2%, 3/5, 2.9 · other 29.4% of 306, 84.2%, 3/3, 4.5 | 191/279 (28) |
+| 15 mph, team 1 | 26–14 | 250–225 | 40.7% of 324, 70.4%, 30/68, 2.0 · other 38.6% of 339, 81.8%, 8/8, 3.0 | 39.6% of 298, 78.2%, 10/12, 2.8 · other 31.6% of 297, 83.4%, 3/3, 4.1 | 190/285 (32) |
+| 22 mph, team 0 | 30–10 | 262–194 | 33.3% of 474, 60.2%, 62/142, 1.6 · other 33.0% of 342, 81.4%, 1/4, 3.6 | 34.2% of 304, 78.3%, 0/0, 3.0 · other 20.0% of 406, 83.8%, 1/1, 4.9 | 215/351 (58) |
+
+- Throws sorted by direction and length (8 mph, gusts off, 20 games, before G4j): with the wind 0–8 m 81% completed
+  (rated 90%), 8–14 m 82% (87%), 14–22 m 76% (84%), 22–30 m 66% (80%), 30 m+ 54% of 13; into the wind 85% (91%),
+  88% (87%), 79% (84%), 76% (80%), 83% of 29. The disc passes the target about 10 cm lower with the wind.
+- Gusts off (40 games): 8 mph 80.0%, 11.1 throws, 30.9% scored; 15 mph 81.6%, 9.0 throws, 37.4%. So at these
+  speeds most of what wind costs is the steady wind on the flight, not the gusts.
+- Pulls (6 a setting): 8 mph, into it 41–48 m from the puller's line, with it 55–61 m; 15 mph, 26–37 m and
+  55–64 m; 22 mph, 23–27 m and 52–61 m; 15 mph across, 38–57 m, one of six out of bounds. Still air 50–57 m.
+- In the browser: choosing 15 mph in the Wind control saved it, drew the arrow with "Wind 15 mph" on the field,
+  and the game carried on; changing "Wind blows" to across mid-game turned the arrow and the numbers table gained
+  rows for possessions with, into and across the wind. No errors; no duplicate ids.
+
+**2026-12-24 (G4j: the handler workshop; a throw to a handler not led past the end of their cut).** The lead
+change moves games and the set and play drills; the cutting drill and the break drill are untouched (`smoke`,
+`batch 40` 87 / 90 / 83, `breakdrill 400` identical). Baselines re-run, 20 games each, still air:
+
+| Setting | Completion | Hucks | Inside-out, around | Per point: throws, turnovers, s | Goals per possession | Was (G4h) |
+|---|---|---|---|---|---|---|
+| Default (vertical) | 79.5% (1624/2043) | 36/55 | 146/186, 112/157 | 9.1, 1.88, 47 | 34.8% | 80.0%, 9.2, 1.85, 47, 35.1% |
+| set = horizontal | 83.2% (1168/1404) | 22/29 | 79/96, 117/136 | 6.8, 1.15, 39 | 46.5% | 82.2%, 7.8, 1.38, 44, 41.9% |
+| play0 = example | 82.4% (1476/1792) | 25/35 | 83/115, 110/143 | 8.1, 1.43, 49 | 41.1% | 82.4%, 8.2, 1.45, 50, 40.9% |
+| break = 0.8 | 80.1% (1501/1875) | 36/49 | 136/185 (curved 53/69), 173/226 (curved 104/128) | 8.3, 1.67, 40 | 37.5% | 80.0%, 8.2, 1.65, 39, 37.7% |
+| set = vertical3 (new preset) | 81.0% (1604/1980) | 35/48 | 158/200, 98/124 | 9.1, 1.73, 45 | 36.6% | – |
+
+The handler workshop, headless: `node tools/setdrill.mjs 300 on=3 count=5 set=horizontal` (`on=2|3`, `count=`,
+`reset=6` for the thrower taking an open reset from that count). 300 resets a row, the count from 5, the disc
+45 yd out in the middle unless said:
+
+| Set, size | Caught | Let go at stall (8 or later) | Blocked, dropped, thrown away | Upfield / to the break side / to the open side / straight back | Options thrown to |
+|---|---|---|---|---|---|
+| Vertical, 2 on 2 | 97% (291) | 8.2 (256) | 3, 6, 0 | 3 / 0 / 288 / 0 | up the line 81%, back 19% |
+| Vertical, 2 on 2, reset from 6 | 94% (282) | 8.2 (240) | 12, 6, 0 | 1 / 0 / 281 / 0 | up the line 242 (93% caught), back 58 (all caught) |
+| Horizontal, 2 on 2 | 89% (267) | 7.9 (97) | 22, 10, 1 | 41 / 0 / 226 / 0 | up the line 216 (96%), back 66 (62%) |
+| Horizontal, 3 on 3 | 86% (257) | 7.9 (99) | 23, 16, 4 | 22 / 0 / 235 / 0 | open handler: up the line 249 (91%), back 38 (50%); break handler 0 |
+| Horizontal, 3 on 3, reset from 6 | 83% (248) | 7.8 (74) | 26, 26, 0 | 22 / 0 / 226 / 0 | up the line 224 (87%), back 66 (65%); break handler 0 |
+| Vertical, three handlers, 3 on 3 | 84% (252) | 8.0 (208) | 29, 15, 0 | 15 / 20 / 217 / 0 | – |
+| Vertical, three handlers, reset from 6 | 80% (239) | 8.0 (178) | 39, 21, 0 | 12 / 15 / 212 / 0 | reset up the line 250 (85%); break handler up the line 35 (51%), swing 0 |
+| Horizontal, 3 on 3, marker on the around | 86% (258) | 7.9 (95) | 21, 21, 0 | 21 / 0 / 237 / 0 | – |
+| Horizontal, 3 on 3, disc on the open sideline | 95% (285) | 8.2 (285) | 1, 10, 3 | 8 / 45 / 0 / 232 | – |
+| Horizontal, 3 on 3, disc on the break sideline | 80% (239) | 8.0 (110) | 41, 20, 0 | 26 / 0 / 203 / 10 | – |
+
+- Before the lead change, horizontal 2 on 2 with the reset from 6: 65% caught, 67 thrown away (the back cut
+  thrown to 255 times, 71% caught); 3 on 3: 77%, 22 thrown away. After: 89% and 1; 83% and 0.
+- The set drill, all seven: `setdrill 300` is now goals 34%, completion 83%, 3.8 throws, 34 yd (an out-of-bounds
+  catch was being counted as a goal as well as a turnover: 35% before; the lead change itself did not move this
+  row). With the lead change: `setdrill 300 set=horizontal` goals 52%, completion 87%, 3.6 throws, 41 yd;
+  `playdrill 300` goals 57%, completion 87%, 3.4 throws (58%, 88%, 3.5 before). `field=wet`, 20 games: 79.7%
+  (2547/3194), 14.8 throws, 3.01 turnovers and 98 s a point, 24.9% of possessions scored (79.6%, 16.4, 3.36, 109 s).
+- In the browser: "On the field" 3 on 3 with the count from 5 put three attackers and three defenders on the
+  field, the count showing from 5, the reset rows filling and "Reset at stall …" lines in the log; the horizontal
+  preset with "from stall 6" ran 13 possessions with no error. No duplicate ids.
 
 **2026-12-24 (G4h: the inside-out thrown curved, long throws weighed against the short game).** Every row with
 average throwers and teams that throw "only when sure" is unchanged to the digit (default 1647/2060, horizontal,

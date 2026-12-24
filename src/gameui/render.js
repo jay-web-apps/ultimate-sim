@@ -137,6 +137,48 @@ export class GameRenderer extends Renderer {
     if (opts.cuts) this.cuts(snap);
     this.people(snap, opts);
     this.disc(snap);
+    if (snap.air) this.windArrow(snap.air);
+  }
+
+  // The wind: an arrow the way it blows and its speed, in a corner of the picture.
+  windArrow(air) {
+    const g = this.g;
+    const [vx, vy] = this.V(air.x, air.y);
+    const m = Math.hypot(vx, vy) || 1;
+    const ux = vx / m;
+    const uy = vy / m;
+    const cx = this.w - 44;
+    const cy = 40;
+    const r = 20;
+    g.save();
+    g.fillStyle = 'rgba(20,40,25,0.55)';
+    g.beginPath();
+    g.arc(cx, cy, r + 9, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = '#fff';
+    g.fillStyle = '#fff';
+    g.lineWidth = 3;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(cx - ux * r, cy - uy * r);
+    g.lineTo(cx + ux * (r - 6), cy + uy * (r - 6));
+    g.stroke();
+    g.beginPath();
+    g.moveTo(cx + ux * r, cy + uy * r);
+    g.lineTo(cx + ux * (r - 11) - uy * 7, cy + uy * (r - 11) + ux * 7);
+    g.lineTo(cx + ux * (r - 11) + uy * 7, cy + uy * (r - 11) - ux * 7);
+    g.closePath();
+    g.fill();
+    g.font = '600 12px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'top';
+    g.fillStyle = 'rgba(20,40,25,0.55)';
+    const label = `Wind ${air.mph} mph`;
+    const tw = g.measureText(label).width + 12;
+    g.fillRect(cx - tw / 2, cy + r + 12, tw, 18);
+    g.fillStyle = '#fff';
+    g.fillText(label, cx, cy + r + 15);
+    g.restore();
   }
 
   field(snap, opts) {

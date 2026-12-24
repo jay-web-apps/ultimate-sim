@@ -14,7 +14,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // ---- settings ----------------------------------------------------------------
 const base = defaultGameConfig();
-let S = { teams: base.teams, gameTo: base.gameTo, start: base.start, field: 'dry', seed: 1, speed: 1, view: 'auto', opts: { numbers: true, look: true, target: true, openSide: true, cone: true, pauseOnGoal: false } };
+let S = { teams: base.teams, gameTo: base.gameTo, start: base.start, field: 'dry', wind: { mph: 0, dir: 0 }, seed: 1, speed: 1, view: 'auto', opts: { numbers: true, look: true, target: true, openSide: true, cone: true, pauseOnGoal: false } };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved && saved.teams && saved.teams.length === 2) {
@@ -106,6 +106,9 @@ for (const fs of document.querySelectorAll('.teamset')) {
 }
 $('start').value = S.start;
 $('footing').value = S.field === 'wet' ? 'wet' : 'dry';
+S.wind = { mph: [8, 15, 22].includes(Number(S.wind && S.wind.mph)) ? Number(S.wind.mph) : 0, dir: [0, 45, 90, 180, 270].includes(Number(S.wind && S.wind.dir)) ? Number(S.wind.dir) : 0 };
+$('wind').value = String(S.wind.mph);
+$('windDir').value = String(S.wind.dir);
 $('oCone').checked = S.opts.cone;
 $('gameTo').value = String(S.gameTo);
 $('seed').value = String(S.seed);
@@ -136,6 +139,7 @@ function readSettings() {
   }
   S.start = $('start').value;
   S.field = $('footing').value;
+  S.wind = { mph: Number($('wind').value), dir: Number($('windDir').value) };
   S.gameTo = Number($('gameTo').value);
   S.seed = clamp(Math.round(Number($('seed').value) || 1), 1, 99999);
   S.speed = Number($('speed').value);
@@ -179,11 +183,12 @@ function newGame() {
   $('log').innerHTML = '';
   $('fatal').hidden = true;
   $('seedLabel').textContent = `game #${S.seed} · v${VERSION}`;
-  worker.postMessage({ type: 'new', gen, cfg: { seed: S.seed, dt: 0.05, gameTo: S.gameTo, start: S.start, field: S.field, teams: S.teams } });
+  worker.postMessage({ type: 'new', gen, cfg: { seed: S.seed, dt: 0.05, gameTo: S.gameTo, start: S.start, field: S.field, wind: S.wind, teams: S.teams } });
   worker.postMessage({ type: 'speed', speed: S.speed });
   setPlaying(true);
 }
 
+const WIND_SIDE = { down: 'with the wind', up: 'into the wind', cross: 'across the wind' };
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 function onSnap(m) {
@@ -253,6 +258,7 @@ function stats(s) {
     row('· of them curved', (t) => `${t.curvedCompletions ?? 0}/${t.curved ?? 0}`) +
     row('Thrown off a pivot', (t) => `${t.pivotCompletions}/${t.pivotThrows}`) +
     row('Possessions', (t) => t.possessions) +
+    (s.air ? ['down', 'up', 'cross'].map((k) => (T[0].byWind[k].poss + T[1].byWind[k].poss ? row(`· ${WIND_SIDE[k]}: goals / possessions`, (t) => `${t.byWind[k].goals}/${t.byWind[k].poss}`) + row(`· ${WIND_SIDE[k]}: passes (long ones)`, (t) => `${t.byWind[k].completions}/${t.byWind[k].throws} (${t.byWind[k].huckCompletions}/${t.byWind[k].hucks})`) : '')).join('') : '') +
     (T[0].plays.run + T[1].plays.run ? row('Set plays run (lined up in time)', (t) => `${t.plays.run} (${t.plays.set})`) + row('· passes on the play', (t) => `${t.plays.completions}/${t.plays.throws}`) + row('· turnovers on the play', (t) => t.plays.turnovers) : '') +
     row('Goals per possession', (t) => pct(t.goals, t.possessions)) +
     row('Turnovers', (t) => turns(t)) +
@@ -324,7 +330,7 @@ document.querySelector('.panel').addEventListener('change', (e) => {
   if (e.target.id === 'seed') return;
   readSettings();
   // sets, defenses and the target score apply to the game in progress
-  worker.postMessage({ type: 'teams', teams: S.teams, gameTo: S.gameTo, start: S.start, field: S.field });
+  worker.postMessage({ type: 'teams', teams: S.teams, gameTo: S.gameTo, start: S.start, field: S.field, wind: S.wind });
   if (cur) scoreboard(cur.snap), stats(cur.snap);
 });
 document.addEventListener('keydown', (e) => {

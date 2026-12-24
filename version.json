@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-24 06:20Z",
+  "version": "2026-12-24 07:03Z",
   "files": [
     "./",
     "index.html",
@@ -34,6 +34,7 @@
     "src/game/setdrill.js",
     "src/game/sets.js",
     "src/game/throwing.js",
+    "src/game/wind.js",
     "src/gameui/breakmain.js",
     "src/gameui/main.js",
     "src/gameui/playmain.js",

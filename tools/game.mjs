@@ -14,6 +14,7 @@
 //   playon=pull                 ...off the pull only
 //   goalplay=example|<file>     the play off a turnover within 20 yd of the goal line (or goalplay0= / goalplay1=)
 //   start=pull|brick            how points start
+//   wind=15 winddir=0           wind in mph, and where it blows: 0 = the way team 0 attacks first, 90 = across (src/game/wind.js)
 //   field=wet                   rain: less grip (src/game/move.js) and a wet disc (WET_DISC in src/game/rules.js)
 //   to=7             points to win
 //   log=1            print the first game's play-by-play
@@ -49,6 +50,7 @@ let slowest = 0;
 const wins = [0, 0];
 const long = { io: [0, 0], around: [0, 0], curvedIO: [0, 0], curved: [0, 0] };
 const short = [0, 1].map(() => ({ n: 0, c: 0, gain: 0 }));
+const byWind = [0, 1].map(() => ({}));
 
 for (let g = 0; g < games; g++) {
   const cfg = defaultGameConfig();
@@ -65,6 +67,7 @@ for (let g = 0; g < games; g++) {
   }
   if (opt.start) cfg.start = opt.start;
   if (opt.field) cfg.field = opt.field;
+  if (opt.wind) cfg.wind = { mph: Number(opt.wind), dir: Number(opt.winddir || 0), ...(opt.gust ? { gust: Number(opt.gust) } : {}) };
   for (const i of [0, 1]) {
     const name = opt[`set${i}`] || opt.set || 'vertical';
     cfg.teams[i].offense.set = name;
@@ -112,6 +115,7 @@ for (let g = 0; g < games; g++) {
   for (const i of [0, 1]) {
     const s = G.stats[i];
     for (const k of ['throws', 'completions', 'hucks', 'huckCompletions', 'goals', 'possessions']) tot[i][k] += s[k];
+    tot[i].rated = (tot[i].rated || 0) + s.rated;
     tot[i].io += s.breaks.io;
     tot[i].ioC += s.breakCompletions.io;
     tot[i].around += s.breaks.around;
@@ -123,6 +127,7 @@ for (let g = 0; g < games; g++) {
     for (const k of Object.keys(long)) for (const j of [0, 1]) long[k][j] += s.long[k][j];
     for (const k of ['chain', 'chainCompletions', 'chainHucks']) tot[i][k] = (tot[i][k] || 0) + s[k];
     for (const k of ['n', 'c', 'gain']) short[i][k] += G.short[i][k];
+    for (const [side, c] of Object.entries(s.byWind)) for (const [k, v] of Object.entries(c)) ((byWind[i][side] ??= {})[k] = (byWind[i][side][k] || 0) + v);
     for (const [k, v] of Object.entries(s.turnovers)) tot[i].turnovers[k] = (tot[i].turnovers[k] || 0) + v;
     counters += s.counters;
     for (const k of Object.keys(plays)) plays[k] += s.plays[k];
@@ -146,9 +151,10 @@ const both = (k) => tot[0][k] + tot[1][k];
 const tk = (k) => (tot[0].turnovers[k] || 0) + (tot[1].turnovers[k] || 0);
 const turns = ['block', 'markBlock', 'drop', 'throwaway', 'out', 'stall'].map(tk);
 const nTurn = turns.reduce((a, b) => a + b, 0);
-console.log(`${games} games to ${opt.to || 7}, set ${opt.set || `${opt.set0 || 'vertical'}/${opt.set1 || 'vertical'}`}${opt.counters === '0' ? ', no counters' : ''}${opt.go === '1' ? ', throw-and-go' : ''}, start ${opt.start || 'pull'},${opt.field === 'wet' ? ' WET field,' : ''} mark ${opt.mark || `${opt.mark0 || 'balanced'}/${opt.mark1 || 'balanced'}`}, stance ${opt.stance || `${opt.stance0 || 'level'}/${opt.stance1 || 'level'}`}, force ${opt.force || `${opt.force0 || 'forehand'}/${opt.force1 || 'forehand'}`}`);
+console.log(`${games} games to ${opt.to || 7}, set ${opt.set || `${opt.set0 || 'vertical'}/${opt.set1 || 'vertical'}`}${opt.counters === '0' ? ', no counters' : ''}${opt.go === '1' ? ', throw-and-go' : ''}, start ${opt.start || 'pull'},${opt.field === 'wet' ? ' WET field,' : ''}${opt.wind ? ` WIND ${opt.wind} mph toward ${opt.winddir || 0},` : ''} mark ${opt.mark || `${opt.mark0 || 'balanced'}/${opt.mark1 || 'balanced'}`}, stance ${opt.stance || `${opt.stance0 || 'level'}/${opt.stance1 || 'level'}`}, force ${opt.force || `${opt.force0 || 'forehand'}/${opt.force1 || 'forehand'}`}`);
 console.log(`points ${points}   wins ${wins.join('-')}   stuck ${stuck}   longest gap ${longest.toFixed(1)} s`);
 console.log(`completion       ${pct(both('completions'), both('throws'))}  (${both('completions')}/${both('throws')})`);
+if (opt.wind || opt.rated) console.log(`thrower's rating ${pct(both('rated'), both('throws'))} on average for the throws made`);
 console.log(`hucks (30 m+)    ${pct(both('huckCompletions'), both('hucks'))}  (${both('huckCompletions')}/${both('hucks')}), ${pct(both('hucks'), both('throws'))} of throws`);
 console.log(`break throws     inside-out ${pct(both('ioC'), both('io'))} (${both('ioC')}/${both('io')}), of them curved ${both('curvedIOC')}/${both('curvedIO')}   around ${pct(both('aroundC'), both('around'))} (${both('aroundC')}/${both('around')}), of them curved ${both('curvedC')}/${both('curved')}   ${pct(both('io') + both('around'), both('throws'))} of throws`);
 const fr = ([n, c]) => `${c}/${n}`;
@@ -159,6 +165,18 @@ console.log(`score per poss.  ${pct(both('goals'), both('possessions'))}`);
 console.log(`turnovers        block ${turns[0]}  hand block ${turns[1]}  drop ${turns[2]}  throwaway ${turns[3]}  out ${turns[4]}  stall ${turns[5]}`);
 console.log(`by team          ${[0, 1].map((i) => `${pct(tot[i].completions, tot[i].throws)} comp, ${tot[i].goals} goals, hucks ${tot[i].huckCompletions}/${tot[i].hucks}`).join('  |  ')}`);
 console.log(`short game       ${[0, 1].map((i) => `${pct(short[i].c, short[i].n)} of ${short[i].n} patient passes under 20 m, ${(short[i].gain / (short[i].c || 1)).toFixed(1)} m gained by each completed`).join('  |  ')}`);
+if (opt.wind) {
+  const lab = { down: 'with the wind', up: 'into the wind', cross: 'across it' };
+  for (const side of ['down', 'up', 'cross']) {
+    const rows = [0, 1].map((i) => byWind[i][side]).filter((c) => c && c.poss);
+    if (!rows.length) continue;
+    const one = (c) => `${pct(c.goals, c.poss)} of ${c.poss} possessions scored, ${pct(c.completions, c.throws)} of ${c.throws} throws (rated ${pct(c.rated, c.throws)}), hucks ${c.huckCompletions}/${c.hucks}, ${(c.throws / c.poss).toFixed(1)} throws a possession`;
+    const sum = {};
+    for (const c of rows) for (const [k, v] of Object.entries(c)) sum[k] = (sum[k] || 0) + v;
+    console.log(`${lab[side].padEnd(16)} ${one(sum)}`);
+    if (opt.shots0 || opt.shots1) [0, 1].forEach((i) => byWind[i][side] && console.log(`   team ${i}        ${one(byWind[i][side])}`));
+  }
+}
 if (both('chain')) console.log(`taken on the sums ${[0, 1].map((i) => `${tot[i].chainCompletions}/${tot[i].chain} (${pct(tot[i].chainCompletions, tot[i].chain)}), ${tot[i].chainHucks} of them 30 m+`).join('  |  ')}`);
 console.log(`speed            ${(wall / steps).toFixed(3)} ms a step (worst ${slowest.toFixed(1)}), ${(simTime / (wall / 1000)).toFixed(0)}x real time`);
 console.log(`counter cuts     ${counters} (${(counters / points).toFixed(1)} a point)`);

@@ -19,8 +19,9 @@ import { setOf, formation } from './playbook.js';
 import { defenseTick, coverSpot } from './defense.js';
 import { markSpot, markCone, showFor, markNow, stepOf, pivotSpeedOf, markReactOf, readFakeOf, NEUTRAL, UNSET_WIN, ANTICIPATE } from './mark.js';
 import { makePull } from './pull.js';
+import { windVector, windTables, WIND_AIM } from './wind.js';
 import { MAN_STANCES, fillTeam } from './sets.js';
-import { bestOption, accepts, release, holdValue } from './throwing.js';
+import { bestOption, accepts, takesReset, release, holdValue } from './throwing.js';
 import { flightMove, resolveDisc } from './discplay.js';
 import { fillPlay, playSpot, newRun, seatRun, linedUp, playLineUp, playTick, playCall, lookFaded } from './plays.js';
 
@@ -38,14 +39,17 @@ const LONG_BREAK = 20; // break throws this long are counted apart, m
 const SHORT = 20; // a pass under this is part of a team's short game, m
 const FILLED = new WeakMap(); // a team's play as given -> cleaned up (worked out once)
 
-const newStats = () => ({ throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, curved: 0, curvedCompletions: 0, curvedIO: 0, curvedIOCompletions: 0, long: { io: [0, 0], around: [0, 0], curvedIO: [0, 0], curved: [0, 0] }, chain: 0, chainCompletions: 0, chainHucks: 0, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, plays: { run: 0, set: 0, throws: 0, completions: 0, goals: 0, turnovers: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
+const windCount = () => ({ rated: 0, gain: 0, poss: 0, goals: 0, throws: 0, completions: 0, hucks: 0, huckCompletions: 0, turnovers: 0 });
+const newStats = () => ({ rated: 0, byWind: { down: windCount(), up: windCount(), cross: windCount() }, throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, curved: 0, curvedCompletions: 0, curvedIO: 0, curvedIOCompletions: 0, long: { io: [0, 0], around: [0, 0], curvedIO: [0, 0], curved: [0, 0] }, chain: 0, chainCompletions: 0, chainHucks: 0, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, plays: { run: 0, set: 0, throws: 0, completions: 0, goals: 0, turnovers: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
 
 export class Game {
   constructor(cfg, tables) {
     this.cfg = cfg;
     cfg.start ??= 'pull';
     cfg.field ??= 'dry'; // 'wet' = less grip for everyone (move.js)
-    this.tables = tables;
+    cfg.wind ??= { mph: 0, dir: 0 }; // wind.js
+    this.calm = tables; // the throw tables for still air
+    this.setWind();
     this.rng = makeRng(cfg.seed);
     this.t = 0;
     this.k = 0;
@@ -75,6 +79,32 @@ export class Game {
     this.startPoint(0);
   }
 
+  // The wind (cfg.wind) as a vector, and the throw tables for it. Call setTeams after (the wind is in each thrower's aim).
+  setWind() {
+    this.wind = windVector(this.cfg.wind);
+    this.tables = this.wind.speed > 0 ? windTables(this.wind, this.calm) : this.calm;
+  }
+
+  // The stall count from which `team`'s thrower takes an open reset (null: only when it is worth more than holding).
+  resetFrom(team) {
+    const r = setOf(this, team).thrower.reset;
+    return r == null ? null : r;
+  }
+
+  // Which way `team` is going on offense: 'down' (with the wind), 'up' (into it), 'cross', or 'calm'.
+  windSide(team) {
+    const w = this.wind;
+    if (!w.speed) return 'calm';
+    const a = w.y * this.dir[team];
+    return Math.abs(a) < 0.5 * w.speed ? 'cross' : a > 0 ? 'down' : 'up';
+  }
+
+  // Count something for `team` under the way it is going in the wind.
+  bump(team, key) {
+    const s = this.windSide(team);
+    if (s !== 'calm') this.stats[team].byWind[s][key]++;
+  }
+
   // Team settings (sets, defenses, skills) can change while the game runs.
   setTeams(teams) {
     this.cfg.teams = teams.map(fillTeam);
@@ -84,7 +114,7 @@ export class Game {
       // rain is on the disc too: harder to hold on to, harder to throw
       const wet = this.cfg.field === 'wet';
       p.A.catch = wet ? 1 - (1 - body.catch) * WET_DISC.drops : body.catch;
-      p.th.slip = wet ? WET_DISC.aim : 1;
+      p.th.slip = (wet ? WET_DISC.aim : 1) * (1 + WIND_AIM * this.wind.real); // and wind makes any throw a little harder to place
       const sk = this.cfg.teams[p.team].skills;
       p.A.mark = sk.mark;
       p.th.brk = sk.brk;
@@ -172,6 +202,7 @@ export class Game {
     this.ready = true;
     this.stallStart = null;
     this.stats[receiving].possessions++;
+    this.bump(receiving, 'poss');
     this.point = { start: this.t, receiving, throws: 0, turnovers: 0 };
   }
 
@@ -195,7 +226,8 @@ export class Game {
     const hs = O.slice(1).filter((p) => p.handler);
     const cs = O.slice(1).filter((p) => !p.handler);
     set.positions.forEach((pos, i) => {
-      const p = (pos.handler ? hs.shift() || cs.shift() : cs.shift() || hs.shift()) || O[0];
+      const p = pos.handler ? hs.shift() || cs.shift() : cs.shift() || hs.shift();
+      if (!p) return; // fewer than seven on the field (the handler workshop): the position stays empty
       p.x = F[i].x;
       p.y = F[i].y;
       p.pos = i;
@@ -652,7 +684,7 @@ export class Game {
     // a play's look: throw to that player or hold; or its throw for a set time
     const call = playCall(this, h);
     this.throwOnlyTo = call ? call.only : null;
-    const { best, look, chance, shot } = bestOption(this);
+    const { best, look, chance, shot, dump } = bestOption(this);
     this.lastBest = best;
     // the look is covered, as the thrower judges it: on to the play's next look (from the next step)
     if (call && call.skip && lookFaded(this.run, call.k, this.t - this.run.t0, chance)) {
@@ -665,11 +697,11 @@ export class Game {
     let pick = null;
     if (!wait && !(call && call.hold)) {
       if (call && call.must) pick = best;
-      else if (!this.onlyTimed) pick = accepts(this, best, this.stall) ? best : shot;
+      else if (!this.onlyTimed) pick = accepts(this, best, this.stall) ? best : shot || (takesReset(this, dump, this.stall) ? dump : null);
     }
     if (pick) {
       // the throw: pivot to its release point and let go
-      this.pending = { ...pick, from: h.id, decidedAt: this.t, stall: this.stall, look: call ? call.k : null, chain: pick !== best };
+      this.pending = { ...pick, from: h.id, decidedAt: this.t, stall: this.stall, look: call ? call.k : null, chain: pick === shot && pick !== best };
       this.releaseAt = this.t + pick.tRel;
       this.setShow({ ux: pick.hx, uy: pick.hy, side: pick.side }, true); // the line it leaves on (a curved throw's is wider)
     } else {
@@ -691,6 +723,10 @@ export class Game {
     this.point.throws++;
     const huck = o.d >= HUCK;
     if (huck) st.hucks++;
+    this.bump(h.team, 'throws');
+    st.rated += o.p;
+    if (this.wind.speed) st.byWind[this.windSide(h.team)].rated += o.p; // the thrower's own rating, to set against what happens
+    if (huck) this.bump(h.team, 'hucks');
     if (o.brk) st.breaks[o.brk]++;
     if (o.bend) st[o.off ? 'curvedIO' : 'curved']++; // curved arounds, curved inside-outs
     if (o.brk && o.d >= LONG_BREAK) {
@@ -760,6 +796,8 @@ export class Game {
     if (!inBounds(s.x, s.y)) return this.turnover('out', s, p, how);
     st.completions++;
     if (T.huck) st.huckCompletions++;
+    this.bump(p.team, 'completions');
+    if (T.huck) this.bump(p.team, 'huckCompletions');
     if (T.brk) st.breakCompletions[T.brk]++;
     if (T.bend) st[T.brk === 'io' ? 'curvedIOCompletions' : 'curvedCompletions']++;
     if (T.brk && T.d >= LONG_BREAK) {
@@ -779,6 +817,7 @@ export class Game {
     this.flight = null;
     if (this.inEndzone(p.team, s.y)) {
       st.goals++;
+      this.bump(p.team, 'goals');
       if (T.play) st.plays.goals++;
       this.score[p.team]++;
       this.log('goal', `Goal ${this.cfg.teams[p.team].name}! ${this.name(from)} to ${this.name(p)}`, { team: p.team, at: { x: s.x, y: s.y } });
@@ -806,6 +845,7 @@ export class Game {
     const T = this.lastThrow;
     const key = type === 'block' ? (how === 'mark' ? 'markBlock' : 'block') : type === 'incomplete' ? 'throwaway' : type;
     st.turnovers[key]++;
+    this.bump(lost, 'turnovers');
     this.point.turnovers++;
     // lost on the play: a stall while it was on, or a throw made during it
     if (type === 'stall' ? this.run && this.run.t0 != null : T && T.play && !pull) st.plays.turnovers++;
@@ -835,6 +875,7 @@ export class Game {
     this.off[this.offense] = { cutter: null, nextCutAt: this.t + 0.5 };
     for (const p of this.teamPlayers(this.offense)) p.oc = { state: 'hold' };
     this.stats[this.offense].possessions++;
+    this.bump(this.offense, 'poss');
     this.callPlay('turnover', null); // the new offense's play, if it runs one off a turnover
     this.sendPicker();
   }
@@ -875,6 +916,8 @@ export class Game {
       offense: this.offense,
       dir: [...this.dir],
       openX: this.openX(this.offense),
+      // the steady wind: its direction in field coordinates and the speed that was set (null in still air)
+      air: this.wind.speed ? { x: this.wind.x, y: this.wind.y, mph: this.cfg.wind.mph } : null,
       stall: this.stall,
       counting: this.stallStart != null && this.phase === 'live',
       holder: this.holder,

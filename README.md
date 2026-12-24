@@ -12,7 +12,8 @@ Headless experiments: `node tools/batch.mjs 40 [wind=15 winddir=180 gust=0.2 rai
 A second page, separate from the drill: two AI teams play a full game on the whole field. So far: an offensive set
 (vertical, horizontal or side stack, or one made in the set workshop), optionally set plays off a dead disc
 (from the play workshop: one for the pull, one for a turnover, one near the goal line), a choice per team of taking
-long throws only when sure or weighing them against its short game, and dry weather or rain, against person-to-person defense; the force, the covering stance and the mark (where the marker stands, and how good the teams
+long throws only when sure or weighing them against its short game, and the weather (rain; a wind of 8, 15 or 22 mph
+along or across the field), against person-to-person defense; the force, the covering stance and the mark (where the marker stands, and how good the teams
 are at marking and at breaking it) set per team and changeable mid-game; points start with a pull. It uses
 the drill's player physics, disc flight and contest rules, with simple decision rules on top. What is scripted and
 what emerges, the staged plan (sets, poaches, zones, people joining) and the open questions are in
@@ -31,7 +32,8 @@ Check it with `node tools/breakdrill.mjs 400`.
 Where an offense is built. A set is six positions; each has a place to stand and an ordered list of named cuts (the
 one it wants, then its counters). The page runs one possession of the set over and over from a start you choose,
 shows which options get thrown to and how often they work, and lets you drag positions and cut spots on the field.
-Sets saved there can be run by either team in the game. Check it with `node tools/setdrill.mjs 300`.
+Sets saved there can be run by either team in the game. Check it with `node tools/setdrill.mjs 300`. With **On the field** set to 3 on 3 or 2 on 2 it is the handler workshop: only the thrower and the set's handlers, each
+covered, the count starting late, one reset (dump) a possession.
 
 ### The play workshop (`play.html`)
 

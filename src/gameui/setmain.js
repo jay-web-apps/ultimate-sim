@@ -20,7 +20,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 // ---- settings and saved sets ---------------------------------------------------
-let S = { pick: 'vertical', set: clone(OFFENSE_SETS.vertical), sel: 1, edit: false, out: 45, across: 0, force: 'forehand', stance: 'level', mark: 'balanced', speed: 1, view: 'set', seed: 1, opts: { cuts: true, look: true, cone: false, numbers: true } };
+let S = { pick: 'vertical', set: clone(OFFENSE_SETS.vertical), sel: 1, edit: false, out: 45, across: 0, small: 0, count: 0, force: 'forehand', stance: 'level', mark: 'balanced', speed: 1, view: 'set', seed: 1, opts: { cuts: true, look: true, cone: false, numbers: true } };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved) S = { ...S, ...saved, opts: { ...S.opts, ...(saved.opts || {}) }, edit: false };
@@ -70,6 +70,8 @@ fill($('stance'), MAN_STANCES, S.stance);
 fill($('mark'), MARK_STANCES, S.mark);
 $('out').value = String(S.out);
 $('across').value = String(S.across);
+$('small').value = String(S.small || 0);
+$('count0').value = String(S.count || 0);
 $('speed').value = String(S.speed);
 $('view').value = S.view;
 $('oCuts').checked = S.opts.cuts;
@@ -86,6 +88,7 @@ function showSet() {
   $('fMost').value = String(S.set.flow.most);
   $('fCounters').checked = S.set.flow.counters;
   $('fGo').checked = !!S.set.thrower.go;
+  $('fReset').value = S.set.thrower.reset == null ? '' : String(S.set.thrower.reset);
   showCards();
 }
 
@@ -136,7 +139,7 @@ function config() {
   cfg.teams[1].defense.force = S.force;
   cfg.teams[1].defense.stance = S.stance;
   cfg.teams[1].defense.mark = S.mark;
-  cfg.drill = { out: S.out, across: S.across };
+  cfg.drill = { out: S.out, across: S.across, small: S.small || 0, count: S.count || 0 };
   return cfg;
 }
 
@@ -182,7 +185,16 @@ function summaryRows(d) {
   return (
     '<tbody>' +
     row('Possessions', d.reps) +
-    row('Goals', `${d.goals} · ${pct(d.goals, d.reps)}`) +
+    (d.small
+      ? row('Resets caught', `${d.resets} · ${pct(d.resets, d.reps)}`) +
+        row('· let go at stall (average)', d.resets ? d.resetStall.toFixed(1) : '–') +
+        row('· at stall 8 or later', d.late) +
+        row('· caught upfield (3 yd or more gained)', d.where.up) +
+        row('· across to the break side (5 yd or more)', d.where.brk) +
+        row('· across to the open side', d.where.open) +
+        row('· straight back', d.where.back) +
+        row('Yards upfield, and to the break side (average)', d.resets ? `${d.resetGain >= 0 ? '+' : '−'}${Math.abs(d.resetGain).toFixed(1)}, ${d.resetSide >= 0 ? '+' : '−'}${Math.abs(d.resetSide).toFixed(1)}` : '–')
+      : row('Goals', `${d.goals} · ${pct(d.goals, d.reps)}`)) +
     row('Passes completed', `${d.completions}/${d.throws} · ${pct(d.completions, d.throws)}`) +
     row('Throws a possession', d.reps ? d.perRep.toFixed(1) : '–') +
     row('Yards gained a possession', d.reps ? Math.round(d.gain) : '–') +
@@ -226,9 +238,9 @@ function onMessage(m) {
   prev = cur;
   cur = { snap: m.snap, at: performance.now(), dt: m.dt, speed: m.speed };
   for (const e of m.events) {
-    if (e.type !== 'goal' && e.type !== 'turnover') continue;
+    if (e.type !== 'goal' && e.type !== 'turnover' && e.type !== 'reset') continue;
     const li = document.createElement('li');
-    li.className = `${e.type} t${e.type === 'goal' ? 0 : 1}`;
+    li.className = `${e.type === 'reset' ? 'goal' : e.type} t${e.type === 'turnover' ? 1 : 0}`;
     li.textContent = e.text;
     $('log').prepend(li);
     while ($('log').children.length > 200) $('log').lastChild.remove();
@@ -511,10 +523,12 @@ for (const id of ['oCuts', 'oLook', 'oCone', 'oNumbers']) {
     save();
   };
 }
-for (const id of ['out', 'across', 'force', 'stance', 'mark']) {
+for (const id of ['out', 'across', 'small', 'count0', 'force', 'stance', 'mark']) {
   $(id).onchange = () => {
     S.out = Number($('out').value);
     S.across = Number($('across').value);
+    S.small = Number($('small').value);
+    S.count = Number($('count0').value);
     S.force = $('force').value;
     S.stance = $('stance').value;
     S.mark = $('mark').value;
@@ -558,12 +572,13 @@ $('del').onclick = () => {
   save();
   fillPick();
 };
-for (const id of ['fNext', 'fMost', 'fCounters', 'fGo']) {
+for (const id of ['fNext', 'fMost', 'fCounters', 'fGo', 'fReset']) {
   $(id).onchange = () => {
     S.set.flow.next = Number($('fNext').value);
     S.set.flow.most = Number($('fMost').value);
     S.set.flow.counters = $('fCounters').checked;
     S.set.thrower.go = $('fGo').checked ? S.set.thrower.go || { ...GO.to } : null;
+    S.set.thrower.reset = $('fReset').value === '' ? null : Number($('fReset').value);
     changed(false);
   };
 }

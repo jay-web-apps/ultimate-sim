@@ -82,10 +82,22 @@ function sideStack() {
   return { label: 'Side stack', handlers: 2, pull: 0, flow: { next: 1.9, most: 2, counters: true }, thrower: { looks: [], go: null }, positions };
 }
 
+// A vertical stack with three handlers: the reset behind on the open side, a
+// second handler level with the disc on the break side for the swing, four in the stack.
+function verticalThree() {
+  const v = verticalStack();
+  const positions = [
+    v.positions[0],
+    { id: 'HB', name: 'Handler, break side', handler: true, at: { fwd: -1, side: -10, from: 'disc' }, stall: 4.5, options: [opt('swing', { fwd: -1, side: -14 }), opt('upline', { fwd: 8, side: -6 })] },
+    ...v.positions.slice(2).map((p, i) => ({ ...p, id: `S${i + 1}`, name: i === 0 ? 'Stack 1 (front)' : i === 3 ? 'Stack 4 (back)' : `Stack ${i + 1}`, turn: 4 - i })),
+  ];
+  return { ...v, label: 'Vertical stack, three handlers', handlers: 3, positions };
+}
+
 // Where the workshop keeps saved sets in the browser, {name: set}; the game page reads it.
 export const BOOK_KEY = 'ultimate-playbook-v1';
 
-export const OFFENSE_SETS = { vertical: verticalStack(), horizontal: horizontalStack(), side: sideStack() };
+export const OFFENSE_SETS = { vertical: verticalStack(), horizontal: horizontalStack(), side: sideStack(), vertical3: verticalThree() };
 
 // A set with anything missing filled in and anything unusable dropped (sets
 // are saved in the browser and edited by hand).
@@ -113,7 +125,7 @@ export function fillSet(set) {
     handlers: nH + 1, // the handler positions, and one for the disc
     pull: clamp(num(set.pull, 0), 0, 1),
     flow: { next: clamp(num(flow.next, 1.7), 0.3, 6), most: clamp(Math.round(num(flow.most, 2)), 1, 4), counters: flow.counters !== false },
-    thrower: { looks: (Array.isArray(th.looks) ? th.looks : []).filter((id) => ids.has(id)), go: th.go ? { fwd: num(th.go.fwd, GO.to.fwd), side: num(th.go.side, GO.to.side) } : null },
+    thrower: { looks: (Array.isArray(th.looks) ? th.looks : []).filter((id) => ids.has(id)), go: th.go ? { fwd: num(th.go.fwd, GO.to.fwd), side: num(th.go.side, GO.to.side) } : null, reset: th.reset != null && th.reset !== '' ? clamp(num(th.reset, 6), 0, 9) : null },
     positions,
   };
 }

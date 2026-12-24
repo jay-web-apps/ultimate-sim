@@ -8,6 +8,7 @@ import { reachFor, throwReactionOf } from '../core/contest.js';
 import { simulateDisc, sampleAt, RELEASE_Z } from '../core/flight.js';
 import { W, L, STALL_MAX, VALUE_CFG, sigmoid, smooth } from './rules.js';
 import { setOf } from './playbook.js';
+import { GUST_PUSH, gusty } from './wind.js';
 import { markerOf, markRead, ioRead, markCost, sideThreat, releasePoint, stepOf, blockOf, unsettled, bendRoom, bowOf, turned } from './mark.js';
 
 const FRACS = [0.2, 0.4, 0.6, 0.8];
@@ -61,12 +62,22 @@ export function evalOption(G, h, r, L0, settle = 0) {
   let Cx = r.x;
   let Cy = r.y;
   let Lc = 0;
+  let stops = false; // led to where the receiver's cut ends
   let ux = 0;
   let uy = 0;
   if (running) {
     ux = r.vx / s;
     uy = r.vy / s;
-    const dd = dist1D(L0, s, A);
+    let dd = dist1D(L0, s, A);
+    // a handler's cut ends at a spot where they stop and wait: the throw is not led past it
+    const leg = r.role === 'reset' && r.oc && r.oc.state === 'cut' && r.oc.legs ? r.oc.legs[r.oc.i] : null;
+    if (leg && leg.to && leg.sit) {
+      const left = (leg.to.x - r.x) * ux + (leg.to.y - r.y) * uy;
+      if (left > 0 && dd > left) {
+        dd = left;
+        stops = true;
+      }
+    }
     Cx += ux * dd;
     Cy += uy * dd;
     Lc = L0;
@@ -193,12 +204,15 @@ export function evalOption(G, h, r, L0, settle = 0) {
     const Rahead = A.reach + (running ? 1.0 * tau : free);
     const Rback = A.reach + (running ? 0.7 * s * tau : free);
     const Rside = A.reach + (running ? Math.min(0.25 * A.aGrip * tau * tau, 0.5 * s * tau + 0.5) : free);
+    // a gust the thrower cannot plan for moves the disc more the longer it is in the air
+    const sGust = G.wind.gust ? GUST_PUSH[0] * G.wind.gust * Math.pow(Tf, GUST_PUSH[1]) : 0;
     const accuracy = (sAim) => {
-      const sAlong = 0.8 * sAim;
+      const sAlong = sGust ? Math.hypot(0.8 * sAim, sGust) : 0.8 * sAim;
+      const sSide = sGust ? Math.hypot(sAim, sGust) : sAim;
       let pa = 0;
       for (const [ma, ml, wt] of MISSES) {
-        const ox = tx * ma * sAlong - ty * ml * sAim;
-        const oy = ty * ma * sAlong + tx * ml * sAim;
+        const ox = tx * ma * sAlong - ty * ml * sSide;
+        const oy = ty * ma * sAlong + tx * ml * sSide;
         if (Cx + ox < 0.2 || Cx + ox > W - 0.2 || Cy + oy < 0.2 || Cy + oy > L - 0.2) continue; // out of bounds
         const da = ox * mx + oy * my;
         const dl = ox * my - oy * mx;
@@ -220,7 +234,7 @@ export function evalOption(G, h, r, L0, settle = 0) {
     const evOpen = pOpen * win - (1 - pOpen) * lose;
     // A throw to the break side: around the mark (the natural release) or inside-out (across the body).
     const brk = breakSide ? (read.off ? 'io' : 'around') : null;
-    return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running ? [ux, uy] : null, gain: G.dir[h.team] * dy, side: read.side, off: read.off, brk, tRel: rd, threat: read.threat, u: read.u, pOpen, evOpen, hx: read.hx, hy: read.hy, bend: read.bend, pFree };
+    return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running && !stops ? [ux, uy] : null, gain: G.dir[h.team] * dy, side: read.side, off: read.off, brk, tRel: rd, threat: read.threat, u: read.u, pOpen, evOpen, hx: read.hx, hy: read.hy, bend: read.bend, pFree };
   }
 }
 
@@ -244,7 +258,11 @@ export function bestOption(G) {
   // a long throw that beats the short game's chance of making the same ground (teams that weigh it)
   const B = G.cfg.teams[h.team].offense.shots === 'chain' ? shortGame(G, h.team) : null;
   let shot = null;
+  // the best throw to a handler, for a set whose thrower takes the reset from a stall count on
+  const resetAt = G.resetFrom(h.team);
+  let dump = null;
   const weigh = (o) => {
+    if (o && resetAt != null && G.players[o.to].role === 'reset' && (!dump || o.ev > dump.ev)) dump = o;
     if (!B || !o) return;
     const need = chainNeed(B, o.gain);
     if (need != null && o.p >= need && (!shot || o.ev > shot.ev)) shot = o;
@@ -280,7 +298,7 @@ export function bestOption(G) {
     }
   }
   if (kept && kept.evOpen + kept.bias > look.evOpen + look.bias - LOOK_STICK) look = kept;
-  return { best, look, chance, shot };
+  return { best, look, chance, shot, dump };
 }
 
 // The disc is worth a little less near a sideline than in the middle of the
@@ -297,6 +315,16 @@ export function holdValue(G, h, stall) {
   return netValue(VALUE_CFG, G.yOff(h.team, h.y)) + widthValue(h.x) + h.th.margin - 0.45 * smooth(s, 0.3, 0.95);
 }
 
+// A set can say: from this stall count the thrower takes a reset that is open,
+// without weighing it against keeping the disc (how a team that "dumps at 6" plays).
+export function takesReset(G, o, stall) {
+  const from = G.resetFrom(G.players[G.holder].team);
+  if (!o || from == null || stall < from) return false;
+  const h = G.players[G.holder];
+  const s = Math.min(1, stall / STALL_MAX);
+  return o.p >= h.th.pMin - (h.th.pMin - 0.35) * smooth(s, 0.6, 0.95);
+}
+
 export function accepts(G, o, stall) {
   if (!o) return false;
   const h = G.players[G.holder];
@@ -307,10 +335,10 @@ export function accepts(G, o, stall) {
 }
 
 // Aim one release at the target: adjust heading and speed until the flight
-// passes through it at catchable height. Calm air (no wind in the game yet).
-export function aimedFlight(h, o, S, roll, spin, power, lift = 0) {
+// passes through it at catchable height, in the steady wind (the gust is not known).
+const CALM = { x: 0, y: 0 };
+export function aimedFlight(h, o, S, roll, spin, power, lift = 0, wind = CALM) {
   // h = where the disc leaves the hand
-  const CALM = { x: 0, y: 0 };
   let ax = o.Cx;
   let ay = o.Cy;
   let speed = Math.min(S.v, power);
@@ -320,7 +348,7 @@ export function aimedFlight(h, o, S, roll, spin, power, lift = 0) {
   for (let it = 0; it < 5; it++) {
     const hd = Math.hypot(ax - h.x, ay - h.y) || 1;
     const rel = { x: h.x, y: h.y, z: RELEASE_Z, speed, hx: (ax - h.x) / hd, hy: (ay - h.y) / hd, elev: S.elev + lift, pitch: S.pitch + lift, roll, spin };
-    traj = simulateDisc(rel, CALM);
+    traj = simulateDisc(rel, wind);
     traj.rel = rel;
     let bi = -1;
     let bd = Infinity;
@@ -379,7 +407,7 @@ export function release(G) {
     // until the line it leaves on is as far off the straight one as wanted.
     for (const tilt of bend ? TILTS : [0])
       for (const lift of tilt ? LIFTS : [0]) {
-        const traj = aimedFlight(from, o, S, roll + Math.sign(bend) * tilt, spin, th.power, lift);
+        const traj = aimedFlight(from, o, S, roll + Math.sign(bend) * tilt, spin, th.power, lift, G.wind);
         if (!traj.rel) continue;
         const zc = sampleAt(traj, traj.tClose).z;
         const got = Math.atan2(cx * traj.rel.hy - cy * traj.rel.hx, cx * traj.rel.hx + cy * traj.rel.hy); // the line it leaves on, from the straight one
@@ -405,5 +433,6 @@ export function release(G) {
   rel.hx = hx;
   rel.hy = hy;
   rel.speed *= 1 + ((rng.gauss() * sigma) / o.d) * SPEED_ERR;
-  return { samples: simulateDisc(rel, { x: 0, y: 0 }), roll: rel.roll, bend: best.got };
+  // flown in the wind there is at that moment: the steady wind and a gust
+  return { samples: simulateDisc(rel, gusty(G.wind, rng)), roll: rel.roll, bend: best.got };
 }

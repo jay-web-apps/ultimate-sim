@@ -70,6 +70,11 @@ self.onmessage = (e) => {
   else if (m.type === 'teams' && G) {
     // sets and defenses can change while the game runs
     if (m.field) G.cfg.field = m.field; // footing changes at once
+    if (m.wind && (m.wind.mph !== G.cfg.wind.mph || m.wind.dir !== G.cfg.wind.dir)) {
+      G.cfg.wind = m.wind; // and so does the wind (the throws are worked out again: a few seconds)
+      G.setWind();
+      last = performance.now();
+    }
     G.setTeams(m.teams);
     G.cfg.gameTo = m.gameTo;
     G.cfg.start = m.start; // from the next point

@@ -642,20 +642,132 @@ are as before, so everything happens 2 later in the count: the throw comes aroun
 - With the count from 2, the old targets were set on a different timing: 84% is now the marker's best plan
   (change at 6), and the page's default plan (change at 4) gives 91%.
 
-### G4i. Wind (Jason, 2026-12-24: next, before the defensive stage). Planned
+### G4i. Wind (Jason, 2026-12-24: next, before the defensive stage). Built 2026-12-24, waiting on Jason's checkpoint
 
-The disc model already flies in wind (the drill uses it). For the game: one wind for the field (speed, direction),
-on the Weather setting with rain. It needs throw tables by the wind along each throw's direction, the aim at
-release corrected for the crosswind, gusts as error the thrower cannot plan for, the pull, and the thrower's
-estimate knowing all of it. The check that matters is style: upwind and downwind points should look different, and
-a team that weighs long throws (G4h) should do better with the wind behind it. Steps written when it starts.
+One wind for the field: a speed (8, 15 or 22 mph) and a direction (along the field either way, across either
+way, at an angle), fixed for the game; the teams change ends after each goal, so each goes into it half the
+time. On the game page under Weather, with an arrow on the field. It can be changed mid-game.
 
-### G4j. The handler workshop: dump sets, 2-on-2 and 3-on-3 (Jason, 2026-12-24). Planned
+What wind is in the model (nothing else: nobody is told to play differently in wind):
+- **The flight.** Every throw and pull is flown in the wind. Into it a disc climbs, slows and hangs; with it,
+  it drops sooner and runs; across it, it drifts.
+- **What the thrower knows.** The throw tables (which releases reach a distance, and how long they take) are
+  built for the wind along each throw's direction, in 2 m/s steps, when the wind is set (half a second each). At
+  release the aim and pace are corrected for the steady wind.
+- **What the thrower cannot know: gusts.** The wind a throw flies in differs from the steady one by a gust (per
+  axis, 20% of the wind: the drill's number). A gust moves a disc more the longer it is in the air (the drill's
+  fit from the disc model: 0.36 m × flight time^1.44 for each 1 m/s), and the thrower's rating includes that.
+- **The hand.** Aim error is 2% larger for each 1 m/s of wind (the drill's number).
+- **The pull** is chosen for the wind (far down the field, hanging no longer than the team needs to run under
+  it, not carried off to the side) and flown in it.
+- **How strong the wind is to the disc.** The disc model is slowed more by the air than a real disc, so wind
+  moves it more: a full throw of 57 m in still air goes 24 m into 15 mph and 84 m with it. A real pull loses
+  about a third into 15 mph. The game's disc therefore feels 60% of the wind that is set (35 m into 15 mph, 73 m
+  with it; `node tools/windrange.mjs`). A calibration of the flight, not a rule of play; mine, to be checked (Q24).
+- Not changed: running, catching, the marker. No wind setting on the drill pages yet.
 
-"i also want to workshop dump sets for 2v2 and 3v3 with vert and ho handler sets". A small-sided version of the set
-workshop: the thrower and one or two handlers, each with a defender, the count running, and the reset to get off.
-Handler sets as presets (a vertical one: the dump behind, the second handler upfield of it; a horizontal one:
-handlers level either side) with the same named, draggable cuts as the set workshop. Steps written when it starts.
+Steps:
+- [x] `src/game/wind.js` (the wind, the tables by wind along a throw, the gust); `game.js` `cfg.wind`, `setWind`,
+      counts by whether the offense is going with the wind, into it or across it.
+- [x] `throwing.js`: the rating (tables, gusts, aim), the aim at release, the gust in the flight. `pull.js`.
+- [x] Still-air games unchanged to the digit when wind went in (no new random draws in still air).
+- [x] The page: wind and direction under Weather, the arrow, the numbers by wind direction.
+      `tools/game.mjs wind=15 winddir=0` (`gust=0` for a steady wind), `tools/windrange.mjs`.
+- [x] Measured: 8, 15 and 22 mph along the field, 15 across, 15 with rain, and a team that weighs long throws
+      (G4h) against one that does not.
+- [x] Baselines; drill untouched; browser check; docs; release.
+- [ ] **Checkpoint with Jason.**
+
+**What came out (60 games a row along the field, 40 otherwise; `docs/TESTING.md`):**
+- Wind costs goals: 34.8% of possessions scored in still air, 30.4% at 8 mph, 32.3% at 15, 30.4% at 22,
+  29.6% in a 15 mph crosswind. Points take 11.1, 11.1, 12.8 and 13.1 throws (9.1 in still air).
+  Long throws nearly vanish for teams that throw only when sure: 2.7% of throws in still air, 0.4% at 15 mph,
+  0.1% at 22.
+- **Going with the wind is better from 15 mph up, and worse in a light wind.** Possessions scored with it / into it: 27% / 33% at
+  8 mph, 35% / 30% at 15, 35% / 26% at 22. In a light wind the model has it the wrong way round from what is
+  usually said. Why: a pass thrown with the wind has less air over it, drops sooner, and is caught or lost low;
+  such passes are completed 78% against a rating of 86%, passes into the wind 82% against 87%. The
+  thrower does not see that difference. Gusts are not the cause (the same with gusts off).
+- **The team that weighs long throws against its short game wins in wind**: 56 of 80 games at 15 mph (30–10 and
+  26–14), 30 of 40 at 22 mph, against the same team throwing only when sure. It does it downwind: going with a
+  15 mph wind it throws 2.0 passes a possession, about one in eight of them 30 m or longer (half completed),
+  and scores 41% of possessions against the other team's 37%; at 22 mph it completes 60% of its passes with the
+  wind and still scores as often as the careful team there (33%). Into the wind it also scores more (37% / 40%
+  against 29% / 32% at 15 mph; 34% against 20% at 22): the other team starts further back after a long throw that
+  failed. Nobody told it to huck downwind.
+- Rain and a 15 mph wind together (run before the handler change of G4j): 22 throws and 4.2 turnovers a point,
+  nearly three minutes a point, 19% of possessions scored; 23% with the wind, 14% into it.
+- Pulls: into 15 mph they land 26–37 m from the pulling team's line, with it 55–64 m (the target is the far
+  goal line); across it they drift but mostly stay in.
+
+**Weak spots (G4i):**
+- The light-wind result above (downwind worse than upwind at 8 mph). The thrower's rating does not
+  know that a downwind pass drops sooner; a thrower who did would float it more or throw fewer of them. Asked (Q24).
+- The "60% of the wind" is one number set from one fact (a pull's length into 15 mph). If it is wrong, every
+  wind setting is stronger or weaker than its label.
+- Throwers are rated 3–8 points higher than they complete, as in still air; a little worse downwind.
+- Nobody changes what they do for wind except through the ratings: no upwind zone, no choice of which end to
+  take, the marker and the cutters play the same. Wind is not on the drill pages.
+- Changing the wind on the page stops the game for 2–3 seconds while the throws are worked out again.
+
+### G4j. The handler workshop: dump sets, 2-on-2 and 3-on-3 (Jason, 2026-12-24). Built 2026-12-24, waiting on Jason's checkpoint
+
+Jason: "i also want to workshop dump sets for 2v2 and 3v3 with vert and ho handler sets".
+
+Built as a mode of the set workshop (`set.html`), so the same sets, cards, draggable spots and saved sets serve:
+- **On the field**: all seven (as before), 3 on 3 (the thrower and the set's first two handler positions, each with
+  a defender), or 2 on 2 (the first handler position). Nobody downfield. A possession is then one reset: it ends
+  when a pass is caught, or lost.
+- **The count starts at** 0, 2, 4, 5 or 6 (for any size).
+- **The handler sets**: the vertical stack's reset (behind, on the open side: up the line, then back); the
+  horizontal stack's two handlers (either side of the disc: up the line / back, and swing / up the line); and a
+  new preset, **Vertical stack, three handlers** (the reset, and a second handler level with the disc on the break
+  side for the swing; four in the stack), also offered in the game.
+- **The thrower takes an open reset from stall N** (a set option, off unless set): from that count a reset rated
+  open is thrown without weighing it against keeping the disc.
+- Numbers: resets caught, the count they were let go at, how many at 8 or later, where the disc went (upfield,
+  across to the break side, to the open side, straight back), yards upfield and across.
+
+Steps:
+- [x] `setdrill.js`: `drill.small`, `drill.count`, players off the field, the rep ending on the first catch, the
+      counts. `game.js` `setAt`: a position nobody takes stays empty.
+- [x] `playbook.js`: the three-handler vertical preset; `thrower.reset`. `throwing.js` `takesReset`.
+- [x] The page (two selects, the reset option, the rows, the log line); `tools/setdrill.mjs on= count= reset=`.
+- [x] Found with it and fixed: a throw to a handler was led past the spot where their cut ends (see below).
+- [x] Baselines re-run (the fix moves games); drill untouched; browser check; docs; release.
+- [ ] **Checkpoint with Jason.**
+
+**What came out (300 resets a row, the count from 5, disc in the middle; `docs/TESTING.md`):**
+- Caught: vertical 2 on 2 97%; horizontal 2 on 2 89%; horizontal 3 on 3 86%; three-handler vertical 3 on 3 84%.
+  No stalls. What goes wrong is the reset's defender getting to it (20–30 in 300) and drops (10–20).
+- **They are thrown late: at stall 7.9–8.2 on average.** Taking "an open reset from stall 6" changes almost
+  nothing, because before 8 the reset is not rated open: the thrower wants 75% until stall 6 (less after), and
+  a covered handler 5–10 m away is rated under that until the cut has won a step.
+- **Almost every reset goes to the open side** (the up-the-line cut, 77–87% of throws). The break-side handler in
+  the horizontal set was not thrown to once in 300; in the three-handler vertical 35 times, half completed.
+  The swing to a handler level with the disc is an around break past the marker, and it is rated low.
+- From the open sideline the picture changes: 95% caught, 232 of 285 straight back and 45 across the field.
+  From the break sideline 80%.
+- The fix: with the thrower told to take the reset from 6, a quarter of the horizontal set's dumps were thrown
+  away (67 of 300): the throw was led 5 m past the spot where the handler's back cut ends, while the handler
+  was already slowing to stop there. A throw to a handler is now led no further than the end of their cut.
+  One thrown away in 300 after. In full games this moved the horizontal stack most (it has three handlers):
+  46.5% of possessions scored, from 41.9%; the vertical default 34.8%, from 35.1%.
+- Also found: an out-of-bounds catch in the set workshop was counted twice (as a turnover and as a goal). Fixed;
+  the 300-possession row moved from 35% to 34% goals.
+
+**Weak spots (G4j):**
+- The reset comes at 8, later than teams that look for the dump at 5 or 6. What would make it earlier is the
+  thrower's judgment (how good a reset has to look, and when it is preferred to waiting), not the handlers.
+  Asked (Q25).
+- The break-side handler is nearly unused. Either the swing is rated too low past the marker, or the handlers'
+  spots and cuts in the presets are not what a real set uses (a deeper swing spot would be an easier throw).
+  This is what the workshop is for: the spots can be dragged. Asked (Q26).
+- The same end-of-cut lead applies to handlers only. Downfield under cuts also end at a spot, and are still led
+  along the run; changing that moves every baseline and was left alone.
+- The handlers' defenders play the same person-to-person stance as everyone else; there is no "front the
+  up-line" or "take away the swing" choice yet (the defensive stage, G5).
+
 
 ### G5. Defensive sets and marks workshop
 - [ ] Marking plans that go by where the break threat is as well as by the stall count, with teammates calling the
@@ -722,6 +834,21 @@ handlers level either side) with the same named, draggable cuts as the set works
 
 ## Lessons (game)
 
+- Before adding a new condition (wind), measure the range of the thing it acts on in the borrowed model. The disc
+  model's full throw lost 58% into 15 mph; games built on that looked plausible but every wind was half again too
+  strong. One table (`tools/windrange.mjs`) showed it in a minute.
+- A chooser that scores candidates on a raw distance will pick a throw blown sideways or backwards. The pull's
+  "range" was a length, not distance down the field; into a 22 mph wind the best pull went 80 m off to the side.
+- Split a new statistic by the condition (with the wind / into it) and put the thrower's rating next to the
+  result from the start: the surprise (downwind worse) and its cause (rating the same, result not) were both in
+  the first table.
+- A small-sided drill finds faults the full game hides. The dump led past the end of its cut happened in games
+  too, but rarely enough (a handful of resets a game, most thrown at stall 8) to pass for noise; with only
+  handlers on the field it was a quarter of the reps. When a new workshop shows an ugly number, print the throws
+  behind it before tuning anything.
+- A page that extends another (`SetDrill` on `Game`) inherits its bookkeeping: an override that calls `super` and then
+  checks a phase can count the same event twice (the out-of-bounds catch counted as a goal). Check the count of
+  reps before and after `super`.
 - When a new kind of throw is "rare", find out which term of the estimate decides it before adding room for it.
   Giving long inside-outs three times the curve changed nothing: printing the straight and curved ratings side
   by side for each one showed the defenders' share was the same for both (the receiver's own defender, at the

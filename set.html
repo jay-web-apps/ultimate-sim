@@ -55,7 +55,8 @@
         the disc. Each position has a place to stand and a list of options in order: the cut it would like to make, then its
         counters. Press <b>Edit the set</b> to see the positions on the field: drag a position to move where it stands, choose
         one to see its options, and drag an option's spot. Save a set under a name and either team can run it in
-        <a href="game.html">the game</a>.</p>
+        <a href="game.html">the game</a>. For the handlers on their own, set <b>On the field</b> to 3 on 3 or 2 on 2 and start the
+        count late: each possession is then one reset (the dump), with the numbers for when it was thrown and where it went.</p>
 
       <details open>
         <summary>The set</summary>
@@ -70,6 +71,7 @@
         <div class="grid">
           <label>The next cut starts after <select id="fNext"><option value="1">1.0 s</option><option value="1.4">1.4 s</option><option value="1.7">1.7 s</option><option value="2">2.0 s</option><option value="2.5">2.5 s</option><option value="3">3.0 s</option></select></label>
           <label>Cutting at once, at most <select id="fMost"><option>1</option><option>2</option><option>3</option></select></label>
+          <label title="From this stall count the thrower takes a reset to a handler as soon as one is open, without weighing it against keeping the disc. Without it, a pass backward is taken only when it is worth more than holding on, which is late in the count.">The thrower takes an open reset <select id="fReset"><option value="">when it beats holding on</option><option value="4">from stall 4</option><option value="5">from stall 5</option><option value="6">from stall 6</option><option value="7">from stall 7</option></select></label>
         </div>
         <div class="checks">
           <label><input type="checkbox" id="fCounters" /> Counter cuts</label>
@@ -92,6 +94,8 @@
         <div class="grid">
           <label>The disc starts <select id="out"><option value="60">60 yd from the goal line</option><option value="45">45 yd from the goal line</option><option value="30">30 yd from the goal line</option><option value="15">15 yd from the goal line</option></select></label>
           <label>and <select id="across"><option value="-1">on the break sideline</option><option value="-0.5">toward the break side</option><option value="0">in the middle</option><option value="0.5">toward the open side</option><option value="1">on the open sideline</option></select></label>
+          <label title="The handler workshop: only the thrower and the first one or two handler positions of the set, each with a defender. A possession is then one reset: it ends when a pass is caught, or lost.">On the field <select id="small"><option value="0">All seven</option><option value="3">Thrower and two handlers (3 on 3)</option><option value="2">Thrower and one handler (2 on 2)</option></select></label>
+          <label title="The marker is taken to have counted this far when the possession starts. A reset is usually looked for late in the count.">The count starts at <select id="count0"><option>0</option><option>2</option><option>4</option><option>5</option><option>6</option></select></label>
           <label>Force <select id="force"></select></label>
           <label>Covering <select id="stance"></select></label>
           <label>The mark <select id="mark"></select></label>
@@ -137,6 +141,11 @@
             everyone else to whichever is nearest. So "Stack 3" is a place in the formation, not one player.</li>
           <li>Places are measured from the disc, or (stacks and lanes) from the middle of the field. They move with the disc.</li>
           <li>A possession here ends with a goal, a turnover, or after 45 seconds. The defense is person to person.</li>
+          <li>The handler workshop (3 on 3, 2 on 2): the thrower and the set's first two, or first, handler positions, each
+            with a defender; nobody downfield. A possession ends when a pass is caught or lost. A handler starts cutting when
+            the count reaches the number on their card ("Goes: from stall"). The thrower takes a pass backward only when it is
+            worth more than holding on, which is late in the count, unless the set says to take an open reset from a stall
+            count. A throw to a handler is not led past the spot where their cut ends.</li>
           <li>Throwers and markers are as in the game: see <a href="break.html">break the mark</a>.</li>
         </ul>
       </details>
