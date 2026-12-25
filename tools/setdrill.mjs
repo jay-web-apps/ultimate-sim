@@ -3,7 +3,8 @@
 //   counters=0   go=1              counter cuts off; throw-and-go on
 //   out=45       across=0          the disc's start: yards from the goal line attacked; -1 break sideline .. 1 open sideline
 //   stance= force= mark=           the defense (as tools/game.mjs)
-//   reset=6                        the thrower takes an open reset from this stall count
+//   shots=sure                     long throws not weighed against the short game
+//   reset=off|6                    the stall count from which the thrower turns to the dump (the presets say 4)
 //   on=2|3       count=6           the handler workshop: only the thrower and one or two handlers, each covered; the stall count at the start
 import { tableFor } from '../src/core/flight.js';
 import { runSetReps, defaultSetDrillConfig } from '../src/game/setdrill.js';
@@ -20,9 +21,10 @@ if (opt.counters != null || opt.go != null || opt.reset != null) {
   const set = JSON.parse(JSON.stringify(OFFENSE_SETS[cfg.teams[0].offense.set]));
   if (opt.counters != null) set.flow.counters = opt.counters !== '0';
   if (opt.go === '1') set.thrower.go = { ...GO.to };
-  if (opt.reset != null) set.thrower.reset = Number(opt.reset);
+  if (opt.reset != null) set.thrower.reset = opt.reset === 'off' ? null : Number(opt.reset);
   cfg.teams[0].offense.custom = set;
 }
+if (opt.shots) cfg.teams[0].offense.shots = opt.shots; // sure = long throws only when good enough on their own
 for (const k of ['stance', 'force', 'mark']) if (opt[k]) cfg.teams[1].defense[k] = opt[k];
 if (opt.out) cfg.drill.out = Number(opt.out);
 if (opt.across) cfg.drill.across = Number(opt.across);

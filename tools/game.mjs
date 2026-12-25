@@ -7,7 +7,9 @@
 //   markskill=0.5  break=0.5     both teams' marking and mark-breaking skill, 0..1 (or with 0 / 1)
 //   set=vertical|horizontal|side    both teams' offensive set (or set0= / set1=)
 //   counters=0   go=1           counter cuts off; throw-and-go on (both teams)
-//   shots=chain                 long throws weighed against the team's short game (or shots0= / shots1=)
+//   shots=sure                  long throws only when good enough on their own, not weighed against the short game (or shots0= / shots1=)
+//   reset=off|6                 the stall count from which the thrower turns to the dump (the presets say 4; or reset0= / reset1=)
+//   pull=vgood|elite            the puller (or pull0= / pull1=; default good)
 //   swap=1                      team 1 receives the first pull in every other game (for comparing two unlike teams)
 //   opts=1                      print how often each position's options were used
 //   play=example|<file.json>    both teams run this set play off the pull and off a turnover (or play0= / play1=)
@@ -51,6 +53,7 @@ const wins = [0, 0];
 const long = { io: [0, 0], around: [0, 0], curvedIO: [0, 0], curved: [0, 0] };
 const short = [0, 1].map(() => ({ n: 0, c: 0, gain: 0 }));
 const byWind = [0, 1].map(() => ({}));
+const resets = {};
 
 for (let g = 0; g < games; g++) {
   const cfg = defaultGameConfig();
@@ -71,12 +74,15 @@ for (let g = 0; g < games; g++) {
   for (const i of [0, 1]) {
     const name = opt[`set${i}`] || opt.set || 'vertical';
     cfg.teams[i].offense.set = name;
-    cfg.teams[i].offense.shots = opt[`shots${i}`] || opt.shots || 'sure';
-    if (opt.counters != null || opt.go != null) {
+    cfg.teams[i].offense.shots = opt[`shots${i}`] || opt.shots || cfg.teams[i].offense.shots;
+    cfg.teams[i].skills.pull = opt[`pull${i}`] || opt.pull || cfg.teams[i].skills.pull;
+    const reset = opt[`reset${i}`] ?? opt.reset;
+    if (opt.counters != null || opt.go != null || reset != null) {
       // the preset with a switch changed: handed over whole, as the workshop does
       const set = JSON.parse(JSON.stringify(OFFENSE_SETS[name]));
       if (opt.counters != null) set.flow.counters = opt.counters !== '0';
       if (opt.go === '1') set.thrower.go = { ...GO.to };
+      if (reset != null) set.thrower.reset = reset === 'off' ? null : Number(reset);
       cfg.teams[i].offense.custom = set;
     }
     const read = (name) => (!name ? null : PLAYS[name] ? JSON.parse(JSON.stringify(PLAYS[name])) : JSON.parse(readFileSync(name, 'utf8')));
@@ -126,6 +132,7 @@ for (let g = 0; g < games; g++) {
     tot[i].curvedIOC = (tot[i].curvedIOC || 0) + s.curvedIOCompletions;
     for (const k of Object.keys(long)) for (const j of [0, 1]) long[k][j] += s.long[k][j];
     for (const k of ['chain', 'chainCompletions', 'chainHucks']) tot[i][k] = (tot[i][k] || 0) + s[k];
+    for (const [k, v] of Object.entries(s.resets)) resets[k] = (resets[k] || 0) + v;
     for (const k of ['n', 'c', 'gain']) short[i][k] += G.short[i][k];
     for (const [side, c] of Object.entries(s.byWind)) for (const [k, v] of Object.entries(c)) ((byWind[i][side] ??= {})[k] = (byWind[i][side][k] || 0) + v);
     for (const [k, v] of Object.entries(s.turnovers)) tot[i].turnovers[k] = (tot[i].turnovers[k] || 0) + v;
@@ -178,6 +185,7 @@ if (opt.wind) {
   }
 }
 if (both('chain')) console.log(`taken on the sums ${[0, 1].map((i) => `${tot[i].chainCompletions}/${tot[i].chain} (${pct(tot[i].chainCompletions, tot[i].chain)}), ${tot[i].chainHucks} of them 30 m+`).join('  |  ')}`);
+if (resets.n) console.log(`resets           ${pct(resets.c, resets.n)} (${resets.c}/${resets.n}) of throws to a handler, ${pct(resets.n, tot[0].throws + tot[1].throws)} of throws, at stall ${(resets.stall / resets.n).toFixed(1)} on average, rated ${pct(resets.rated, resets.n)}; taken by the set's count rule ${resets.ruleC}/${resets.rule} (${pct(resets.ruleC, resets.rule)})`);
 console.log(`speed            ${(wall / steps).toFixed(3)} ms a step (worst ${slowest.toFixed(1)}), ${(simTime / (wall / 1000)).toFixed(0)}x real time`);
 console.log(`counter cuts     ${counters} (${(counters / points).toFixed(1)} a point)`);
 if (plays.run) console.log(`set plays        run ${plays.run} (${(plays.run / points).toFixed(1)} a point), lined up in time ${pct(plays.set, plays.run)}; passes on the play ${plays.completions}/${plays.throws} (${pct(plays.completions, plays.throws)}), goals off it ${plays.goals}, turnovers on it ${plays.turnovers}`);

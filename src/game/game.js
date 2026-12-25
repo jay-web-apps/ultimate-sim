@@ -18,7 +18,7 @@ import { assignRoles, offenseTick, startGo } from './offense.js';
 import { setOf, formation } from './playbook.js';
 import { defenseTick, coverSpot } from './defense.js';
 import { markSpot, markCone, showFor, markNow, stepOf, pivotSpeedOf, markReactOf, readFakeOf, NEUTRAL, UNSET_WIN, ANTICIPATE } from './mark.js';
-import { makePull } from './pull.js';
+import { makePull, pullSpeed } from './pull.js';
 import { windVector, windTables, WIND_AIM } from './wind.js';
 import { MAN_STANCES, fillTeam } from './sets.js';
 import { bestOption, accepts, takesReset, release, holdValue } from './throwing.js';
@@ -33,6 +33,7 @@ const HIST = 12; // steps of each player's past kept for defenders' delayed view
 const DWELL = 0.12; // the thrower holds the disc where they have lined it up at least this long before moving it, s
 const OFF_PIVOT = 1; // a throw this soon after the disc changed sides came off a pivot, s
 const LINE_WAIT = 10; // a disc on the ground is picked up after this long even if the team's play is not lined up, s
+const PULL_DEEP = 2; // a pull is aimed this far into the receiving team's end zone, m (one that cannot reach lands where the arm puts it)
 const CATCH_WAIT = 3; // and a caught pull is held this long at most for the line-up, s
 const GOAL_NEAR = 20 * YD; // a turnover this close to the goal line being attacked gets the goal-line play, m
 const LONG_BREAK = 20; // break throws this long are counted apart, m
@@ -40,7 +41,7 @@ const SHORT = 20; // a pass under this is part of a team's short game, m
 const FILLED = new WeakMap(); // a team's play as given -> cleaned up (worked out once)
 
 const windCount = () => ({ rated: 0, gain: 0, poss: 0, goals: 0, throws: 0, completions: 0, hucks: 0, huckCompletions: 0, turnovers: 0 });
-const newStats = () => ({ rated: 0, byWind: { down: windCount(), up: windCount(), cross: windCount() }, throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, curved: 0, curvedCompletions: 0, curvedIO: 0, curvedIOCompletions: 0, long: { io: [0, 0], around: [0, 0], curvedIO: [0, 0], curved: [0, 0] }, chain: 0, chainCompletions: 0, chainHucks: 0, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, plays: { run: 0, set: 0, throws: 0, completions: 0, goals: 0, turnovers: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
+const newStats = () => ({ rated: 0, byWind: { down: windCount(), up: windCount(), cross: windCount() }, throws: 0, completions: 0, hucks: 0, huckCompletions: 0, goals: 0, possessions: 0, breaks: { io: 0, around: 0 }, breakCompletions: { io: 0, around: 0 }, curved: 0, curvedCompletions: 0, curvedIO: 0, curvedIOCompletions: 0, long: { io: [0, 0], around: [0, 0], curvedIO: [0, 0], curved: [0, 0] }, chain: 0, chainCompletions: 0, chainHucks: 0, resets: { n: 0, c: 0, stall: 0, rated: 0, rule: 0, ruleC: 0 }, pivots: 0, pivotThrows: 0, pivotCompletions: 0, counters: 0, opts: {}, plays: { run: 0, set: 0, throws: 0, completions: 0, goals: 0, turnovers: 0 }, turnovers: { block: 0, markBlock: 0, drop: 0, throwaway: 0, out: 0, stall: 0 } });
 
 export class Game {
   constructor(cfg, tables) {
@@ -118,6 +119,7 @@ export class Game {
       const sk = this.cfg.teams[p.team].skills;
       p.A.mark = sk.mark;
       p.th.brk = sk.brk;
+      p.th.pull = pullSpeed(sk.pull);
       p.handler = p.n <= setOf(this, p.team).handlers; // the set says how many handlers a team has
     }
   }
@@ -338,7 +340,7 @@ export class Game {
     const rec = this.offense;
     const d = this.dir[rec];
     const own = d > 0 ? EZ : L - EZ;
-    const out = makePull(this, p, W / 2 + this.rng.gauss() * 3, own + d * 6);
+    const out = makePull(this, p, W / 2 + this.rng.gauss() * 3, own - d * PULL_DEEP);
     const land = out.samples[out.samples.length - 1];
     const inb = inBounds(land.x, land.y);
     let catcher = null;
@@ -684,7 +686,10 @@ export class Game {
     // a play's look: throw to that player or hold; or its throw for a set time
     const call = playCall(this, h);
     this.throwOnlyTo = call ? call.only : null;
-    const { best, look, chance, shot, dump } = bestOption(this);
+    const { best, look: ahead, chance, shot, dump, dumpLook } = bestOption(this);
+    // from the set's count the thrower turns to the dump (a play's look comes first)
+    const resetAt = this.resetFrom(h.team);
+    const look = dumpLook && !call && resetAt != null && this.stall >= resetAt ? dumpLook : ahead;
     this.lastBest = best;
     // the look is covered, as the thrower judges it: on to the play's next look (from the next step)
     if (call && call.skip && lookFaded(this.run, call.k, this.t - this.run.t0, chance)) {
@@ -701,7 +706,7 @@ export class Game {
     }
     if (pick) {
       // the throw: pivot to its release point and let go
-      this.pending = { ...pick, from: h.id, decidedAt: this.t, stall: this.stall, look: call ? call.k : null, chain: pick === shot && pick !== best };
+      this.pending = { ...pick, from: h.id, decidedAt: this.t, stall: this.stall, look: call ? call.k : null, chain: pick === shot && pick !== best, dumped: pick === dump && pick !== best && pick !== shot };
       this.releaseAt = this.t + pick.tRel;
       this.setShow({ ux: pick.hx, uy: pick.hy, side: pick.side }, true); // the line it leaves on (a curved throw's is wider)
     } else {
@@ -738,6 +743,13 @@ export class Game {
       st.chain++;
       if (huck) st.chainHucks++;
     } else if (o.d < SHORT) this.short[h.team].n++;
+    // a throw to a handler (a reset), and whether it was taken by the set's "from this count" rule
+    if (r.role === 'reset') {
+      st.resets.n++;
+      st.resets.stall += o.stall;
+      st.resets.rated += o.p;
+      if (o.dumped) st.resets.rule++;
+    }
     const piv = this.t - this.lastSwitch < OFF_PIVOT; // the disc changed sides just before
     if (piv) st.pivotThrows++;
     // thrown while the team's play is on (and which of its looks, if one)
@@ -747,7 +759,7 @@ export class Game {
     // for drawing the follow-through: who let it go, from where, which way
     this.threw = { id: h.id, t: this.t, piv: this.piv ? { ...this.piv } : { x: 0, y: 0 }, ux: o.hx, uy: o.hy };
     this.pivFor = null;
-    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, bend: o.bend ? Math.round((Math.abs(out && out.bend != null ? out.bend : o.bend) * 180) / Math.PI) : 0, side: o.side, chain: !!o.chain, piv, switches: this.switches, held: this.t - this.heldSince, at: this.t, ang: Math.round((Math.atan2(-(o.Cx - h.x) * this.openX(h.team), this.dir[h.team] * (o.Cy - h.y)) * 180) / Math.PI), x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.oc.state === 'cut' ? r.oc.kind : r.role === 'stack' ? r.oc.state : r.role, key: r.oc.state === 'cut' ? r.oc.key : null, play: !!run, look: run ? (o.look ?? null) : null };
+    this.lastThrow = { from: h.id, to: r.id, d: o.d, p: o.p, huck, brk: o.brk, bend: o.bend ? Math.round((Math.abs(out && out.bend != null ? out.bend : o.bend) * 180) / Math.PI) : 0, side: o.side, chain: !!o.chain, reset: r.role === 'reset', dumped: !!o.dumped, piv, switches: this.switches, held: this.t - this.heldSince, at: this.t, ang: Math.round((Math.atan2(-(o.Cx - h.x) * this.openX(h.team), this.dir[h.team] * (o.Cy - h.y)) * 180) / Math.PI), x0: h.x, y0: h.y, stall: o.stall, lead: o.L, what: r.oc.state === 'cut' ? r.oc.kind : r.role === 'stack' ? r.oc.state : r.role, key: r.oc.state === 'cut' ? r.oc.key : null, play: !!run, look: run ? (o.look ?? null) : null };
     if (this.lastThrow.key && st.opts[this.lastThrow.key]) st.opts[this.lastThrow.key][1]++;
     if (!out || out.blocked) return this.turnover('block', { x: h.x, y: h.y }, out ? out.blocked : null, 'mark');
     const rng = this.rng;
@@ -810,6 +822,8 @@ export class Game {
       this.short[p.team].gain += this.dir[p.team] * (s.y - T.y0);
     }
     if (T.piv) st.pivotCompletions++;
+    if (T.reset) st.resets.c++;
+    if (T.dumped) st.resets.ruleC++;
     if (T.key && st.opts[T.key]) st.opts[T.key][2]++;
     if (T.play) st.plays.completions++;
     const from = this.players[T.from];

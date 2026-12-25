@@ -35,6 +35,12 @@ export function defaultBreakConfig() {
 }
 
 export class BreakDrill extends Game {
+  // The drill's thrower goes by "takes" (a pass rated at least that likely), not by a team's way with long throws.
+  setTeams(teams) {
+    super.setTeams(teams);
+    for (const t of this.cfg.teams) t.offense.shots = 'sure';
+  }
+
   teamPlayers(team) {
     return super.teamPlayers(team).filter((p) => !p.off);
   }

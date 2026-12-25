@@ -25,15 +25,17 @@ export function defaultTeam(name) {
     name,
     // set: a preset's name (playbook.js). custom: a whole set from the workshop, used instead when present.
     // go: throw-and-go switched on for a set that doesn't have it.
-    // shots: 'sure' = a throw is taken when it is good enough on its own; 'chain' = a long throw is also taken
-    // when it beats the team's chance of making the same ground by short passes (throwing.js).
+    // shots: 'chain' (the default since 2026-12-24, Jason) = a long throw is also taken when it beats the team's
+    // chance of making the same ground by short passes (throwing.js); 'sure' = a throw is taken only when it is
+    // good enough on its own.
     // plays: set plays (plays.js) to run off a dead disc, each a play or null: off the pull, off a turnover,
     // and off a turnover near the goal line being attacked. playPicks: the game page's names for them.
-    offense: { set: 'vertical', custom: null, go: false, shots: 'sure', plays: { pull: null, turnover: null, goal: null }, playPicks: { pull: '', turnover: '', goal: '' } },
+    offense: { set: 'vertical', custom: null, go: false, shots: 'chain', plays: { pull: null, turnover: null, goal: null }, playPicks: { pull: '', turnover: '', goal: '' } },
     // mark: where the marker stands. markPlan: later stages, [{from: stall count, mark}] in order.
     defense: { type: 'man', force: 'forehand', stance: 'level', mark: 'balanced', markPlan: [] },
     // 0..1, 0.5 = average. Every player on the team for now (per player later).
-    skills: { mark: 0.5, brk: 0.5 },
+    // pull: the team's puller, 'good' | 'vgood' | 'elite' (pull.js PULLERS).
+    skills: { mark: 0.5, brk: 0.5, pull: 'good' },
   };
 }
 

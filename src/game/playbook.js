@@ -27,12 +27,16 @@ export const CUTS = {
 // `to`: metres downfield of where the throw is going, and to the thrower's side of it.
 export const GO = { label: 'Throw and go', hold: 3, maxThrow: 18, to: { fwd: 7, side: 4 } };
 
+// Jason (2026-12-24): when the thrower turns to the dump "depends on the set, but often looking at stall 4".
+// The vertical and side stacks say 4 (thrower.reset; null = only when a reset beats holding on), and their handlers start their cut then.
+const RESET_AT = 4;
+
 const opt = (cut, to) => ({ cut, to: { ...CUTS[cut].to, ...to } });
 const stackUnder = (fwd) => clamp(fwd - 9, 4, 22); // an under comes about 9 m back toward the disc
 
 function verticalStack() {
   const positions = [
-    { id: 'R', name: 'Reset', handler: true, at: { fwd: -4, side: 5, from: 'disc' }, flip: true, stall: 4.5, options: [opt('upline'), opt('back')] },
+    { id: 'R', name: 'Reset', handler: true, at: { fwd: -4, side: 5, from: 'disc' }, flip: true, stall: 4, options: [opt('upline'), opt('back')] },
   ];
   for (let i = 0; i < 5; i++) {
     const fwd = (10 + 3 * i) * YD;
@@ -45,7 +49,7 @@ function verticalStack() {
       clear: { side: -3.5, from: 'mid' }, // out on the break side of the stack, then back in
     });
   }
-  return { label: 'Vertical stack', handlers: 2, pull: 0.35, flow: { next: 1.7, most: 2, counters: true }, thrower: { looks: [], go: null }, positions };
+  return { label: 'Vertical stack', handlers: 2, pull: 0.35, flow: { next: 1.7, most: 2, counters: true }, thrower: { looks: [], go: null, reset: RESET_AT }, positions };
 }
 
 function horizontalStack() {
@@ -61,12 +65,14 @@ function horizontalStack() {
     const deep = opt('deep', { side, from: 'mid' });
     positions.push({ id: `C${i + 1}`, name: `Cutter ${i + 1}${i === 0 ? ' (break side)' : i === 3 ? ' (open side)' : ''}`, at: { fwd: 14, side, from: 'mid' }, turn: turns[i], options: inside ? [under, deep] : [deep, under] });
   });
-  return { label: 'Horizontal stack', handlers: 3, pull: 0, flow: { next: 1.4, most: 2, counters: true }, thrower: { looks: [], go: null }, positions };
+  // (no count for turning to the reset here: this set's two handlers are at work from stall 3.5 and are thrown to
+  // as part of its flow; with the count at 4 the thrower forces passes to them mid-cut and the set scores far less)
+  return { label: 'Horizontal stack', handlers: 3, pull: 0, flow: { next: 1.4, most: 2, counters: true }, thrower: { looks: [], go: null, reset: null }, positions };
 }
 
 function sideStack() {
   const positions = [
-    { id: 'R', name: 'Reset', handler: true, at: { fwd: -4, side: 5, from: 'disc' }, flip: true, stall: 4.5, options: [opt('upline'), opt('back')] },
+    { id: 'R', name: 'Reset', handler: true, at: { fwd: -4, side: 5, from: 'disc' }, flip: true, stall: 4, options: [opt('upline'), opt('back')] },
     { id: 'I', name: 'Isolated cutter', at: { fwd: 14, side: 3, from: 'mid' }, turn: 1, options: [opt('under', { fwd: 5, side: 7 }), opt('deep', { side: 5 })] },
   ];
   for (let i = 0; i < 4; i++) {
@@ -79,7 +85,7 @@ function sideStack() {
       options: [opt('under', { fwd: stackUnder(fwd) + 2, side: 6 }), opt('deep', { side: 4 })],
     });
   }
-  return { label: 'Side stack', handlers: 2, pull: 0, flow: { next: 1.9, most: 2, counters: true }, thrower: { looks: [], go: null }, positions };
+  return { label: 'Side stack', handlers: 2, pull: 0, flow: { next: 1.9, most: 2, counters: true }, thrower: { looks: [], go: null, reset: RESET_AT }, positions };
 }
 
 // A vertical stack with three handlers: the reset behind on the open side, a
@@ -88,7 +94,7 @@ function verticalThree() {
   const v = verticalStack();
   const positions = [
     v.positions[0],
-    { id: 'HB', name: 'Handler, break side', handler: true, at: { fwd: -1, side: -10, from: 'disc' }, stall: 4.5, options: [opt('swing', { fwd: -1, side: -14 }), opt('upline', { fwd: 8, side: -6 })] },
+    { id: 'HB', name: 'Handler, break side', handler: true, at: { fwd: -1, side: -10, from: 'disc' }, stall: 4, options: [opt('swing', { fwd: -1, side: -14 }), opt('upline', { fwd: 8, side: -6 })] },
     ...v.positions.slice(2).map((p, i) => ({ ...p, id: `S${i + 1}`, name: i === 0 ? 'Stack 1 (front)' : i === 3 ? 'Stack 4 (back)' : `Stack ${i + 1}`, turn: 4 - i })),
   ];
   return { ...v, label: 'Vertical stack, three handlers', handlers: 3, positions };

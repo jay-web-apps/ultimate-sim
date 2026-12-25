@@ -6,6 +6,7 @@ import { OFFENSE_SETS, MAN_STANCES, FORCES, SKILL_LEVELS, defaultGameConfig, fil
 import { BOOK_KEY, fillSet } from '../game/playbook.js';
 import { PLAYS, PLAY_KEY, fillPlay } from '../game/plays.js';
 import { MARK_STANCES } from '../game/mark.js';
+import { PULLERS } from '../game/pull.js';
 import { GameRenderer } from './render.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,12 +15,14 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // ---- settings ----------------------------------------------------------------
 const base = defaultGameConfig();
-let S = { teams: base.teams, gameTo: base.gameTo, start: base.start, field: 'dry', wind: { mph: 0, dir: 0 }, seed: 1, speed: 1, view: 'auto', opts: { numbers: true, look: true, target: true, openSide: true, cone: true, pauseOnGoal: false } };
+let S = { teams: base.teams, gameTo: base.gameTo, start: base.start, field: 'dry', wind: { mph: 0, dir: 0 }, seed: 1, speed: 1, view: 'auto', rev: 2, opts: { numbers: true, look: true, target: true, openSide: true, cone: true, pauseOnGoal: false } };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved && saved.teams && saved.teams.length === 2) {
     S = { ...S, ...saved, opts: { ...S.opts, ...(saved.opts || {}) } };
     S.teams = S.teams.map(fillTeam);
+    // settings saved before weighing long throws became a team's default (2026-12-24) move to it, once
+    if (!saved.rev) for (const t of S.teams) t.offense.shots = 'chain';
   }
 } catch {
   // unreadable settings: use the defaults
@@ -75,7 +78,7 @@ for (const fs of document.querySelectorAll('.teamset')) {
   if (names.length) fs.querySelector('[data-k="set"]').insertAdjacentHTML('beforeend', `<optgroup label="From the set workshop">${names.map((n) => `<option value="saved:${esc(n)}">${esc(n)}</option>`).join('')}</optgroup>`);
   fs.querySelector('[data-k="set"]').value = t.offense.set;
   fs.querySelector('[data-k="go"]').value = t.offense.go ? '1' : '0';
-  fs.querySelector('[data-k="shots"]').value = t.offense.shots === 'chain' ? 'chain' : 'sure';
+  fs.querySelector('[data-k="shots"]').value = t.offense.shots === 'sure' ? 'sure' : 'chain';
   // settings from the version with one play and "after a pull only / and after a turnover"
   const old = t.offense.playPick;
   if (old) t.offense.playPicks = { pull: old, turnover: t.offense.playOn === 'pull' ? '' : old, goal: '' };
@@ -103,6 +106,7 @@ for (const fs of document.querySelectorAll('.teamset')) {
   const levels = Object.fromEntries(Object.entries(SKILL_LEVELS).map(([k, label]) => [k, { label }]));
   fill(fs.querySelector('[data-k="markskill"]'), levels, String(t.skills.mark));
   fill(fs.querySelector('[data-k="brk"]'), levels, String(t.skills.brk));
+  fill(fs.querySelector('[data-k="pull"]'), PULLERS, PULLERS[t.skills.pull] ? t.skills.pull : 'good');
 }
 $('start').value = S.start;
 $('footing').value = S.field === 'wet' ? 'wet' : 'dry';
@@ -136,6 +140,7 @@ function readSettings() {
     fs.querySelector('[data-k="markThen"]').disabled = !at;
     t.skills.mark = Number(fs.querySelector('[data-k="markskill"]').value) || 0.5;
     t.skills.brk = Number(fs.querySelector('[data-k="brk"]').value) || 0.5;
+    t.skills.pull = fs.querySelector('[data-k="pull"]').value;
   }
   S.start = $('start').value;
   S.field = $('footing').value;

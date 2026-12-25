@@ -609,7 +609,7 @@ $('positions').addEventListener('change', (e) => {
     const v = e.target.value;
     const turns = S.set.positions.filter((q) => q.turn != null).length;
     p.turn = v === 'turn' ? (p.turn ?? turns + 1) : null;
-    p.stall = v === 'stall' ? (p.stall ?? 4.5) : null;
+    p.stall = v === 'stall' ? (p.stall ?? 4) : null;
   } else if (a === 'whenN') {
     if (p.turn != null) p.turn = clamp(Math.round(Number(e.target.value) || 1), 1, 6);
     else p.stall = clamp(Number(e.target.value) || 0, 0, 9);

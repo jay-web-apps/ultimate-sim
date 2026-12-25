@@ -14,7 +14,9 @@ covered, plays by situation, timed throws played out in the editor; G4f the same
 with planned turns and a wet field, and the curved around break; G4g the same day: the inside-out's curve, and
 rain on the disc as well as the feet; G4h, 2026-12-24: the inside-out thrown curved by good throwers, a team
 setting that weighs long throws against the short game, the break drill's count starting at 2); G4i the same day: wind in the game; G4j: the
-handler workshop for dump sets, 2 on 2 and 3 on 3, as a mode of the set workshop); G5, defensive sets and
+handler workshop for dump sets, 2 on 2 and 3 on 3, as a mode of the set workshop; G4k: the wind's strength
+fitted to Jason's pull numbers, pullers of three levels, long throws harder into the wind and easier with it,
+the thrower turning to the dump from stall 4, weighing long throws as a team's default); G5, defensive sets and
 poachers, is next. The only change to
 this drill for any of it is a link to the game in the page title. The rest of this file is the drill.
 

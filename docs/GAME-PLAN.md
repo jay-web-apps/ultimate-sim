@@ -566,7 +566,7 @@ yet; it joins this setting when it comes (G7 as planned, or sooner if Jason want
   with average throwers, 12.5 with strong ones).
 - The break drill's marking plan by stall count mostly acts after the throw has gone (Q20).
 
-### G4h. What the inside-out's curve is for, long throws weighed against the short game, the drill's count (Jason, 2026-12-24). Built 2026-12-24, waiting on Jason's checkpoint
+### G4h. What the inside-out's curve is for, long throws weighed against the short game, the drill's count (Jason, 2026-12-24). Built 2026-12-24; checkpoint answered the same day (G4k)
 
 Jason's answers at the G4g checkpoint (in `docs/GAME-DECISIONS.md`): the inside-out's curve "helps for longer
 distance throws to the break side and for when peopl overplay the around side when marking"; weighing a long throw
@@ -642,7 +642,7 @@ are as before, so everything happens 2 later in the count: the throw comes aroun
 - With the count from 2, the old targets were set on a different timing: 84% is now the marker's best plan
   (change at 6), and the page's default plan (change at 4) gives 91%.
 
-### G4i. Wind (Jason, 2026-12-24: next, before the defensive stage). Built 2026-12-24, waiting on Jason's checkpoint
+### G4i. Wind (Jason, 2026-12-24: next, before the defensive stage). Built 2026-12-24; checkpoint answered the same day (G4k)
 
 One wind for the field: a speed (8, 15 or 22 mph) and a direction (along the field either way, across either
 way, at an angle), fixed for the game; the teams change ends after each goal, so each goes into it half the
@@ -710,7 +710,7 @@ Steps:
   take, the marker and the cutters play the same. Wind is not on the drill pages.
 - Changing the wind on the page stops the game for 2–3 seconds while the throws are worked out again.
 
-### G4j. The handler workshop: dump sets, 2-on-2 and 3-on-3 (Jason, 2026-12-24). Built 2026-12-24, waiting on Jason's checkpoint
+### G4j. The handler workshop: dump sets, 2-on-2 and 3-on-3 (Jason, 2026-12-24). Built 2026-12-24; checkpoint answered the same day (G4k)
 
 Jason: "i also want to workshop dump sets for 2v2 and 3v3 with vert and ho handler sets".
 
@@ -768,6 +768,109 @@ Steps:
 - The handlers' defenders play the same person-to-person stance as everyone else; there is no "front the
   up-line" or "take away the swing" choice yet (the defensive stage, G5).
 
+
+### G4k. After the G4h–G4j checkpoint (Jason, 2026-12-24): pulls and the wind's strength, hucks with the wind, the dump from stall 4, weighing as the default. Built 2026-12-24, waiting on Jason's checkpoint
+
+Jason: "1 good pull still gets to the endzone 70 yards from an elite puller, more like 60 from very good or 50
+from good / 2 hucks are easier to throw farther / 3 depends on the set, but often looking at stall 4 / 4 I will
+workshop it / 5 sure / 6 yes probably / 7 it is a small benefit under certain conditions".
+
+- [x] **The wind's strength, from his pull numbers** (read as into a 15 mph wind). `FELT` 0.6 → 0.25 in
+  `src/game/wind.js`; at 0.6 no release speed got a pull past 43 m into 15 mph. Wind tables are now built for the
+  whole wind along the throw, half of it and none, each way (five tables, about 2 s, for any wind), so each wind
+  speed is planned with its own tables (per whole m/s, 15 and 22 mph shared theirs).
+- [x] **A puller's level per team**: good / very good / elite (`skills.pull`, a select on the game page, `pull=` in
+  the tool). A pull has its own release speed (29 / 36 / 50 m/s, `PULLERS` in `pull.js`). Aimed 2 m into the far end
+  zone. `node tools/pulls.mjs`: into 15 mph 50 / 60 / 69 yd on average; still air, unlimited, 61 / 74 / 84 yd.
+- [x] **Hucks with the wind**: a throw's error goes with how hard it is thrown (`aimError` in `throwing.js`,
+  `effort` in `wind.js`): 1.21 into 15 mph, 0.88 with it (1.09 / 0.94 at 8 mph, 1.35 / 0.84 at 22).
+- [x] **The dump from stall 4**: `thrower.reset: 4` and handlers cutting from 4 in the vertical stack, the side
+  stack and the three-handler vertical; none in the horizontal stack. From the count the thrower's look is the
+  handler, and a reset rated 60%+ is taken.
+- [x] **Two faults in the thrower's estimate** found on the way and fixed (see results).
+- [x] **Weighing long throws is the default** (`shots: 'chain'` in `sets.js`); saved settings move once (`rev`).
+  The break drill's thrower stays on its own rule.
+- [x] **Break drill page starts with the marker changing at 6**; a saved page on the old start moves once.
+- [x] **The inside-out's curve, narrowed**: the preference only at 20 m+ or against a marker off the inside-out's
+  line.
+- [x] Checks, docs, release.
+
+**Results** (20 games unless said; `docs/TESTING.md` has the tables). The drill's `smoke` and `batch 40` are
+unchanged (87 / 90 / 83), and the break drill's tables are unchanged to the digit.
+
+- **The default game** (vertical stack; now weighing long throws, the dump from 4, a good puller): 76.3% of passes
+  completed, 6.9 throws and 1.63 turnovers a point, 31 s a point, 38.0% of possessions scored, 15% of throws 30 m+
+  (146 of 245 caught). Yesterday's default (only when sure, no count): 79.5%, 9.1 throws, 1.88, 47 s, 34.8%, 3% long.
+  Points are a third shorter.
+- **Weighing against only-when-sure, head to head (40 games):** vertical stack: the weighing team wins 31–9 (258
+  goals to 207), and 40–0 in rain. **Horizontal stack: the sure team wins 26–14 (253 to 212).** In the horizontal stack the weighing
+  team throws a quarter of its passes 30 m+ and completes 59% of them; a sure team there scores on 50% of its
+  possessions (the weighing one on 37%). So the default is right for the vertical stack and wrong for the
+  horizontal one. Not changed: Jason said yes to the default on my claim that it won everywhere, which I had
+  measured with the vertical stack only. Asked (Q27).
+- **The dump from stall 4.** First try, as planned: it cost the sure team 3 points of scoring. Throws to a handler
+  cutting back were rated about 70% and completed 44–55%, blocked by the handler's own defender, who was *ahead* of
+  the handler on the cut while the estimate assumed a defender follows behind. With that fixed (throws to handlers
+  rated 85%, completed 85%) and with no throws to a cutter still in their fake, the count makes no clear
+  difference in the vertical stack: 38.0% of possessions scored with it, 39.0% without; head to head 22–18, 238
+  goals to 237. In the **horizontal stack** it is costly even after the fixes (a sure team: 50% of possessions
+  scored without it, 32–37% with it): the thrower, turned to the handlers from 4, throws 36% of passes to them
+  (22% without) and completes 68–71% of those (85% without); up-the-line cuts are completed about half the time
+  against a rating of 77%. So the horizontal preset has no count. In the handler workshop (2 on 2, count from 2)
+  the reset still goes at stall 7.2 on average with the count at 4, 7.3 without: turning to the dump at 4 does
+  not make it open at 4.
+- **Pullers (40 games, elite against good):** the team with the elite puller wins 25–15, 242 goals to 205.
+- **The inside-out's curve** (strong throwers, by where the marker stands: on the inside-out / balanced / on the
+  around): curved 42% / 53% / 64% of inside-outs (was 27 / 38 / 55). More, not fewer, because teams now throw long
+  far more often and the preference holds for long ones: of inside-outs under 20 m 37 / 43 / 57% are curved, of
+  20 m+ 47 / 61 / 70%.
+- **Break drill:** unchanged numbers; the page now opens on the marker's best plan (84% for average against average).
+- **Workshops** (300 possessions, 45 yd out): vertical set 34% goals, 81% completion (unchanged from 34%, 83%);
+  horizontal set 44% goals, 76% completion (was 52%, 87%: it now weighs long throws; with `shots=sure` it is 52%);
+  example play 53%, 86% (was 57%, 87%).
+- **Wind at a quarter strength** (60 games each, both teams weighing; still air 38.0% of possessions scored):
+
+  | Wind along the field | Possessions scored | With the wind | Into it | Hucks with / into |
+  |---|---|---|---|---|
+  | 8 mph | 32.4% | 33.2% | 31.5% | 234/442, 236/399 |
+  | 15 mph | 29.4% | 31.3% | 27.3% | 304/557, 227/372 |
+  | 22 mph | 30.6% | 38.2% | 20.7% | 169/332, 82/161 |
+
+  Downwind is now the better end at every speed (at 60% it was the worse one at 8 mph). Teams throw long more
+  often with the wind without being told to (22% of throws at 15 mph, against 11% into it) and take 2 throws a
+  possession downwind against 3 to 4 upwind. 15 mph across: 29.6%. With rain as well: 25.4%. Two sure teams in
+  15 mph: 35.2% with the wind, 18.5% into it, 14 throws a point. The weighing team beats the sure team 34–6 at
+  15 mph and 37–3 at 22 mph (vertical stack). An elite puller against a good one at 15 mph: 27–13.
+- **Pulls** (`tools/pulls.mjs`, 60 each, yd): good 60 still, 50 into 15 mph, 67 with it; very good 72, 60, 71;
+  elite 76, 69, 72 (the aim, 73 yd, holds the long ones back; unlimited they go 61 / 74 / 84 in still air).
+
+**Weak spots (G4k):**
+- Weighing long throws loses with the horizontal stack. Either its sums are off there (a horizontal stack's
+  short game completes about 86%, better than the 82% the sums start from), or that set's deep cuts are thrown to too
+  readily. Not looked into.
+- Throws to a handler in mid-cut are still overrated when the thrower is turned to them (up the line: 77% rated,
+  about 50% completed). The defender of a handler stands downfield of them and is first to anything up the line.
+  It is why the horizontal stack has no count. Belongs with the defensive stage (how a dump is covered) and Jason's
+  own work on the handler spots.
+- The three pull speeds are fitted numbers. An elite pull's 50 m/s is not a real release speed.
+- 25% of the wind is fitted to pulls only. Whether a 15 mph wind now moves passes too little is not checked
+  against anything.
+- The reset count is "the thrower turns and takes 60%": there is no called dump (handler and thrower agreeing a
+  cut), and no rule for the thrower to turn back upfield.
+
+**Lessons (G4k):**
+- A claim that a setting "wins everywhere" has to be measured with each set before it is offered as a default. It
+  was measured with one.
+- Mirrored games (both teams the same) hide what a strategy is worth: per-possession scoring can fall while the
+  strategy wins head to head (a failed long throw leaves the other team a long field). Compare strategies head to
+  head with `swap=1`.
+- A new rule that makes the thrower do more of something is a test of the estimate for that thing. The dump rule
+  found two faults in it within an hour; break the outcome down by kind of throw (rated against completed, and who
+  blocked it) before tuning the rule.
+- A background `&` after `cd dir && var=... && cmd` backgrounds the whole chain: the next line runs in the old
+  folder without the variable. Put `cd` and assignments on their own lines.
+- Wind tables on a grid of whole m/s gave 15 and 22 mph the same tables once the wind's share dropped. Grid
+  values should follow the thing being varied.
 
 ### G5. Defensive sets and marks workshop
 - [ ] Marking plans that go by where the break threat is as well as by the stall count, with teammates calling the

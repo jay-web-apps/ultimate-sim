@@ -114,12 +114,125 @@ Sim step average 6.4 ms, worst 74 ms (2026-12-19, after the huck fit; was 10.9 /
 `set=vertical|horizontal|side` (`set0=` / `set1=`), `counters=0`, `go=1`, `opts=1` (the table of cuts, thrown to
 and completed for each position's options), `play=example|file.json` (`play0=` / `play1=`: a set play off the
 pull and off a turnover), `playon=pull` (off the pull only), `goalplay=` (`goalplay0=` / `goalplay1=`: the play off
-a turnover within 20 yd of the goal line), `field=wet` (rain), `shots=chain` (`shots0=` / `shots1=`: long throws
-weighed against the team's short game), `swap=1` (team 1 receives first in every other game), `wind=15 winddir=0`
+a turnover within 20 yd of the goal line), `field=wet` (rain), `shots=sure` (`shots0=` / `shots1=`: long throws only when good enough on their own;
+weighing them against the team's short game is the default since G4k), `reset=off|6`, `pull=vgood|elite`, `swap=1` (team 1 receives first in every other game), `wind=15 winddir=0`
 (mph; 0 = along the field, 90 = across; `gust=0` for no gusts), `rated=1` (print the thrower's average rating).
 It stops and prints `STUCK` if 45 s of game time pass with no pass, turnover or goal, and throws on a NaN position.
 Run it after any change under `src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they
 share `src/core/`): checked 2026-12-22, identical.
+
+**2026-12-24 (G4k: the wind at 25%, pullers, long throws by effort, the dump from stall 4, weighing long throws
+as the default, two fixes to the thrower's estimate).** Everything on the game side moves; the cutting drill does
+not (`smoke` identical, `batch 40` 87 / 90 / 83) and the break drill's tables are identical (`breakdrill 400`, and
+`skills=1`). New keys for `tools/game.mjs`: `shots=sure` (weighing is the default now), `reset=off|6` (`reset0=` /
+`reset1=`), `pull=vgood|elite` (`pull0=` / `pull1=`); the output has a `resets` line (throws to a handler: completed,
+share of throws, stall count, the thrower's rating, and how many were taken by the set's count). For
+`tools/setdrill.mjs`: `shots=sure`, `reset=off|6`. No game was stuck in any run below.
+
+Still air, 20 games each:
+
+| Setting | Completion | Hucks | Inside-out, around | Per point: throws, turnovers, s | Goals per possession | Was (G4j) |
+|---|---|---|---|---|---|---|
+| Default (vertical; weighing long throws, the dump from 4) | 76.3% (1214/1591) | 146/245 (15.4% of throws) | 120/163, 51/61 | 6.9, 1.63, 31 | 38.0% | 79.5%, 9.1, 1.88, 47, 34.8% |
+| shots = sure (the old way with long throws) | 80.8% (1544/1910) | 33/46 (2.4% of throws) | 125/163, 138/167 | 8.9, 1.71, 46 | 36.8% | (the row above) |
+| reset = off (no count for the dump) | 76.8% (1226/1597) | 144/239 (15.0% of throws) | 114/159, 43/56 | 6.7, 1.56, 31 | 39.0% | – |
+| set = horizontal | 74.1% (1082/1460) | 224/379 (26.0% of throws) | 138/201, 54/73 | 6.5, 1.69, 31 | 37.1% | 83.2%, 6.8, 1.15, 39, 46.5% |
+| set = horizontal, shots = sure | 86.3% (1562/1809) | 87/110 (6.1% of throws) | 117/134, 165/203 | 7.2, 0.98, 44 | 50.4% | (the row above) |
+| set = horizontal, reset = 4 (not the preset) | 73.7% (1044/1416) | 215/364 (25.7% of throws) | 139/195, 63/85 | 6.3, 1.67, 30 | 37.4% | – |
+| set = side | 74.6% (1182/1584) | 151/260 (16.4% of throws) | 198/303, 58/78 | 6.7, 1.72, 31 | 36.8% | – |
+| set = vertical3 | 74.0% (1215/1641) | 138/257 (15.7% of throws) | 137/203, 62/85 | 7.7, 2.00, 35 | 33.4% | 81.0%, 9.1, 1.73, 45, 36.6% |
+| play0 = example | 80.0% (1273/1592) | 92/156 (9.8% of throws) | 205/263, 51/68 | 7.0, 1.41, 39 | 41.6% | 82.4%, 8.1, 1.43, 49, 41.1% |
+| break = 0.8 | 75.5% (1146/1518) | 137/230 (15.2% of throws) | 123/189 (curved 62/101), 61/78 (curved 27/32) | 6.7, 1.64, 29 | 37.9% | 80.1%, 8.3, 1.67, 40, 37.5% |
+| field = wet | 73.4% (1324/1805) | 85/192 (10.6% of throws) | 134/191, 71/86 | 7.8, 2.08, 42 | 32.4% | 79.7%, 14.8, 3.01, 98, 24.9% |
+
+| Team 0 against team 1 (40 games, `swap=1`) | Games | Goals | Completion | Hucks |
+|---|---|---|---|---|
+| Weighing against sure, vertical stack (`shots1=sure`) | 31–9 | 258 to 207 | 74.0% / 79.4% | 131/253 / 42/65 |
+| Weighing against sure, horizontal stack (`set=horizontal shots1=sure`) | 14–26 | 212 to 253 | 76.2% / 85.8% | 208/331 / 77/99 |
+| Weighing against sure, vertical, rain (`field=wet shots1=sure`) | 40–0 | 280 to 104 | 73.4% / 80.0% | 102/199 / 0/0 |
+| The dump from 4 against none, vertical (`reset1=off`) | 22–18 | 238 to 237 | 74.8% / 75.5% | 152/255 / 151/260 |
+| Elite puller against good (`pull0=elite`) | 25–15 | 242 to 205 | 74.1% / 75.1% | 136/221 / 164/269 |
+
+Read with care: rows where both teams play alike say how a game goes, not which way of playing wins. The
+horizontal stack scores on fewer possessions when it weighs long throws (37.1% against 50.4%) and also loses head
+to head; the vertical stack scores on about as many either way (38.0% against 36.8%) and wins head to head 31–9,
+because a failed long throw leaves the other team a long field.
+
+Throws to a handler (the `resets` line), default game: 87.1% completed (61/70), rated 90.1%, 4.4% of throws; before
+the estimate fix, with the count on, 67.2% completed against a rating of 83.2% for a sure team. Horizontal stack,
+sure team, the count forced to 4: 68–71% of 825–836 throws to handlers completed, rated 82%; without the count 85%
+of 406, rated 87%.
+
+Workshops, 300 possessions, 45 yd out: `setdrill` vertical 34% goals, 81% completion, 3.4 throws (was 34%, 83%,
+3.8); horizontal 44%, 76%, 2.3 throws (was 52%, 87%, 3.6; with `shots=sure` now 52%, 87%, 3.6); `playdrill` 53%,
+86%, 3.5 (was 57%, 87%, 3.4). Handler workshop, 300 resets, count from 2: vertical 2 on 2 97% caught, at stall 7.2
+(with `reset=off` 98%, 7.3); horizontal 2 on 2 98%, 7.3, 163 of them upfield; horizontal 3 on 3 95%, 7.2 (with
+`reset=4` 95%, 6.1); vertical3 3 on 3 96%, 7.2.
+
+The inside-out's curve, strong throwers (`break=0.8`, then with `mark=io`, `mark=around`), curved of all
+inside-outs: marker on the inside-out 64/151 (20 m+: 36/76), balanced 101/189 (65/106), on the around 155/243
+(88/126).
+
+Wind (this replaces the G4i rows below, which were at 60% of the wind and with sure teams):
+
+| Wind (60 games, `swap=1`, unless said) | Completion | Hucks | Per point: throws, turnovers, s | Goals per possession | With the wind (possessions scored; completion; hucks; throws a possession) | Into it |
+|---|---|---|---|---|---|---|
+| Still air (20 games) | 76.3% (1214/1591) | 146/245 (15.4% of throws) | 6.9, 1.63, 31 | 38.0% | – | – |
+| 8 mph along | 73.0% (3737/5118) | 470/841 (16.4% of throws) | 7.5, 2.04, 34 | 32.4% | 33.2% of 1078; 71.1% of throws (rated 70.9%); hucks 234/442; 2.2 throws | 31.5% of 1016; 74.7% of throws (rated 72.4%); hucks 236/399; 2.7 throws |
+| 15 mph along | 73.3% (4377/5975) | 531/929 (15.5% of throws) | 8.8, 2.35, 41 | 29.4% | 31.3% of 1210; 68.6% of throws (rated 70.0%); hucks 304/557; 2.1 throws | 27.3% of 1101; 76.7% of throws (rated 73.2%); hucks 227/372; 3.1 throws |
+| 22 mph along | 75.6% (4785/6331) | 251/493 (7.8% of throws) | 9.1, 2.23, 46 | 30.6% | 38.2% of 1292; 70.6% of throws (rated 72.5%); hucks 169/332; 2.0 throws | 20.7% of 990; 79.0% of throws (rated 75.8%); hucks 82/161; 3.8 throws |
+| 15 mph across (40; the "with" column is across) | 71.2% (2577/3617) | 301/610 (16.9% of throws) | 8.1, 2.33, 36 | 29.6% | 29.6% of 1512; 71.2% of throws (rated 70.8%); hucks 301/610; 2.4 throws | – |
+| 15 mph along, both teams `shots=sure` | 81.6% (7743/9491) | 94/150 (1.6% of throws) | 13.7, 2.54, 78 | 27.9% | 35.2% of 1394; 78.5% of throws (rated 85.1%); hucks 91/146; 2.9 throws | 18.5% of 1081; 83.9% of throws (rated 84.5%); hucks 3/4; 5.0 throws |
+| 15 mph along, rain (40) | 71.5% (3382/4730) | 312/653 (13.8% of throws) | 10.1, 2.90, 60 | 25.4% | 30.4% of 997; 65.0% of throws (rated 65.5%); hucks 184/384; 1.9 throws | 19.5% of 843; 75.9% of throws (rated 69.9%); hucks 128/269; 3.3 throws |
+
+| Team 0 against team 1 (40 games, `swap=1`) | Games | Goals | Completion | Hucks |
+|---|---|---|---|---|
+| Weighing against sure, 15 mph (`wind=15 shots1=sure`) | 34–6 | 266 to 174 | 74.5% / 82.0% | 137/260 / 34/44 |
+| Weighing against sure, 22 mph | 37–3 | 276 to 173 | 76.0% / 81.0% | 77/148 / 26/43 |
+| Elite puller against good, 15 mph (`wind=15 pull0=elite`) | 27–13 | 246 to 209 | 73.3% / 74.3% | 165/297 / 155/273 |
+
+- In 22 mph along the field team 0 won 42 games to 18 with both teams alike: the wind blows the way team 0 attacks
+  at the start of every game, so whoever receives first, team 0's first possession is downwind. A setup effect of
+  the tool, not of the teams.
+- The thrower's rating against what happened, 15 mph: with the wind rated 70.0%, completed 68.6%; into it rated
+  73.2%, completed 76.7%.
+- Reach of a 30 m/s arm (`tools/windrange.mjs`): 57 m still, 52 / 48 / 44 m into 8 / 15 / 22 mph, 61 / 64 / 67 m
+  with it. Effort (still-air reach over reach in the wind): 1.09 / 1.21 / 1.35 into, 0.94 / 0.88 / 0.84 with.
+
+Pulls, `node tools/pulls.mjs 60` (the game's own pull, aimed 2 m into the far end zone, 73 yd away). Jason's
+numbers into 15 mph: good 50 yd, very good 60, elite 70. With the aim 100 yd away (`node tools/pulls.mjs 40 100`)
+still-air pulls are 61 / 74 / 84 yd.
+
+```
+pull length, yd: average (shortest to longest), hang time; 60 pulls each, aimed 73 yd away
+Good puller (29 m/s)
+  still air       60 (55 to 63)   7.0 s   7 yd off line
+  into 8 mph      54 (49 to 58)   6.5 s   6 yd off line
+  into 15 mph     50 (43 to 55)   6.6 s   6 yd off line
+  into 22 mph     44 (36 to 50)   5.9 s   6 yd off line
+  with 8 mph      63 (57 to 68)   6.1 s   6 yd off line
+  with 15 mph     67 (59 to 72)   6.0 s   7 yd off line
+  with 22 mph     70 (60 to 76)   5.9 s   7 yd off line
+  15 mph across   57 (50 to 63)   6.3 s   6 yd off line
+Very good puller (36 m/s)
+  still air       72 (66 to 77)   8.2 s   8 yd off line
+  into 8 mph      66 (59 to 71)   8.4 s   7 yd off line
+  into 15 mph     60 (51 to 67)   8.6 s   7 yd off line
+  into 22 mph     53 (41 to 61)   8.0 s   7 yd off line
+  with 8 mph      71 (64 to 79)   6.9 s   7 yd off line
+  with 15 mph     71 (63 to 79)   6.4 s   7 yd off line
+  with 22 mph     71 (62 to 80)   6.0 s   7 yd off line
+  15 mph across   69 (59 to 77)   8.1 s   7 yd off line
+Elite puller (50 m/s)
+  still air       76 (69 to 81)   8.5 s   8 yd off line
+  into 8 mph      72 (67 to 77)   7.4 s   8 yd off line
+  into 15 mph     69 (61 to 76)   7.8 s   9 yd off line
+  into 22 mph     63 (51 to 72)   7.8 s   9 yd off line
+  with 8 mph      72 (64 to 81)   7.9 s   7 yd off line
+  with 15 mph     72 (63 to 80)   7.3 s   7 yd off line
+  with 22 mph     73 (61 to 82)   7.2 s   7 yd off line
+  15 mph across   71 (60 to 81)   8.9 s   8 yd off line
+```
 
 **2026-12-24 (G4i: wind).** `node tools/game.mjs 60 wind=15 winddir=0 swap=1` (`wind=` mph; `winddir=` 0 along the
 field the way team 0 attacks first, 90 across; `gust=0` a steady wind; `swap=1` so each team receives first in
@@ -536,6 +649,10 @@ ended. Keys: `force=`, `markskill=0..1`, `break=0..1`, `covered=1`, `takes=0.8` 
 `mark=` (one stance only; with `then=` and `at=` one plan), `skills=1` (also skill against skill, with the marker on
 the inside-out and then on the around from stall 4), `log=1`. It prints `STUCK` if the reps don't finish and throws
 on a NaN position. Run it after any change to `src/game/mark.js`, `throwing.js`, `defense.js` or `breakdrill.js`.
+
+**2026-12-24 (G4k):** the tables below are unchanged to the digit (`breakdrill 400`, `skills=1`). The page now
+opens with the marker on the inside-out and on the around from stall 6 (the 84% row), not from 4 (91%); the
+drill's thrower stays on "only when sure" whatever a team's default is.
 
 **Baselines, 2026-12-24 (G4h): the count starts at 2** (new setting, `count=`; `count=0` is the drill as it was,
 and its average rows match the G4f/G4g tables below to the digit). 400 reps a row, average marker and thrower,

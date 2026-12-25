@@ -10,6 +10,12 @@ const CALM = { x: 0, y: 0 };
 const AIM_ERR = 0.13; // the puller's direction error, radians (about 7 m at 55 m)
 const SPEED_ERR = 0.04;
 const RUN_DOWN = 7; // how fast a team covers a pull, m/s
+// A pull is a different throw from a pass (a run-up, the whole body): its release
+// speed is the puller's own, m/s. Fitted to Jason's pulls into a 15 mph wind:
+// 50 yd from a good puller, 60 from a very good one, 70 from an elite one
+// (tools/pulls.mjs). In still air they go about 60, 70 and 85 yd.
+export const PULLERS = { good: { label: 'Good', speed: 29 }, vgood: { label: 'Very good', speed: 36 }, elite: { label: 'Elite', speed: 50 } };
+export const pullSpeed = (level) => (PULLERS[level] || PULLERS.good).speed;
 const cache = new Map();
 
 const rot = (x, y, a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
@@ -46,7 +52,7 @@ function bestPull(power, wind = CALM, hy = 1) {
 
 // A pull from p aimed to land at (tx, ty), with the puller's error.
 export function makePull(G, p, tx, ty) {
-  const power = p.th.power;
+  const power = p.th.pull ?? p.th.power;
   const wind = G.wind || CALM;
   const S = bestPull(power, wind, ty >= p.y ? 1 : -1);
   const want = Math.hypot(tx - p.x, ty - p.y);

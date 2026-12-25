@@ -31,7 +31,23 @@ const SPEED_ERR = 1.0; // release-speed error as a share of aim error / distance
 // it does, unless the flat one is clearly the better throw. The curve costs at
 // the mark (its line is nearer the marker), so it is the flat one that goes past
 // a marker who is close to that line. Both are rated as whole throws.
-const IO_PREF = 0.03; // the flat one is thrown only if it is rated this much likelier to be completed
+// Jason (2026-12-24): the curve is "a small benefit under certain conditions": a
+// longer throw to the break side, and a marker overplaying the around. So that
+// preference holds only there; elsewhere the curved one has to be rated the better throw.
+const IO_PREF = 0.03; // in those conditions the flat one is thrown only if it is rated this much likelier to be completed
+const IO_FAR = 20; // "longer": from this far, m
+const IO_FREE = 0.15; // "overplaying the around": the marker takes away less than this share of the flat inside-out
+// A throw's error goes with how hard it has to be thrown, not only how far it
+// goes (Jason: with the wind "hucks are easier to throw farther"). `hard` = the
+// effort against the same distance in still air (wind.js effort): the terms of
+// the error that grow faster than the distance (the strain of a long throw) are
+// taken at the distance that effort would make in still air.
+export function aimError(th, d, hard = 1) {
+  if (hard === 1) return aimSigma(th, d);
+  const e = d * hard;
+  return aimSigma(th, e) - th.sigmaPerM * (e - d);
+}
+const RESET_MIN = 0.6; // from the set's count a reset rated this likely is taken
 // A team that weighs long throws against its short game (offense.shots = 'chain'):
 // what it has seen of its own patient short passes this game, with what an
 // average dry game gives counted in as if seen already.
@@ -59,6 +75,8 @@ export function evalOption(G, h, r, L0, settle = 0) {
   const A = r.A;
   const s = Math.hypot(r.vx, r.vy);
   const running = s >= 2.5 && L0 > 0;
+  // A teammate knows a fake for what it is: nobody throws to a cutter who is still in the fake that starts their cut.
+  if (r.oc && r.oc.state === 'cut' && r.oc.legs && r.oc.i < r.oc.legs.length - 1) return null;
   let Cx = r.x;
   let Cy = r.y;
   let Lc = 0;
@@ -90,6 +108,7 @@ export function evalOption(G, h, r, L0, settle = 0) {
   const tx = dx / d;
   const ty = dy / d;
   const table = G.tables.forDir(tx, ty);
+  const hard = G.wind.speed ? G.tables.effort(table) : 1; // into the wind a throw is thrown harder, with it easier
   // The mark: which side the throw is released on, how long the pivot to it
   // takes, and where the marker will be by then.
   let read = markRead(G, h, Cx, Cy, settle);
@@ -125,7 +144,7 @@ export function evalOption(G, h, r, L0, settle = 0) {
       const ob = rate(rb, rb.tRel, Math.abs(rb.tRel - rd) > 0.02 ? table.pick(d, Math.max(Lc - rb.tRel, 0.9 * tFirm)) || e : e);
       if (ob && (!cur || ob.p > cur.p)) cur = ob;
     }
-    if (cur && cur.p >= out.p - IO_PREF) out = cur;
+    if (cur && cur.p >= out.p - (d >= IO_FAR || out.threat < IO_FREE ? IO_PREF : 0)) out = cur;
   }
   return out;
 
@@ -143,7 +162,11 @@ export function evalOption(G, h, r, L0, settle = 0) {
     // so they can be near any point of the receiver's run a moment after the
     // receiver passes it (as in the drill's estimate).
     const runLen = Math.hypot(Cx - r.x, Cy - r.y);
-    const gap = Math.hypot(own.x - r.x, own.y - r.y) / Math.max(s, 5) + 0.1;
+    // (A defender who is in front of the receiver along the run is not following: they get to each point of
+    // it before the receiver does, by as much as they are ahead.)
+    const sep = Math.hypot(own.x - r.x, own.y - r.y);
+    const ahead = running ? (own.x - r.x) * ux + (own.y - r.y) * uy : 0;
+    const gap = (ahead > 0 ? Math.sqrt(Math.max(0, sep * sep - ahead * ahead)) - ahead : sep) / Math.max(s, 5) + 0.1;
     const shadowT = (Px, Py) => {
       let q = runLen > 0.1 ? ((Px - r.x) * (Cx - r.x) + (Py - r.y) * (Cy - r.y)) / (runLen * runLen) : 1;
       q = q < 0 ? 0 : q > 1 ? 1 : q;
@@ -196,7 +219,7 @@ export function evalOption(G, h, r, L0, settle = 0) {
     const pMark = mc.pBlock;
 
     // The thrower's own error, and how far the receiver can adjust to a miss.
-    const sFree = (aimSigma(th, d) / th.skill) * (th.slip ?? 1); // slip: a wet disc
+    const sFree = (aimError(th, d, hard) / th.skill) * (th.slip ?? 1); // slip: a wet disc
     const tau = 0.6 * Tf;
     const mx = running ? ux : tx;
     const my = running ? uy : ty;
@@ -234,7 +257,7 @@ export function evalOption(G, h, r, L0, settle = 0) {
     const evOpen = pOpen * win - (1 - pOpen) * lose;
     // A throw to the break side: around the mark (the natural release) or inside-out (across the body).
     const brk = breakSide ? (read.off ? 'io' : 'around') : null;
-    return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running && !stops ? [ux, uy] : null, gain: G.dir[h.team] * dy, side: read.side, off: read.off, brk, tRel: rd, threat: read.threat, u: read.u, pOpen, evOpen, hx: read.hx, hy: read.hy, bend: read.bend, pFree };
+    return { to: r.id, Cx, Cy, L: Lc, d, Tf, sim: e.sim, tab: table, p, ev, pref: ev, commit: running && !stops ? [ux, uy] : null, gain: G.dir[h.team] * dy, side: read.side, off: read.off, brk, tRel: rd, threat: read.threat, u: read.u, pOpen, evOpen, hx: read.hx, hy: read.hy, bend: read.bend, pFree, hard };
   }
 }
 
@@ -261,8 +284,12 @@ export function bestOption(G) {
   // the best throw to a handler, for a set whose thrower takes the reset from a stall count on
   const resetAt = G.resetFrom(h.team);
   let dump = null;
+  let dumpLook = null; // and the handler they turn to from that count: the one most open with no marker
   const weigh = (o) => {
-    if (o && resetAt != null && G.players[o.to].role === 'reset' && (!dump || o.ev > dump.ev)) dump = o;
+    if (o && resetAt != null && G.players[o.to].role === 'reset') {
+      if (!dump || o.ev > dump.ev) dump = o;
+      if (o.pOpen >= LOOK_MIN && (!dumpLook || o.evOpen > dumpLook.evOpen)) dumpLook = o;
+    }
     if (!B || !o) return;
     const need = chainNeed(B, o.gain);
     if (need != null && o.p >= need && (!shot || o.ev > shot.ev)) shot = o;
@@ -298,7 +325,7 @@ export function bestOption(G) {
     }
   }
   if (kept && kept.evOpen + kept.bias > look.evOpen + look.bias - LOOK_STICK) look = kept;
-  return { best, look, chance, shot, dump };
+  return { best, look, chance, shot, dump, dumpLook };
 }
 
 // The disc is worth a little less near a sideline than in the middle of the
@@ -315,14 +342,15 @@ export function holdValue(G, h, stall) {
   return netValue(VALUE_CFG, G.yOff(h.team, h.y)) + widthValue(h.x) + h.th.margin - 0.45 * smooth(s, 0.3, 0.95);
 }
 
-// A set can say: from this stall count the thrower takes a reset that is open,
-// without weighing it against keeping the disc (how a team that "dumps at 6" plays).
+// A set can say: from this stall count the thrower turns to the reset and takes
+// one that is open enough (RESET_MIN), without weighing it against keeping the
+// disc (how a team that "looks to the dump at 4" plays).
 export function takesReset(G, o, stall) {
   const from = G.resetFrom(G.players[G.holder].team);
   if (!o || from == null || stall < from) return false;
   const h = G.players[G.holder];
   const s = Math.min(1, stall / STALL_MAX);
-  return o.p >= h.th.pMin - (h.th.pMin - 0.35) * smooth(s, 0.6, 0.95);
+  return o.p >= Math.min(RESET_MIN, h.th.pMin - (h.th.pMin - 0.35) * smooth(s, 0.6, 0.95));
 }
 
 export function accepts(G, o, stall) {
@@ -423,7 +451,7 @@ export function release(G) {
   const threat = marker ? sideThreat(h, marker, lx, ly, o.side) : 0;
   if (marker && rng() < blockOf(marker.A) * threat) return { blocked: marker };
   const mc = markCost(h, { marker, threat, off: o.off, u: unsettled(G.pivMoved()), bend, d: o.d });
-  const sigma = (aimSigma(th, o.d) / th.skill) * (th.slip ?? 1) * mc.wide;
+  const sigma = (aimError(th, o.d, o.hard) / th.skill) * (th.slip ?? 1) * mc.wide;
   const rel = { ...best.rel };
   const angErr = (rng.gauss() * sigma) / o.d;
   const ca = Math.cos(angErr);

@@ -64,7 +64,7 @@
             <legend><i></i><input class="tname" data-k="name" maxlength="12" aria-label="Team 1 name" /></legend>
             <label>Offense <select data-k="set"></select></label>
             <label>After a throw <select data-k="go"><option value="0">Stand</option><option value="1">Throw and go</option></select></label>
-            <label title="Sure: a throw is taken when it is good enough on its own (about 75% early in the count). Weighed: a throw that gains more than one short pass is also taken when its chance beats the team's chance of making the same ground by short passes, from how its short passes have gone so far this game.">Long throws <select data-k="shots"><option value="sure">Only when sure</option><option value="chain">Weighed against the short game</option></select></label>
+            <label title="Weighed (the usual way): a throw that gains more than one short pass is also taken when its chance beats the team's chance of making the same ground by short passes, from how its short passes have gone so far this game. Only when sure: a throw is taken only when it is good enough on its own (about 75% early in the count).">Long throws <select data-k="shots"><option value="chain">Weighed against the short game</option><option value="sure">Only when sure</option></select></label>
             <label>Play off the pull <select data-k="play" data-on="pull"></select></label>
             <label>Play off a turnover <select data-k="play" data-on="turnover"></select></label>
             <label>Play near the goal line <select data-k="play" data-on="goal"></select></label>
@@ -76,12 +76,13 @@
             <label>the mark becomes <select data-k="markThen"></select></label>
             <label>Marking skill <select data-k="markskill"></select></label>
             <label>Breaking the mark <select data-k="brk"></select></label>
+            <label title="How far the team's pulls go. Into a 15 mph wind: about 50 yd from a good puller, 60 from a very good one, 70 from an elite one (in still air about 60, 72 and 75 yd: a pull is aimed just inside the far end zone).">Puller <select data-k="pull"></select></label>
           </fieldset>
           <fieldset class="teamset t1" data-team="1">
             <legend><i></i><input class="tname" data-k="name" maxlength="12" aria-label="Team 2 name" /></legend>
             <label>Offense <select data-k="set"></select></label>
             <label>After a throw <select data-k="go"><option value="0">Stand</option><option value="1">Throw and go</option></select></label>
-            <label title="Sure: a throw is taken when it is good enough on its own (about 75% early in the count). Weighed: a throw that gains more than one short pass is also taken when its chance beats the team's chance of making the same ground by short passes, from how its short passes have gone so far this game.">Long throws <select data-k="shots"><option value="sure">Only when sure</option><option value="chain">Weighed against the short game</option></select></label>
+            <label title="Weighed (the usual way): a throw that gains more than one short pass is also taken when its chance beats the team's chance of making the same ground by short passes, from how its short passes have gone so far this game. Only when sure: a throw is taken only when it is good enough on its own (about 75% early in the count).">Long throws <select data-k="shots"><option value="chain">Weighed against the short game</option><option value="sure">Only when sure</option></select></label>
             <label>Play off the pull <select data-k="play" data-on="pull"></select></label>
             <label>Play off a turnover <select data-k="play" data-on="turnover"></select></label>
             <label>Play near the goal line <select data-k="play" data-on="goal"></select></label>
@@ -93,6 +94,7 @@
             <label>the mark becomes <select data-k="markThen"></select></label>
             <label>Marking skill <select data-k="markskill"></select></label>
             <label>Breaking the mark <select data-k="brk"></select></label>
+            <label title="How far the team's pulls go. Into a 15 mph wind: about 50 yd from a good puller, 60 from a very good one, 70 from an elite one (in still air about 60, 72 and 75 yd: a pull is aimed just inside the far end zone).">Puller <select data-k="pull"></select></label>
           </fieldset>
         </div>
         <p class="note">Changes apply straight away, mid-point. A set play is one from <a href="play.html">the play workshop</a>:
@@ -100,7 +102,7 @@
           have one for the pull, one for a turnover, and one for a turnover within 20 yd of the goal line it is attacking
           (there, only that one is used). Force is for a right-handed thrower facing downfield. The mark:
           out to the side stops the around break and leaves the inside-out; squarer in front does the reverse; it can change at a stall count. Skills are for every
-          player on the team for now. Long throws: a team that weighs them keeps count of its own short passes this game
+          player on the team for now. Long throws: a team that weighs them (the usual setting) keeps count of its own short passes this game
           (how often completed, how far each gets it) and takes a longer throw when its chance beats making the same
           ground that way: a throw worth three short passes at 80% each is taken at 51%.</p>
       </details>
@@ -139,7 +141,7 @@
       <details>
         <summary>What is simple here (so far)</summary>
         <ul class="plain">
-          <li>The pull is one throw: as far as the arm goes, hanging, aimed at the middle. The nearest receiver catches it; out of
+          <li>The pull is one throw: aimed just inside the far end zone, as far as the puller's arm takes it, hanging. The nearest receiver catches it; out of
             bounds is played from the brick mark.</li>
           <li>One defense (person to person). Poaches and zones are later stages.</li>
           <li>The offense runs a set: six positions, each with a place and an ordered list of cuts. A cutter takes the first
@@ -163,7 +165,7 @@
             turn is coming slows for it beforehand and takes it at the speed its angle allows: a shallow turn nearly flat
             out, a square one at a jog, a reversal from a stop. A defender has to react, so they cannot. Rain is less
             grip for everyone, and a wet disc: more drops and less accurate throws.</li>
-          <li>Wind: one steady wind with gusts. Throws and pulls fly in it; a thrower allows for the steady part, and for gusts only by rating floated and long throws lower. Nobody is told to play differently in wind. The disc model is slowed more by the air than a real disc, so it is given 60% of the wind that is set: a full pull then loses about a third of its length into 15 mph. Running, catching and marking are not affected by wind.</li>
+          <li>Wind: one steady wind with gusts. Throws and pulls fly in it; a thrower allows for the steady part, and for gusts only by rating floated and long throws lower. Nobody is told to play differently in wind. The disc model is slowed more by the air than a real disc, so it is given a quarter of the wind that is set, fitted to pulls into a 15 mph wind: 50 yd from a good puller, 60 from a very good one, 70 from an elite one. A long throw into the wind has to be thrown harder and is less accurate for it; with the wind it is easier. Running, catching and marking are not affected by wind.</li>
           <li>No fouls, picks, travels, time-outs, substitutions or tiredness. All fourteen players are identical.</li>
           <li>Nobody misreads a disc in the air (the drill's players do).</li>
         </ul>

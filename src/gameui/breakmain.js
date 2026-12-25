@@ -11,10 +11,15 @@ const KEY = 'ultimate-break-drill-v2';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // ---- settings ----------------------------------------------------------------
-let S = { force: 'forehand', mark: 'io', markAt: 4, markThen: 'around', markskill: 0.5, brk: 0.5, covered: false, stance: 'level', takes: 0.8, count: 2, speed: 0.5, view: 'cut', seed: 1, opts: { cone: true, look: true, target: true, numbers: false } };
+let S = { rev: 2, force: 'forehand', mark: 'io', markAt: 6, markThen: 'around', markskill: 0.5, brk: 0.5, covered: false, stance: 'level', takes: 0.8, count: 2, speed: 0.5, view: 'cut', seed: 1, opts: { cone: true, look: true, target: true, numbers: false } };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-  if (saved) S = { ...S, ...saved, opts: { ...S.opts, ...(saved.opts || {}) } };
+  if (saved) {
+    S = { ...S, ...saved, opts: { ...S.opts, ...(saved.opts || {}) } };
+    // the page's first plan was "on the around from stall 4"; since 2026-12-24 it is from 6 (Jason). Saved settings still on the old start move once.
+    if (!saved.rev && saved.mark === 'io' && saved.markThen === 'around' && Number(saved.markAt) === 4) S.markAt = 6;
+    S.rev = 2;
+  }
 } catch {
   // unreadable settings: use the defaults
 }
