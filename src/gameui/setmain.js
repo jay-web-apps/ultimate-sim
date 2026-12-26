@@ -27,6 +27,22 @@ try {
 } catch {
   // unreadable settings: use the defaults
 }
+// A link can open the handler workshop: set.html?on=2 (or 3, or 0 for all seven), with set=horizontal (a preset)
+// and count=2 (where the count starts) if wanted. The address is cleaned afterwards, so a reload keeps what was
+// edited since instead of applying the link again.
+try {
+  const q = new URLSearchParams(location.search);
+  if (OFFENSE_SETS[q.get('set')]) {
+    S.pick = q.get('set');
+    S.set = clone(OFFENSE_SETS[S.pick]);
+    S.sel = 1;
+  }
+  if (['0', '2', '3'].includes(q.get('on'))) S.small = Number(q.get('on'));
+  if (['0', '2', '4', '5', '6'].includes(q.get('count'))) S.count = Number(q.get('count'));
+  if ([...q.keys()].length) history.replaceState(null, '', location.pathname);
+} catch {
+  // no address to read: the saved settings stand
+}
 S.set = fillSet(S.set);
 const save = () => {
   try {
