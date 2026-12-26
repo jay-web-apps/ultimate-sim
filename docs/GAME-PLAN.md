@@ -769,7 +769,7 @@ Steps:
   up-line" or "take away the swing" choice yet (the defensive stage, G5).
 
 
-### G4k. After the G4h–G4j checkpoint (Jason, 2026-12-24): pulls and the wind's strength, hucks with the wind, the dump from stall 4, weighing as the default. Built 2026-12-24, waiting on Jason's checkpoint
+### G4k. After the G4h–G4j checkpoint (Jason, 2026-12-24): pulls and the wind's strength, hucks with the wind, the dump from stall 4, weighing as the default. Built 2026-12-24; checkpoint answered 2026-12-26 (G4l)
 
 Jason: "1 good pull still gets to the endzone 70 yards from an elite puller, more like 60 from very good or 50
 from good / 2 hucks are easier to throw farther / 3 depends on the set, but often looking at stall 4 / 4 I will
@@ -871,6 +871,21 @@ unchanged (87 / 90 / 83), and the break drill's tables are unchanged to the digi
   folder without the variable. Put `cd` and assignments on their own lines.
 - Wind tables on a grid of whole m/s gave 15 and 22 mph the same tables once the wind's share dropped. Grid
   values should follow the thing being varied.
+
+### G4l. Why weighing long throws loses with the horizontal stack (Jason, 2026-12-26: "investigate")
+
+Jason's answers to the G4k checkpoint: "1 yes into the wind / 2 investigate / 3 I need to play with it and see",
+and a link to the 2-on-2 handler workshop (`set.html?on=2`, released first).
+
+Steps:
+- [x] A link that opens the handler workshop: `set.html?on=2|3` (`set=`, `count=`). Released 2026-12-26.
+- [x] Log every throw of head-to-head games (weighing against sure), horizontal and vertical: rating, length, gain,
+  count, where on the field, result, who won the point. Value each throw against what holding the disc was worth
+  there (how often a sure team with the disc at that distance wins the point).
+- [ ] Fix what that shows: the sums must measure what keeping the disc is worth for this team's offense, not assume it.
+- [ ] Head to head again, both stacks, rain and wind; the other sets; docs; release.
+
+RESULTSL
 
 ### G5. Defensive sets and marks workshop
 - [ ] Marking plans that go by where the break threat is as well as by the stall count, with teammates calling the
