@@ -121,6 +121,70 @@ It stops and prints `STUCK` if 45 s of game time pass with no pass, turnover or 
 Run it after any change under `src/game/`. The drill's `smoke` and `batch 40` must be unchanged by game work (they
 share `src/core/`): checked 2026-12-22, identical.
 
+**2026-12-26 (G4l: what a weighing team sets a long throw against).** The thrower's sums now go by what the
+set's possessions come to by distance from the goal line (`ground` in `src/game/playbook.js`), not by a count of
+short passes. Every game with a weighing team moves (that is the default); a team on `shots=sure` plays exactly as
+before, and the cutting drill and the break drill are untouched (`smoke` identical, `batch 40` 87 / 90 / 83,
+`breakdrill 400` identical). New tool: `node tools/ground.mjs 80 [set=horizontal] [field=wet] [wind=15]` prints,
+for games between two sure teams, how often a possession scored with the disc 0–10 … 60+ m from the goal line,
+against the numbers stored for the preset. `tools/game.mjs` prints a `keeping the disc` line (the power the team
+had bent its set's numbers by at the end of a game; 1 = as stored) and its `taken on the sums` line now counts
+every throw the ordinary rule would not have made. No game was stuck.
+
+Measured, 80 games each (these are the stored numbers):
+
+| Set | 0–10 m | 10–20 | 20–30 | 30–40 | 40–50 | 50–60 | 60+ |
+|---|---|---|---|---|---|---|---|
+| Vertical stack | 0.79 | 0.66 | 0.51 | 0.37 | 0.31 | 0.26 | 0.19 |
+| Horizontal stack | 0.84 | 0.75 | 0.66 | 0.56 | 0.51 | 0.43 | 0.36 |
+| Side stack | 0.78 | 0.62 | 0.51 | 0.40 | 0.32 | 0.28 | 0.20 |
+| Vertical stack, three handlers | 0.81 | 0.69 | 0.58 | 0.47 | 0.37 | 0.28 | 0.23 |
+
+Weighing (team 0) against only when sure (team 1), `shots1=sure swap=1`, 40 games unless said:
+
+| Setting | Games | Goals | Was (G4k) |
+|---|---|---|---|
+| Vertical stack (100 games) | 61–39 | 620 to 519 | 31–9, 258 to 207 (40) |
+| Horizontal stack (100 games) | 46–54 | 569 to 590 | 14–26, 212 to 253 (40) |
+| Vertical, three handlers | 22–18 | 234 to 223 | – |
+| Side stack | 26–14 | 254 to 208 | – |
+| Vertical, rain | 38–2 | 273 to 119 | 40–0, 280 to 104 |
+| Horizontal, rain | 25–15 | 247 to 219 | – |
+| Vertical, 15 mph | 34–6 | 266 to 161 | 34–6, 266 to 174 |
+| Horizontal, 15 mph | 17–23 | 228 to 241 | – |
+
+A 40-game head to head is good to about ±21 goals, a 100-game one to about ±34.
+
+Both teams weighing, still air, 20 games each:
+
+| Setting | Completion | Hucks | Inside-out, around | Per point: throws, turnovers, s | Goals per possession | Was (G4k) |
+|---|---|---|---|---|---|---|
+| Default (vertical) | 74.9% (1289/1722) | 138/238 (13.8% of throws) | 130/198, 67/96 | 7.6, 1.92, 36 | 34.2% | 76.3%, 6.9, 1.63, 31, 38.0% |
+| set = horizontal | 84.1% (1171/1393) | 168/224 (16.1% of throws) | 90/112, 122/151 | 6.0, 0.96, 35 | 51.1% | 74.1%, 6.5, 1.69, 31, 37.1% |
+| set = side | 77.9% (1283/1646) | 110/187 (11.4% of throws) | 146/214, 96/110 | 6.9, 1.54, 34 | 39.4% | 74.6%, 6.7, 1.72, 31, 36.8% |
+| set = vertical3 | 75.3% (1255/1667) | 142/231 (13.9% of throws) | 167/224, 76/117 | 7.6, 1.89, 36 | 34.5% | 74.0%, 7.7, 2.00, 35, 33.4% |
+| play0 = example | 79.0% (1329/1683) | 112/187 (11.1% of throws) | 211/265, 73/95 | 7.3, 1.55, 41 | 39.3% | 80.0%, 7.0, 1.41, 39, 41.6% |
+| break = 0.8 | 76.4% (1259/1647) | 140/226 (13.7% of throws) | 142/215 (curved 69/105), 100/132 (curved 48/66) | 7.3, 1.72, 34 | 36.7% | 75.5%, 6.7, 1.64, 29, 37.9% |
+| field = wet | 72.7% (1527/2101) | 85/178 (8.5% of throws) | 103/156, 93/113 | 8.8, 2.40, 48 | 29.4% | 73.4%, 7.8, 2.08, 42, 32.4% |
+
+The vertical stack's own rows are down a little (34.2% of possessions scored against 38.0%; rain 29.4% against
+32.4%): its bar for a 20 m gain from far out rose from 57% to about 65%. Twenty mirrored games are good to about
+±3 points, and head to head it still beats a sure team by as much as before.
+
+Workshops, 300 possessions: `setdrill` vertical 34% goals, 84% completion, 4.0 throws (was 34%, 81%, 3.4);
+horizontal 54%, 87%, 3.5 (was 44%, 76%, 2.3); `playdrill` 52%, 87%, 3.6 (was 53%, 86%, 3.5). Handler workshop
+(`on=2 count=2`): 97% caught, at stall 7.2 (unchanged).
+
+Wind, both teams weighing:
+
+| Wind (60 games, `swap=1`, unless said) | Completion | Hucks | Per point: throws, turnovers, s | Goals per possession | With the wind (possessions scored; completion; hucks; throws a possession) | Into it |
+|---|---|---|---|---|---|---|
+| 8 mph along | 76.8% (4091/5325) | 404/676 (12.7% of throws) | 7.7, 1.79, 37 | 35.3% | 35.5% of 1009; 74.0% of throws (rated 75.5%); hucks 214/369; 2.4 throws | 35.2% of 953; 79.1% of throws (rated 76.7%); hucks 190/307; 3.1 throws |
+| 15 mph along | 75.8% (4627/6105) | 419/774 (12.7% of throws) | 8.6, 2.09, 43 | 31.9% | 36.1% of 1202; 72.6% of throws (rated 74.1%); hucks 274/516; 2.2 throws | 27.0% of 1019; 78.3% of throws (rated 76.8%); hucks 145/258; 3.4 throws |
+| 22 mph along | 76.9% (4831/6282) | 226/443 (7.1% of throws) | 9.0, 2.07, 47 | 32.1% | 40.2% of 1254; 72.8% of throws (rated 75.0%); hucks 159/301; 2.1 throws | 21.2% of 931; 79.9% of throws (rated 76.5%); hucks 67/142; 3.9 throws |
+| 15 mph across (40; the "with" column is across) | 72.5% (2777/3830) | 296/542 (14.2% of throws) | 8.4, 2.32, 40 | 29.7% | 29.7% of 1527; 72.5% of throws (rated 74.4%); hucks 296/542; 2.5 throws | – |
+
+
 **2026-12-24 (G4k: the wind at 25%, pullers, long throws by effort, the dump from stall 4, weighing long throws
 as the default, two fixes to the thrower's estimate).** Everything on the game side moves; the cutting drill does
 not (`smoke` identical, `batch 40` 87 / 90 / 83) and the break drill's tables are identical (`breakdrill 400`, and

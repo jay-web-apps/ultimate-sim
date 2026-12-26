@@ -256,7 +256,7 @@ function stats(s) {
     `<thead><tr><th></th><th>${S.teams[0].name}</th><th>${S.teams[1].name}</th></tr></thead><tbody>` +
     row('Passes completed', (t) => `${t.completions}/${t.throws} · ${pct(t.completions, t.throws)}`) +
     row('Long throws (33 yd+)', (t) => `${t.huckCompletions}/${t.hucks}`) +
-    (T[0].chain + T[1].chain ? row('Taken as better than the short passes', (t) => `${t.chainCompletions}/${t.chain}`) : '') +
+    (T[0].chain + T[1].chain ? row('Taken as better than keeping the disc', (t) => `${t.chainCompletions}/${t.chain}`) : '') +
     row('Breaks: inside-out', (t) => `${t.breakCompletions.io}/${t.breaks.io}`) +
     row('· of them curved', (t) => `${t.curvedIOCompletions ?? 0}/${t.curvedIO ?? 0}`) +
     row('Breaks: around', (t) => `${t.breakCompletions.around}/${t.breaks.around}`) +

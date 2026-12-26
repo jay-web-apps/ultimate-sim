@@ -37,7 +37,6 @@ const PULL_DEEP = 2; // a pull is aimed this far into the receiving team's end z
 const CATCH_WAIT = 3; // and a caught pull is held this long at most for the line-up, s
 const GOAL_NEAR = 20 * YD; // a turnover this close to the goal line being attacked gets the goal-line play, m
 const LONG_BREAK = 20; // break throws this long are counted apart, m
-const SHORT = 20; // a pass under this is part of a team's short game, m
 const FILLED = new WeakMap(); // a team's play as given -> cleaned up (worked out once)
 
 const windCount = () => ({ rated: 0, gain: 0, poss: 0, goals: 0, throws: 0, completions: 0, hucks: 0, huckCompletions: 0, turnovers: 0 });
@@ -75,8 +74,9 @@ export class Game {
     this.stats = [newStats(), newStats()];
     this.events = [];
     this.points = []; // one record per point played
-    // each team's patient short passes this game: thrown, completed, metres gained (throwing.js shortGame)
-    this.short = [{ n: 0, c: 0, gain: 0 }, { n: 0, c: 0, gain: 0 }];
+    // what each team's possessions have come to this game, from where the disc was: [metres from the goal line,
+    // 1 if that possession scored] for every throw (and stall); `open` = the possession still going (throwing.js groundOf)
+    this.ground = [0, 1].map(() => ({ open: [], states: [], k: null }));
     this.startPoint(0);
   }
 
@@ -142,6 +142,19 @@ export class Game {
 
   goalY(team) {
     return this.dir[team] > 0 ? L - EZ : EZ;
+  }
+
+  // metres from `team`'s spot y to the goal line it attacks
+  toGoal(team, y) {
+    return Math.max(0, L - EZ - this.yOff(team, y));
+  }
+
+  // `team`'s possession is over: every spot it had the disc at scored (1) or did not (0)
+  closeGround(team, scored) {
+    const g = this.ground[team];
+    for (const D of g.open) g.states.push([D, scored]);
+    if (g.open.length) g.k = null;
+    g.open = [];
   }
 
   inEndzone(team, y) {
@@ -698,15 +711,16 @@ export class Game {
     }
     // (onlyTimed: the play editor's mode, where nothing is thrown but a throw set for a time)
     // the throw to make now, if any: the best one if it is good enough; failing that, for a team that weighs
-    // long throws against its short game, a long one that beats the short passes it replaces (`shot`)
+    // long throws against keeping the disc, a long one that is worth more than keeping it (`shot`)
     let pick = null;
+    let sure = true; // good enough by the ordinary rule (a called throw counts as that)
     if (!wait && !(call && call.hold)) {
       if (call && call.must) pick = best;
-      else if (!this.onlyTimed) pick = accepts(this, best, this.stall) ? best : shot || (takesReset(this, dump, this.stall) ? dump : null);
+      else if (!this.onlyTimed) pick = (sure = accepts(this, best, this.stall)) ? best : shot || (takesReset(this, dump, this.stall) ? dump : null);
     }
     if (pick) {
       // the throw: pivot to its release point and let go
-      this.pending = { ...pick, from: h.id, decidedAt: this.t, stall: this.stall, look: call ? call.k : null, chain: pick === shot && pick !== best, dumped: pick === dump && pick !== best && pick !== shot };
+      this.pending = { ...pick, from: h.id, decidedAt: this.t, stall: this.stall, look: call ? call.k : null, chain: !sure && pick === shot, dumped: !sure && pick === dump && pick !== shot };
       this.releaseAt = this.t + pick.tRel;
       this.setShow({ ux: pick.hx, uy: pick.hy, side: pick.side }, true); // the line it leaves on (a curved throw's is wider)
     } else {
@@ -723,6 +737,7 @@ export class Game {
     const r = this.players[o.to];
     const out = release(this);
     this.pending = null;
+    this.ground[h.team].open.push(this.toGoal(h.team, h.y));
     const st = this.stats[h.team];
     st.throws++;
     this.point.throws++;
@@ -738,11 +753,11 @@ export class Game {
       st.long[o.brk][0]++;
       if (o.bend) st.long[o.off ? 'curvedIO' : 'curved'][0]++;
     }
-    // a long throw taken on the sums (not good enough by the ordinary rule); or one of the patient short game
+    // a long throw taken on the sums (not good enough by the ordinary rule)
     if (o.chain) {
       st.chain++;
       if (huck) st.chainHucks++;
-    } else if (o.d < SHORT) this.short[h.team].n++;
+    }
     // a throw to a handler (a reset), and whether it was taken by the set's "from this count" rule
     if (r.role === 'reset') {
       st.resets.n++;
@@ -817,10 +832,6 @@ export class Game {
       if (T.bend) st.long[T.brk === 'io' ? 'curvedIO' : 'curved'][1]++;
     }
     if (T.chain) st.chainCompletions++;
-    else if (T.d < SHORT) {
-      this.short[p.team].c++;
-      this.short[p.team].gain += this.dir[p.team] * (s.y - T.y0);
-    }
     if (T.piv) st.pivotCompletions++;
     if (T.reset) st.resets.c++;
     if (T.dumped) st.resets.ruleC++;
@@ -834,6 +845,7 @@ export class Game {
       this.bump(p.team, 'goals');
       if (T.play) st.plays.goals++;
       this.score[p.team]++;
+      this.closeGround(p.team, 1);
       this.log('goal', `Goal ${this.cfg.teams[p.team].name}! ${this.name(from)} to ${this.name(p)}`, { team: p.team, at: { x: s.x, y: s.y } });
       this.points.push({ ...this.point, end: this.t, scorer: p.team, hold: p.team === this.point.receiving });
       this.holder = p.id;
@@ -857,6 +869,8 @@ export class Game {
     const lost = this.offense;
     const st = this.stats[lost];
     const T = this.lastThrow;
+    if (type === 'stall') this.ground[lost].open.push(this.toGoal(lost, at.y));
+    this.closeGround(lost, 0);
     const key = type === 'block' ? (how === 'mark' ? 'markBlock' : 'block') : type === 'incomplete' ? 'throwaway' : type;
     st.turnovers[key]++;
     this.bump(lost, 'turnovers');

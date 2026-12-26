@@ -872,7 +872,7 @@ unchanged (87 / 90 / 83), and the break drill's tables are unchanged to the digi
 - Wind tables on a grid of whole m/s gave 15 and 22 mph the same tables once the wind's share dropped. Grid
   values should follow the thing being varied.
 
-### G4l. Why weighing long throws loses with the horizontal stack (Jason, 2026-12-26: "investigate")
+### G4l. Why weighing long throws loses with the horizontal stack (Jason, 2026-12-26: "investigate"). Built 2026-12-26, waiting on Jason's checkpoint
 
 Jason's answers to the G4k checkpoint: "1 yes into the wind / 2 investigate / 3 I need to play with it and see",
 and a link to the 2-on-2 handler workshop (`set.html?on=2`, released first).
@@ -882,10 +882,68 @@ Steps:
 - [x] Log every throw of head-to-head games (weighing against sure), horizontal and vertical: rating, length, gain,
   count, where on the field, result, who won the point. Value each throw against what holding the disc was worth
   there (how often a sure team with the disc at that distance wins the point).
-- [ ] Fix what that shows: the sums must measure what keeping the disc is worth for this team's offense, not assume it.
-- [ ] Head to head again, both stacks, rain and wind; the other sets; docs; release.
+- [x] Fix what that shows: the sums must measure what keeping the disc is worth for this team's offense, not assume it.
+  First as one number per set (too coarse, below), then as the set's scoring chances by distance from the goal line.
+- [x] Head to head again, both stacks, rain and wind; the other sets; docs; release.
 
-RESULTSL
+**What was wrong.** The sums asked whether a long throw beat "making the same ground by short passes", and took
+the short game to be the team's passes under 20 m: about 82% completed, 7 m each, for every set. By that a 30 m
+throw is worth taking at 43%.
+
+- That is about right for the vertical stack: a sure team with the disc got 30 m farther (or scored) 38% of the
+  time, 40 m 30%; the sums said 38% and 28%.
+- It is far too low for the horizontal stack: its sure team got 30 m farther 58% of the time and 40 m 49%; the sums
+  said 46% and 35%. Its patient game runs on 10–30 m passes at 80–90%, not on short ones. With the disc 40–50 m
+  out a horizontal stack's possession scores 49% of the time, a vertical stack's 31%.
+- Every throw valued against holding the disc (60 games head to head; "worth" = how often a sure team with the disc
+  there wins the point): the weighing team's throws rated under 75% early in the count, horizontal: 1001 throws,
+  68% completed, each cost 5.5 points of a point (holding 74, the throw 68); from 40–60 m out 9.6 each; in the
+  first second of the count 6.9. Vertical: 1249 such throws, +0.3 each. Break-even chance for those throws:
+  horizontal 73% (69–78% by where on the field), vertical 54–63% between 20 and 50 m out.
+
+So with a horizontal stack a long throw pays only at about the bar the "sure" rule already has (75%); the weighing
+team was taking them at 45–65%.
+
+**The fix.** A weighing team goes by what its possessions come to from where the disc is (`groundOf`,
+`chainNeed` in `src/game/throwing.js`): the set's seven numbers (`ground` in `src/game/playbook.js`, measured
+with `node tools/ground.mjs`), bent by one power fitted to the game so far. The count of short passes is gone.
+
+| Weighing against sure, head to head | Before (G4k) | One number per set | The set's chances by distance (kept) |
+|---|---|---|---|
+| Horizontal stack | 14–26, 212 goals to 253 (40 games) | 44–56, 551 to 612 (100) | 46–54, 569 to 590 (100) |
+| Vertical stack | 31–9, 258 to 207 (40) | 26–14, 244 to 192 (40) | 61–39, 620 to 519 (100) |
+| Vertical, three handlers | – | 24–16, 245 to 213 | 22–18, 234 to 223 |
+| Side stack | – | 26–14, 252 to 216 | 26–14, 254 to 208 |
+| Vertical, rain | 40–0, 280 to 104 | 39–1, 276 to 131 | 38–2, 273 to 119 |
+| Horizontal, rain | – | 26–14, 250 to 221 | 25–15, 247 to 219 |
+| Vertical, 15 mph | 34–6, 266 to 174 | 32–8, 265 to 183 | 34–6, 266 to 161 |
+| Horizontal, 15 mph | – | 20–20, 233 to 234 | 17–23, 228 to 241 |
+
+From 50 yd out a 30 yd throw now needs 70% with a horizontal stack, 50% with a vertical one, 54% with a side
+stack, 56% with three handlers (all were 43%). Two weighing teams with the horizontal stack now throw 30 m+ on 16% of
+their passes (was 26%), complete 75% of them (was 59%) and score on 51.1% of possessions (was 37.1%; two sure
+teams 50.4%).
+
+**Weak spots.**
+- With the horizontal stack weighing is level with sure, not better (dry: 49% of the goals over 100 games; 15 mph:
+  49% over 40). A difference of 21 goals in 1159 points is inside the noise (about 34).
+- The sums count a failed throw as a lost possession and nothing more. Where the disc is lost matters: after a
+  failed long throw from 40–50 m out the horizontal team was worth 27% of the point, after an average lost
+  possession 35%. That puts the true break-even (about 75%) above the bar the sums set (about 67–70%). Not built.
+- The seven numbers are the model's own results fed back to the thrower. They are right for the presets as they
+  are today; `tools/ground.mjs` prints measured against stored, and has to be run again when the model or a preset
+  changes. A set of one's own starts from the vertical stack's numbers.
+- The valuing of throws against holding does not explain why weighing wins with the vertical stack: by it those
+  throws are neutral (+0.3), yet the team wins. A team that plays this way is worth more from every later spot too,
+  which a one-throw accounting cannot see.
+
+**Lessons.**
+- A rule that models what the alternative is worth (passes, completion, metres) was right for the set it was
+  tuned on and wrong for another. Measure the thing itself (what possessions come to) where it can be measured.
+- To find which throws lose, value each against holding the disc, by kind (rating, length, where, when in the
+  count). The overall completion and scoring numbers did not show where the loss was.
+- A 40-game head to head is good to about ±21 goals. A close call needs 100 games or more.
+- When several runs are going, do not edit a module the later ones will load.
 
 ### G5. Defensive sets and marks workshop
 - [ ] Marking plans that go by where the break threat is as well as by the stall count, with teammates calling the

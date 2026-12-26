@@ -24,6 +24,8 @@ let S = { pick: 'vertical', set: clone(OFFENSE_SETS.vertical), sel: 1, edit: fal
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved) S = { ...S, ...saved, opts: { ...S.opts, ...(saved.opts || {}) }, edit: false };
+  // a preset's copy saved before sets carried their scoring chances (2026-12-26) takes the preset's
+  if (saved && S.set && !S.set.ground && OFFENSE_SETS[S.pick]) S.set.ground = OFFENSE_SETS[S.pick].ground;
 } catch {
   // unreadable settings: use the defaults
 }

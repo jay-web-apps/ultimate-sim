@@ -3,7 +3,7 @@
 //   counters=0   go=1              counter cuts off; throw-and-go on
 //   out=45       across=0          the disc's start: yards from the goal line attacked; -1 break sideline .. 1 open sideline
 //   stance= force= mark=           the defense (as tools/game.mjs)
-//   shots=sure                     long throws not weighed against the short game
+//   shots=sure                     long throws not weighed against keeping the disc
 //   reset=off|6                    the stall count from which the thrower turns to the dump (the presets say 4)
 //   on=2|3       count=6           the handler workshop: only the thrower and one or two handlers, each covered; the stall count at the start
 import { tableFor } from '../src/core/flight.js';

@@ -55,8 +55,11 @@ no build step. Live: https://jay-web-apps.github.io/ultimate-sim/ (GitHub Pages,
   thrower). `node tools/game.mjs 20 play0=example goalplay0=example` runs plays in the game.
 - `node tools/turns.mjs [wet]`: what a 45°/90°/180° cut costs in the game's movement (`src/game/move.js`), against the
   rule before it. `node tools/game.mjs 20 field=wet` plays in the rain (wet field, wet disc).
-  `node tools/game.mjs 40 shots1=sure swap=1`: weighing long throws against the short game (the default) against a
-  team that throws only when sure. `reset1=off`, `pull0=elite` likewise set one team apart.
+  `node tools/game.mjs 40 shots1=sure swap=1`: weighing long throws against keeping the disc (the default) against a
+  team that throws only when sure (100 games for a close call). `reset1=off`, `pull0=elite` likewise set one team
+  apart. `node tools/ground.mjs 80`: what each preset's possessions come to by distance from the goal line, against
+  the numbers stored for the thrower's sums (`ground` in `src/game/playbook.js`): run it again when the game's
+  model or a preset changes.
   `node tools/game.mjs 60 wind=15 winddir=0 swap=1`: wind (mph; 0 = along the field, 90 = across), with the numbers
   by whether the offense is going with it or into it. `node tools/windrange.mjs`: how far a full throw goes by wind.
   `node tools/pulls.mjs`: pull length by puller (good, very good, elite) and wind, against Jason's numbers.

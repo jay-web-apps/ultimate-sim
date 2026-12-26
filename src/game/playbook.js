@@ -31,6 +31,17 @@ export const GO = { label: 'Throw and go', hold: 3, maxThrow: 18, to: { fwd: 7, 
 // The vertical and side stacks say 4 (thrower.reset; null = only when a reset beats holding on), and their handlers start their cut then.
 const RESET_AT = 4;
 
+// What a team knows of its own offense, for weighing a long throw against keeping the disc (throwing.js groundOf):
+// the chance that a possession scores with the disc 0-10, 10-20, 20-30, 30-40, 40-50, 50-60 and 60+ m from the goal
+// line. Measured from games between two teams that throw only when sure, `node tools/ground.mjs`; measure again
+// when the model changes. A set of one's own starts from the vertical stack's numbers and learns from the game.
+const GROUND = {
+  vertical: [0.79, 0.66, 0.51, 0.37, 0.31, 0.26, 0.19],
+  horizontal: [0.84, 0.75, 0.66, 0.56, 0.51, 0.43, 0.36],
+  side: [0.78, 0.62, 0.51, 0.4, 0.32, 0.28, 0.2],
+  vertical3: [0.81, 0.69, 0.58, 0.47, 0.37, 0.28, 0.23],
+};
+
 const opt = (cut, to) => ({ cut, to: { ...CUTS[cut].to, ...to } });
 const stackUnder = (fwd) => clamp(fwd - 9, 4, 22); // an under comes about 9 m back toward the disc
 
@@ -49,7 +60,7 @@ function verticalStack() {
       clear: { side: -3.5, from: 'mid' }, // out on the break side of the stack, then back in
     });
   }
-  return { label: 'Vertical stack', handlers: 2, pull: 0.35, flow: { next: 1.7, most: 2, counters: true }, thrower: { looks: [], go: null, reset: RESET_AT }, positions };
+  return { label: 'Vertical stack', handlers: 2, pull: 0.35, ground: GROUND.vertical, flow: { next: 1.7, most: 2, counters: true }, thrower: { looks: [], go: null, reset: RESET_AT }, positions };
 }
 
 function horizontalStack() {
@@ -67,7 +78,7 @@ function horizontalStack() {
   });
   // (no count for turning to the reset here: this set's two handlers are at work from stall 3.5 and are thrown to
   // as part of its flow; with the count at 4 the thrower forces passes to them mid-cut and the set scores far less)
-  return { label: 'Horizontal stack', handlers: 3, pull: 0, flow: { next: 1.4, most: 2, counters: true }, thrower: { looks: [], go: null, reset: null }, positions };
+  return { label: 'Horizontal stack', handlers: 3, pull: 0, ground: GROUND.horizontal, flow: { next: 1.4, most: 2, counters: true }, thrower: { looks: [], go: null, reset: null }, positions };
 }
 
 function sideStack() {
@@ -85,7 +96,7 @@ function sideStack() {
       options: [opt('under', { fwd: stackUnder(fwd) + 2, side: 6 }), opt('deep', { side: 4 })],
     });
   }
-  return { label: 'Side stack', handlers: 2, pull: 0, flow: { next: 1.9, most: 2, counters: true }, thrower: { looks: [], go: null, reset: RESET_AT }, positions };
+  return { label: 'Side stack', handlers: 2, pull: 0, ground: GROUND.side, flow: { next: 1.9, most: 2, counters: true }, thrower: { looks: [], go: null, reset: RESET_AT }, positions };
 }
 
 // A vertical stack with three handlers: the reset behind on the open side, a
@@ -97,7 +108,7 @@ function verticalThree() {
     { id: 'HB', name: 'Handler, break side', handler: true, at: { fwd: -1, side: -10, from: 'disc' }, stall: 4, options: [opt('swing', { fwd: -1, side: -14 }), opt('upline', { fwd: 8, side: -6 })] },
     ...v.positions.slice(2).map((p, i) => ({ ...p, id: `S${i + 1}`, name: i === 0 ? 'Stack 1 (front)' : i === 3 ? 'Stack 4 (back)' : `Stack ${i + 1}`, turn: 4 - i })),
   ];
-  return { ...v, label: 'Vertical stack, three handlers', handlers: 3, positions };
+  return { ...v, label: 'Vertical stack, three handlers', handlers: 3, ground: GROUND.vertical3, positions };
 }
 
 // Where the workshop keeps saved sets in the browser, {name: set}; the game page reads it.
@@ -130,6 +141,7 @@ export function fillSet(set) {
     label: String(set.label || 'My set'),
     handlers: nH + 1, // the handler positions, and one for the disc
     pull: clamp(num(set.pull, 0), 0, 1),
+    ground: Array.isArray(set.ground) && set.ground.length === 7 && set.ground.every((v) => v > 0 && v <= 1) ? set.ground.map(Number) : GROUND.vertical,
     flow: { next: clamp(num(flow.next, 1.7), 0.3, 6), most: clamp(Math.round(num(flow.most, 2)), 1, 4), counters: flow.counters !== false },
     thrower: { looks: (Array.isArray(th.looks) ? th.looks : []).filter((id) => ids.has(id)), go: th.go ? { fwd: num(th.go.fwd, GO.to.fwd), side: num(th.go.side, GO.to.side) } : null, reset: th.reset != null && th.reset !== '' ? clamp(num(th.reset, 6), 0, 9) : null },
     positions,

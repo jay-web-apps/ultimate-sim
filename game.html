@@ -64,7 +64,7 @@
             <legend><i></i><input class="tname" data-k="name" maxlength="12" aria-label="Team 1 name" /></legend>
             <label>Offense <select data-k="set"></select></label>
             <label>After a throw <select data-k="go"><option value="0">Stand</option><option value="1">Throw and go</option></select></label>
-            <label title="Weighed (the usual way): a throw that gains more than one short pass is also taken when its chance beats the team's chance of making the same ground by short passes, from how its short passes have gone so far this game. Only when sure: a throw is taken only when it is good enough on its own (about 75% early in the count).">Long throws <select data-k="shots"><option value="chain">Weighed against the short game</option><option value="sure">Only when sure</option></select></label>
+            <label title="Weighed (the usual way): a throw that gains more than a short pass is also taken when its chance beats the team's chance of working the disc that far while keeping it. The team goes by what its set usually does and by how its possessions have gone so far this game. Only when sure: a throw is taken only when it is good enough on its own (about 75% early in the count).">Long throws <select data-k="shots"><option value="chain">Weighed against the short game</option><option value="sure">Only when sure</option></select></label>
             <label>Play off the pull <select data-k="play" data-on="pull"></select></label>
             <label>Play off a turnover <select data-k="play" data-on="turnover"></select></label>
             <label>Play near the goal line <select data-k="play" data-on="goal"></select></label>
@@ -82,7 +82,7 @@
             <legend><i></i><input class="tname" data-k="name" maxlength="12" aria-label="Team 2 name" /></legend>
             <label>Offense <select data-k="set"></select></label>
             <label>After a throw <select data-k="go"><option value="0">Stand</option><option value="1">Throw and go</option></select></label>
-            <label title="Weighed (the usual way): a throw that gains more than one short pass is also taken when its chance beats the team's chance of making the same ground by short passes, from how its short passes have gone so far this game. Only when sure: a throw is taken only when it is good enough on its own (about 75% early in the count).">Long throws <select data-k="shots"><option value="chain">Weighed against the short game</option><option value="sure">Only when sure</option></select></label>
+            <label title="Weighed (the usual way): a throw that gains more than a short pass is also taken when its chance beats the team's chance of working the disc that far while keeping it. The team goes by what its set usually does and by how its possessions have gone so far this game. Only when sure: a throw is taken only when it is good enough on its own (about 75% early in the count).">Long throws <select data-k="shots"><option value="chain">Weighed against the short game</option><option value="sure">Only when sure</option></select></label>
             <label>Play off the pull <select data-k="play" data-on="pull"></select></label>
             <label>Play off a turnover <select data-k="play" data-on="turnover"></select></label>
             <label>Play near the goal line <select data-k="play" data-on="goal"></select></label>
@@ -102,9 +102,11 @@
           have one for the pull, one for a turnover, and one for a turnover within 20 yd of the goal line it is attacking
           (there, only that one is used). Force is for a right-handed thrower facing downfield. The mark:
           out to the side stops the around break and leaves the inside-out; squarer in front does the reverse; it can change at a stall count. Skills are for every
-          player on the team for now. Long throws: a team that weighs them (the usual setting) keeps count of its own short passes this game
-          (how often completed, how far each gets it) and takes a longer throw when its chance beats making the same
-          ground that way: a throw worth three short passes at 80% each is taken at 51%.</p>
+          player on the team for now. Long throws: a team that weighs them (the usual setting) goes by what its possessions come to from where the disc
+          is: what its set usually does (with the disc 50 yd out a horizontal stack scores on about half its possessions, a vertical
+          stack on three in ten), and how this game has gone so far. A longer throw is taken when its chance beats the possession's
+          chance from here over its chance from where the catch would be: from 50 yd out a throw that gains 30 yd is taken at 70%
+          with a horizontal stack, at 50% with a vertical one.</p>
       </details>
 
       <details open>

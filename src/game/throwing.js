@@ -48,24 +48,54 @@ export function aimError(th, d, hard = 1) {
   return aimSigma(th, e) - th.sigmaPerM * (e - d);
 }
 const RESET_MIN = 0.6; // from the set's count a reset rated this likely is taken
-// A team that weighs long throws against its short game (offense.shots = 'chain'):
-// what it has seen of its own patient short passes this game, with what an
-// average dry game gives counted in as if seen already.
-const SHORT_PRIOR = { n: 30, c: 0.82, gain: 7 }; // passes, share completed, metres gained by each completed one
-const SHORT_GAIN = [2, 15]; // the gain a pass is taken to be worth stays within this, m
+// A team that weighs long throws against keeping the disc (offense.shots = 'chain')
+// goes by what its possessions come to from where the disc is: the chance that
+// a possession scores with the disc 0-10, 10-20 ... 60+ m from the goal line.
+// That is what the team knows of its own offense (the set's `ground`, measured:
+// tools/ground.mjs), bent by how this game is going: every chance to the power
+// k, with k fitted to the possessions so far (k > 1: going worse than usual,
+// as in rain) and the set's own numbers counted in as GROUND_PRIOR possessions.
+const GROUND_PRIOR = [30, 40]; // the set's own numbers count as this many possessions, from this far out (m)
+const CHAIN_GAIN = 7; // a throw that gains no more than this is left to the ordinary rule, m
 const CHAIN_FLOOR = 0.25; // a throw rated below this is not taken early in the count, whatever the sums say
-export function shortGame(G, team) {
-  const s = G.short[team];
-  const n = SHORT_PRIOR.n + s.n;
-  const done = SHORT_PRIOR.n * SHORT_PRIOR.c + s.c;
-  return { n: s.n, c: done / n, gain: Math.min(SHORT_GAIN[1], Math.max(SHORT_GAIN[0], (SHORT_PRIOR.n * SHORT_PRIOR.c * SHORT_PRIOR.gain + s.gain) / done)) };
+// the chance of scoring from D metres out, by a set's table (1 on the goal line; straight lines between the middles of the bands)
+export function scoreFrom(tab, D) {
+  if (D <= 0) return 1;
+  const u = (D - 5) / 10;
+  if (u <= 0) return 1 + (tab[0] - 1) * (D / 5);
+  const i = Math.min(tab.length - 2, Math.floor(u));
+  const f = Math.min(1, u - i);
+  return tab[i] + (tab[i + 1] - tab[i]) * f;
 }
-// The chance of making `gain` metres by short passes instead: the completion
-// rate to the power of the number of passes. Null for a throw that gains no
-// more than one of them (the ordinary rule decides those).
-export function chainNeed(B, gain) {
-  const k = gain / B.gain;
-  return k <= 1 ? null : Math.max(CHAIN_FLOOR, Math.pow(B.c, k));
+// states: [metres out, 1 if that possession scored] for every throw of the game so far
+export function fitGround(tab, states, n0 = GROUND_PRIOR[0]) {
+  const s0 = scoreFrom(tab, GROUND_PRIOR[1]);
+  let scored = n0 * s0;
+  for (const st of states) scored += st[1];
+  let lo = 0.4;
+  let hi = 3;
+  for (let i = 0; i < 20; i++) {
+    const k = (lo + hi) / 2;
+    let exp = n0 * Math.pow(s0, k);
+    for (const st of states) exp += Math.pow(scoreFrom(tab, st[0]), k);
+    if (exp > scored) lo = k;
+    else hi = k;
+  }
+  return (lo + hi) / 2;
+}
+export function groundOf(G, team) {
+  const g = G.ground[team];
+  const tab = setOf(G, team).ground;
+  if (g.k == null) g.k = fitGround(tab, g.states);
+  return { tab, k: g.k };
+}
+// How likely a throw has to be for the sums to take it: the possession's chance
+// from where the disc is over its chance from where the catch would be (D =
+// metres from the thrower to the goal line; a catch in the end zone is the goal
+// itself). Null for a throw that gains too little (the ordinary rule decides those).
+export function chainNeed(K, D, gain) {
+  if (gain <= CHAIN_GAIN) return null;
+  return Math.max(CHAIN_FLOOR, Math.pow(scoreFrom(K.tab, D) / scoreFrom(K.tab, D - gain), K.k));
 }
 
 // A pass from h to r, led L seconds along r's run (0 = to where they stand).
@@ -278,8 +308,9 @@ export function bestOption(G) {
     const i = looks.indexOf((set.positions[r.pos] || {}).id);
     return i < 0 ? 0 : LOOK_PREF * (1 - i / looks.length);
   };
-  // a long throw that beats the short game's chance of making the same ground (teams that weigh it)
-  const B = G.cfg.teams[h.team].offense.shots === 'chain' ? shortGame(G, h.team) : null;
+  // a long throw that is worth more than keeping the disc, by what the team's possessions come to (teams that weigh it)
+  const B = G.cfg.teams[h.team].offense.shots === 'chain' ? groundOf(G, h.team) : null;
+  const D = G.toGoal(h.team, h.y);
   let shot = null;
   // the best throw to a handler, for a set whose thrower takes the reset from a stall count on
   const resetAt = G.resetFrom(h.team);
@@ -290,8 +321,8 @@ export function bestOption(G) {
       if (!dump || o.ev > dump.ev) dump = o;
       if (o.pOpen >= LOOK_MIN && (!dumpLook || o.evOpen > dumpLook.evOpen)) dumpLook = o;
     }
-    if (!B || !o) return;
-    const need = chainNeed(B, o.gain);
+    if (B == null || !o) return;
+    const need = chainNeed(B, D, o.gain);
     if (need != null && o.p >= need && (!shot || o.ev > shot.ev)) shot = o;
   };
   let best = null;

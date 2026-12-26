@@ -25,8 +25,8 @@ export function defaultTeam(name) {
     name,
     // set: a preset's name (playbook.js). custom: a whole set from the workshop, used instead when present.
     // go: throw-and-go switched on for a set that doesn't have it.
-    // shots: 'chain' (the default since 2026-12-24, Jason) = a long throw is also taken when it beats the team's
-    // chance of making the same ground by short passes (throwing.js); 'sure' = a throw is taken only when it is
+    // shots: 'chain' (the default since 2026-12-24, Jason) = a long throw is also taken when it beats what
+    // keeping the disc is worth, by what the team's possessions come to (throwing.js groundOf); 'sure' = a throw is taken only when it is
     // good enough on its own.
     // plays: set plays (plays.js) to run off a dead disc, each a play or null: off the pull, off a turnover,
     // and off a turnover near the goal line being attacked. playPicks: the game page's names for them.

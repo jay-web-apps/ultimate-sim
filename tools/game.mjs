@@ -7,7 +7,7 @@
 //   markskill=0.5  break=0.5     both teams' marking and mark-breaking skill, 0..1 (or with 0 / 1)
 //   set=vertical|horizontal|side    both teams' offensive set (or set0= / set1=)
 //   counters=0   go=1           counter cuts off; throw-and-go on (both teams)
-//   shots=sure                  long throws only when good enough on their own, not weighed against the short game (or shots0= / shots1=)
+//   shots=sure                  long throws only when good enough on their own, not weighed against keeping the disc (or shots0= / shots1=)
 //   reset=off|6                 the stall count from which the thrower turns to the dump (the presets say 4; or reset0= / reset1=)
 //   pull=vgood|elite            the puller (or pull0= / pull1=; default good)
 //   swap=1                      team 1 receives the first pull in every other game (for comparing two unlike teams)
@@ -27,6 +27,7 @@ import { Game } from '../src/game/game.js';
 import { defaultGameConfig } from '../src/game/sets.js';
 import { OFFENSE_SETS, GO } from '../src/game/playbook.js';
 import { PLAYS } from '../src/game/plays.js';
+import { groundOf } from '../src/game/throwing.js';
 import { readFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
@@ -51,7 +52,7 @@ let steps = 0;
 let slowest = 0;
 const wins = [0, 0];
 const long = { io: [0, 0], around: [0, 0], curvedIO: [0, 0], curved: [0, 0] };
-const short = [0, 1].map(() => ({ n: 0, c: 0, gain: 0 }));
+const ground = [0, 0]; // what each team took its possessions to be worth by the end of a game (throwing.js groundOf), summed
 const byWind = [0, 1].map(() => ({}));
 const resets = {};
 
@@ -133,7 +134,7 @@ for (let g = 0; g < games; g++) {
     for (const k of Object.keys(long)) for (const j of [0, 1]) long[k][j] += s.long[k][j];
     for (const k of ['chain', 'chainCompletions', 'chainHucks']) tot[i][k] = (tot[i][k] || 0) + s[k];
     for (const [k, v] of Object.entries(s.resets)) resets[k] = (resets[k] || 0) + v;
-    for (const k of ['n', 'c', 'gain']) short[i][k] += G.short[i][k];
+    ground[i] += groundOf(G, i).k;
     for (const [side, c] of Object.entries(s.byWind)) for (const [k, v] of Object.entries(c)) ((byWind[i][side] ??= {})[k] = (byWind[i][side][k] || 0) + v);
     for (const [k, v] of Object.entries(s.turnovers)) tot[i].turnovers[k] = (tot[i].turnovers[k] || 0) + v;
     counters += s.counters;
@@ -171,7 +172,7 @@ console.log(`per point        ${(pointThrows / points).toFixed(1)} throws, ${(nT
 console.log(`score per poss.  ${pct(both('goals'), both('possessions'))}`);
 console.log(`turnovers        block ${turns[0]}  hand block ${turns[1]}  drop ${turns[2]}  throwaway ${turns[3]}  out ${turns[4]}  stall ${turns[5]}`);
 console.log(`by team          ${[0, 1].map((i) => `${pct(tot[i].completions, tot[i].throws)} comp, ${tot[i].goals} goals, hucks ${tot[i].huckCompletions}/${tot[i].hucks}`).join('  |  ')}`);
-console.log(`short game       ${[0, 1].map((i) => `${pct(short[i].c, short[i].n)} of ${short[i].n} patient passes under 20 m, ${(short[i].gain / (short[i].c || 1)).toFixed(1)} m gained by each completed`).join('  |  ')}`);
+console.log(`keeping the disc ${[0, 1].map((i) => `possessions went to the power ${(ground[i] / games).toFixed(2)} of the set's usual chances, as the team had it by the end of a game`).join('  |  ')}`);
 if (opt.wind) {
   const lab = { down: 'with the wind', up: 'into the wind', cross: 'across it' };
   for (const side of ['down', 'up', 'cross']) {
